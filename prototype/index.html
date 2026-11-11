@@ -1,0 +1,403 @@
+<title>Resto Input Odoo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: mode switch on top; staff view = phone frame beside notes; back office = sidebar app. Kitchen-ticket vernacular, turmeric accent on cool slate. */
+:root{
+  --bg:#eef1f4; --surface:#ffffff; --surface-2:#f5f7f9; --line:#d9dfe5;
+  --fg:#18212b; --muted:#5d6a77; --accent:#c8860d; --accent-ink:#ffffff; --accent-soft:#fbf0d9;
+  --ok:#1f8a5b; --ok-soft:#dff3e9; --warn:#b5620a; --warn-soft:#fdebd6; --bad:#c23b3b; --bad-soft:#fbe1e1;
+  --ink:#1d2a36; --ink-fg:#e9eef3;
+  --display:"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --body:"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --mono:"JetBrains Mono", ui-monospace, Menlo, monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#11161c; --surface:#19212a; --surface-2:#202a35; --line:#2e3a46;
+  --fg:#e6ebf0; --muted:#97a4b1; --accent:#e5a43a; --accent-ink:#1a1206; --accent-soft:#3a2c12;
+  --ok:#4cc38a; --ok-soft:#173528; --warn:#f0a050; --warn-soft:#3b2814; --bad:#f07070; --bad-soft:#3d1c1c;
+  --ink:#0b1016; --ink-fg:#dfe6ec; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11161c; --surface:#19212a; --surface-2:#202a35; --line:#2e3a46;
+  --fg:#e6ebf0; --muted:#97a4b1; --accent:#e5a43a; --accent-ink:#1a1206; --accent-soft:#3a2c12;
+  --ok:#4cc38a; --ok-soft:#173528; --warn:#f0a050; --warn-soft:#3b2814; --bad:#f07070; --bad-soft:#3d1c1c;
+  --ink:#0b1016; --ink-fg:#dfe6ec; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1180px;margin:0 auto;display:grid;gap:20px}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between}
+.top h1{font-family:var(--display);font-weight:800;font-size:clamp(22px,3vw,30px);margin:0;letter-spacing:-.02em;text-wrap:balance}
+.top p{margin:4px 0 0;color:var(--muted);max-width:62ch}
+.seg{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px}
+.seg button{border:0;background:none;padding:8px 16px;border-radius:999px;font-weight:600;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--ink-fg)}
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--warn)}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- staff ---------- */
+.staff{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:28px;align-items:start}
+.phone{background:var(--surface);border:1px solid var(--line);border-radius:28px;overflow:hidden;min-height:720px;display:flex;flex-direction:column;box-shadow:0 18px 40px -24px rgba(16,24,32,.35)}
+.ph-head{background:var(--ink);color:var(--ink-fg);padding:16px 18px 18px;display:grid;gap:2px}
+.ph-head .row{display:flex;align-items:center;gap:10px}
+.ph-head small{opacity:.7;font-size:12px}
+.ph-head h2{margin:0;font-family:var(--display);font-size:20px;font-weight:700;letter-spacing:-.01em}
+.back{border:0;background:rgba(255,255,255,.12);color:inherit;width:34px;height:34px;border-radius:50%;font-size:18px;line-height:1}
+.ph-body{padding:16px;display:grid;gap:14px;align-content:start;flex:1}
+.ph-foot{padding:12px 16px 16px;border-top:1px solid var(--line);background:var(--surface)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{border:1px solid var(--line);background:var(--surface-2);border-radius:14px;padding:14px;text-align:left;display:grid;gap:6px;min-height:104px;position:relative}
+.tile b{font-size:15px}
+.tile span{font-size:12.5px;color:var(--muted);line-height:1.35}
+.tile .ic{width:32px;height:32px;border-radius:9px;background:var(--accent-soft);color:var(--warn);display:grid;place-items:center;font-weight:800;font-family:var(--mono);font-size:13px}
+.badge{position:absolute;top:10px;right:10px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:800;border-radius:999px;padding:1px 7px}
+.note{background:var(--accent-soft);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--fg)}
+.note b{color:var(--warn)}
+.list{display:grid;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px;border-top:1px solid var(--line);background:var(--surface);text-align:left;border-left:0;border-right:0;border-bottom:0;width:100%}
+.li:first-child{border-top:0}
+.li .meta{font-size:12.5px;color:var(--muted)}
+.li > div{min-width:0}
+.stepper{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface);flex:none}
+.stepper button{border:0;background:var(--surface-2);width:38px;height:40px;font-size:18px;font-weight:700}
+.stepper input{width:58px;border:0;text-align:center;height:40px;background:transparent;font-family:var(--mono);font-size:15px}
+.stepper input::-webkit-inner-spin-button{display:none}
+.unit{font-size:12px;color:var(--muted);width:38px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--surface);padding:7px 12px;border-radius:999px;font-size:13px;font-weight:600}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--ink-fg);border-color:var(--ink)}
+.field{display:grid;gap:6px}
+.field label{font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.02em}
+.input{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;width:100%}
+.photo{border:1.5px dashed var(--line);border-radius:12px;padding:14px;text-align:center;color:var(--muted);font-size:13px;display:block;cursor:pointer}
+.photo.done{border-style:solid;border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+.photo input{display:none}
+.btn{border:0;border-radius:12px;padding:13px 16px;font-weight:700;background:var(--accent);color:var(--accent-ink);width:100%;font-size:15px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.ghost{background:var(--surface-2);color:var(--fg);border:1px solid var(--line)}
+.btn.sm{width:auto;padding:8px 14px;font-size:13.5px;border-radius:9px}
+.diff{font-size:12px;font-weight:700;color:var(--bad)}
+.prog{height:6px;background:var(--surface-2);border-radius:99px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--accent)}
+.side h3{font-family:var(--display);font-size:18px;margin:0 0 6px}
+.side{display:grid;gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.card p{margin:0;color:var(--muted);font-size:14px}
+.map{width:100%;border-collapse:collapse;font-size:13.5px}
+.map td,.map th{padding:8px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+.map th{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-top:0}
+.map code{font-family:var(--mono);font-size:12px;background:var(--surface-2);padding:1px 6px;border-radius:5px;white-space:nowrap}
+
+/* ---------- back office ---------- */
+.bo{display:grid;grid-template-columns:220px minmax(0,1fr);background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;min-height:640px}
+.nav{background:var(--ink);color:var(--ink-fg);padding:16px 10px;display:grid;gap:4px;align-content:start}
+.nav .brand{font-family:var(--display);font-weight:800;padding:4px 10px 14px;font-size:16px}
+.nav button{border:0;background:none;color:inherit;opacity:.75;text-align:left;padding:10px 12px;border-radius:9px;font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.nav button[aria-current="page"]{background:rgba(255,255,255,.1);opacity:1}
+.nav .cnt{background:var(--accent);color:var(--accent-ink);font-size:11px;border-radius:99px;padding:1px 7px;font-weight:800}
+.main{padding:22px;display:grid;gap:18px;align-content:start;min-width:0}
+.main h2{font-family:var(--display);margin:0;font-size:22px;letter-spacing:-.01em}
+.main .sub{color:var(--muted);margin:2px 0 0;font-size:14px}
+.hrow{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:end}
+.appr{display:grid;gap:10px}
+.ap{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:14px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:14px;border-left-width:4px}
+.ap.warn{border-left-color:var(--warn)} .ap.bad{border-left-color:var(--bad)} .ap.info{border-left-color:var(--accent)}
+.ap .t{font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.ap .acts{display:flex;gap:8px}
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+table.t{width:100%;border-collapse:collapse;font-size:14px;min-width:640px}
+table.t th,table.t td{padding:10px 12px;border-top:1px solid var(--line);text-align:left}
+table.t th{background:var(--surface-2);font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-top:0}
+table.t td.r,table.t th.r{text-align:right}
+table.t input{width:96px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--surface);text-align:right;font-family:var(--mono);font-size:13.5px}
+table.t input.changed{border-color:var(--accent);background:var(--accent-soft)}
+table.t tr.flag td{background:var(--warn-soft)}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}
+.pill.ok{background:var(--ok-soft);color:var(--ok)} .pill.warn{background:var(--warn-soft);color:var(--warn)} .pill.bad{background:var(--bad-soft);color:var(--bad)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.kv{display:grid;gap:2px} .kv small{color:var(--muted);font-size:12px;font-weight:600} .kv b{font-size:20px;font-family:var(--display)}
+.menus{display:flex;flex-wrap:wrap;gap:8px}
+.foot-note{font-size:12.5px;color:var(--muted)}
+.foot-note code{font-family:var(--mono);font-size:12px}
+
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--ink-fg);padding:12px 18px;border-radius:12px;font-size:14px;max-width:min(520px,calc(100% - 32px));box-shadow:0 10px 30px -10px rgba(0,0,0,.5);z-index:20;display:grid;gap:2px}
+.toast small{opacity:.75;font-family:var(--mono);font-size:12px}
+
+@media (max-width:860px){
+  .staff{grid-template-columns:minmax(0,1fr)}
+  .phone{min-height:0;border-radius:20px}
+  .bo{grid-template-columns:minmax(0,1fr)}
+  .nav{display:flex;overflow-x:auto;padding:8px;gap:4px}
+  .nav .brand{display:none}
+  .nav button{white-space:nowrap;gap:8px}
+  .ap{grid-template-columns:minmax(0,1fr)}
+  .main{padding:16px}
+}
+@media (prefers-reduced-motion:no-preference){.toast{animation:up .25s ease-out}@keyframes up{from{transform:translate(-50%,10px);opacity:0}}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <span class="tag">Prototipe · data contoh</span>
+      <h1>Input data restoran, tanpa membuka Odoo</h1>
+      <p>Layar sederhana untuk staf outlet dan back office. Semua yang disimpan di sini ditulis ke Odoo sebagai dokumen standar, jadi laporan dan akuntansi tetap di Odoo.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Pilih tampilan">
+      <button id="m-staf" data-act="mode" data-v="staf">Staf outlet</button>
+      <button id="m-bo" data-act="mode" data-v="bo">Back office</button>
+    </div>
+  </header>
+  <main id="app"></main>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+const rp = n => 'Rp ' + Math.round(n).toLocaleString('id-ID');
+const q = (n, d=2) => (+n).toLocaleString('id-ID',{maximumFractionDigits:d});
+
+const ITEMS = {
+  beras:{n:'Beras premium',u:'kg',cat:'Kering',c:14000},
+  ayam:{n:'Ayam fillet',u:'kg',cat:'Protein',c:52000},
+  telur:{n:'Telur ayam',u:'butir',cat:'Protein',c:2200},
+  udang:{n:'Udang kupas',u:'kg',cat:'Protein',c:98000},
+  bawang:{n:'Bawang merah',u:'kg',cat:'Sayur & bumbu',c:38000},
+  cabai:{n:'Cabai merah',u:'kg',cat:'Sayur & bumbu',c:45000},
+  jeruk:{n:'Daun jeruk',u:'ikat',cat:'Sayur & bumbu',c:3000},
+  minyak:{n:'Minyak goreng',u:'L',cat:'Kering',c:17000},
+  kecap:{n:'Kecap manis',u:'L',cat:'Kering',c:36000},
+  santan:{n:'Santan',u:'L',cat:'Dingin',c:28000},
+  gula:{n:'Gula pasir',u:'kg',cat:'Kering',c:16500},
+};
+const POS = [
+  {id:'P00412',sup:'CV Sumber Pangan',eta:'Hari ini, 09.00',lines:[['ayam',20,51500],['telur',180,2150],['udang',4,97000]]},
+  {id:'P00415',sup:'Toko Bumbu Jaya',eta:'Hari ini, 13.00',lines:[['bawang',10,37500],['cabai',5,46000],['jeruk',15,3000]]},
+];
+const OUTLETS = ['Kemang','Senopati','Bintaro'];
+const MENUS = {
+  nasgor:{n:'Nasi Goreng Kampung',bom:[['beras',.15],['telur',1],['bawang',.02],['cabai',.012],['kecap',.02],['minyak',.025]],price:{Kemang:38000,Senopati:42000,Bintaro:35000}},
+  ayamsantan:{n:'Ayam Bakar Santan',bom:[['ayam',.2],['santan',.08],['bawang',.025],['cabai',.01],['jeruk',.2],['gula',.01],['beras',.15]],price:{Kemang:52000,Senopati:58000,Bintaro:49000}},
+  udang:{n:'Udang Sambal Matah',bom:[['udang',.12],['bawang',.03],['cabai',.02],['jeruk',.3],['minyak',.03],['beras',.15]],price:{Kemang:62000,Senopati:68000,Bintaro:59000}},
+};
+
+let S = {
+  mode:'staf', scr:'home', po:null, recv:{}, photo:{}, op:{}, opCat:'Protein',
+  w:{item:null, qty:1, reason:null, search:''}, minta:{}, need:'Besok',
+  bo:'approval', billPo:'P00412', bill:{}, inv:'', menu:'nasgor', prices:null,
+  done:{in:231, sp:78, pr:96, bill:142},
+  appr:[
+    {id:1,k:'warn',t:'Permintaan beli',o:'Bintaro',d:'Minyak goreng 40 L, Gula pasir 25 kg',v:'Rp 1.092.500',by:'Rudi · 08.12'},
+    {id:2,k:'bad',t:'Waste di atas batas',o:'Kemang',d:'Udang kupas 3,5 kg, alasan: kedaluwarsa · ada foto',v:'Rp 343.000',by:'Dewi · kemarin 22.40'},
+    {id:3,k:'info',t:'Selisih opname',o:'Senopati',d:'Ayam fillet: sistem 52,4 kg, dihitung 49,2 kg (−6,1%)',v:'−Rp 166.400',by:'Tono · kemarin 23.05'},
+  ],
+};
+S.prices = JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(MENUS).map(([k,m])=>[k,m.price]))));
+
+let toastT;
+function toast(msg, sub){
+  const el = document.getElementById('toast');
+  el.innerHTML = `<div>${msg}</div>${sub?`<small>${sub}</small>`:''}`;
+  el.hidden = false; clearTimeout(toastT); toastT = setTimeout(()=>el.hidden=true, 4200);
+}
+const stepper = (key, val, step=1) => `<div class="stepper"><button data-act="dec" data-k="${key}" data-s="${step}" aria-label="Kurangi">−</button><input id="in-${key.replace(/[^a-z0-9]/gi,'-')}" data-inp="${key}" inputmode="decimal" value="${val}"><button data-act="inc" data-k="${key}" data-s="${step}" aria-label="Tambah">+</button></div>`;
+
+/* ---------- path helpers for nested state keys like recv.ayam ---------- */
+function getK(k){ const [a,b]=k.split('.'); return b===undefined ? S[a] : (S[a][b] ?? 0); }
+function setK(k,v){ const [a,b]=k.split('.'); if(b===undefined) S[a]=v; else S[a][b]=v; }
+
+/* ---------- staff screens ---------- */
+function head(title, sub, back){
+  return `<div class="ph-head"><div class="row">${back?`<button class="back" data-act="go" data-v="${back}" aria-label="Kembali">‹</button>`:''}<div><small>${sub}</small><h2>${title}</h2></div></div></div>`;
+}
+const SCR = {
+  home(){
+    return head('Halo, Dewi','Outlet Kemang · Shift pagi') + `<div class="ph-body">
+      <div class="note"><b>Hari ini:</b> 2 kiriman supplier dijadwalkan. Stock opname mingguan jatuh hari Jumat.</div>
+      <div class="tiles">
+        <button class="tile" data-act="go" data-v="terima"><span class="badge">2</span><i class="ic">IN</i><b>Terima barang</b><span>Cocokkan kiriman dengan PO</span></button>
+        <button class="tile" data-act="go" data-v="opname"><i class="ic">#</i><b>Stock opname</b><span>Hitung stok per rak</span></button>
+        <button class="tile" data-act="go" data-v="waste"><i class="ic">W</i><b>Catat waste</b><span>Bahan rusak, basi, jatuh</span></button>
+        <button class="tile" data-act="go" data-v="minta"><i class="ic">PR</i><b>Minta barang</b><span>Ajukan ke purchasing</span></button>
+      </div>
+      <div class="field"><label>Aktivitas terakhir</label>
+      <div class="list">
+        <div class="li"><div><b>Waste: Santan 1 L</b><div class="meta">Dewi · 07.40 · basi</div></div><span class="pill ok">Tercatat</span></div>
+        <div class="li"><div><b>Terima P00409</b><div class="meta">Andi · kemarin · 1 item kurang</div></div><span class="pill warn">Selisih</span></div>
+      </div></div>
+      <p class="foot-note">Pemakaian bahan dari penjualan tercatat otomatis lewat resep di POS, staf tidak perlu menginput.</p>
+    </div>`;
+  },
+  terima(){
+    return head('Terima barang','Pilih kiriman yang datang','home') + `<div class="ph-body">
+      <div class="list">${POS.map(p=>`<button class="li" data-act="po" data-v="${p.id}"><div><b>${p.sup}</b><div class="meta"><span class="mono">${p.id}</span> · ${p.lines.length} item · ${p.eta}</div></div><span aria-hidden="true">›</span></button>`).join('')}</div>
+      <p class="foot-note">Hanya PO untuk outlet ini yang muncul. Barang tanpa PO? Hubungi purchasing.</p></div>`;
+  },
+  terimaDetail(){
+    const p = POS.find(x=>x.id===S.po);
+    const diffs = p.lines.filter(([k,qt])=> +(S.recv[k] ?? qt) !== qt).length;
+    return head(p.sup,`Penerimaan ${p.id}`,'terima') + `<div class="ph-body">
+      <div class="note">Isi jumlah yang <b>benar-benar diterima</b>. Angka awal sama dengan pesanan.</div>
+      <div class="list">${p.lines.map(([k,qt])=>{ if(S.recv[k]===undefined) S.recv[k]=qt; const v=S.recv[k]; const d=(+v)-qt;
+        return `<div class="li"><div><b>${ITEMS[k].n}</b><div class="meta">Dipesan ${q(qt)} ${ITEMS[k].u}</div>${d?`<div class="diff">${d>0?'+':''}${q(d)} ${ITEMS[k].u} dari pesanan</div>`:''}</div><div style="display:flex;align-items:center;gap:6px">${stepper('recv.'+k,v)}<span class="unit">${ITEMS[k].u}</span></div></div>`}).join('')}</div>
+      <label class="photo ${S.photo.nota?'done':''}" for="f-nota"><input type="file" id="f-nota" accept="image/*" data-photo="nota">${S.photo.nota?'Foto surat jalan terlampir ✓':'Foto surat jalan / nota (wajib)'}</label>
+      ${diffs?`<div class="note"><b>${diffs} item berbeda dari PO.</b> Purchasing akan diberi tahu otomatis.</div>`:''}
+    </div><div class="ph-foot"><button class="btn" data-act="saveIn" ${S.photo.nota?'':'disabled'}>Simpan penerimaan</button></div>`;
+  },
+  opname(){
+    const cats=[...new Set(Object.values(ITEMS).map(i=>i.cat))];
+    const keys=Object.keys(ITEMS); const filled=keys.filter(k=>S.op[k]!==undefined && S.op[k]!=='').length;
+    return head('Stock opname','Outlet Kemang · Gudang dapur','home') + `<div class="ph-body">
+      <div class="note"><b>Hitung buta.</b> Stok di sistem sengaja disembunyikan supaya hitungan jujur. Selisih dilihat back office.</div>
+      <div class="field"><label>${filled} dari ${keys.length} item sudah dihitung</label><div class="prog"><i style="width:${filled/keys.length*100}%"></i></div></div>
+      <div class="chips">${cats.map(c=>`<button class="chip" aria-pressed="${S.opCat===c}" data-act="opcat" data-v="${c}">${c}</button>`).join('')}</div>
+      <div class="list">${keys.filter(k=>ITEMS[k].cat===S.opCat).map(k=>`<div class="li"><div><b>${ITEMS[k].n}</b><div class="meta">${S.op[k]!==undefined&&S.op[k]!==''?'Sudah dihitung':'Belum'}</div></div><div style="display:flex;align-items:center;gap:6px"><input class="input mono" style="width:96px;text-align:right" id="op-${k}" data-inp="op.${k}" inputmode="decimal" placeholder="0" value="${S.op[k]??''}"><span class="unit">${ITEMS[k].u}</span></div></div>`).join('')}</div>
+    </div><div class="ph-foot"><button class="btn" data-act="saveOp" ${filled===keys.length?'':'disabled'}>${filled===keys.length?'Kirim hasil opname':`Lengkapi ${keys.length-filled} item lagi`}</button></div>`;
+  },
+  waste(){
+    const it = S.w.item && ITEMS[S.w.item]; const val = it ? it.c*(+S.w.qty||0) : 0; const needPhoto = val>100000;
+    const found = Object.entries(ITEMS).filter(([k,i])=>i.n.toLowerCase().includes(S.w.search.toLowerCase()));
+    const ok = it && +S.w.qty>0 && S.w.reason && (!needPhoto || S.photo.waste);
+    return head('Catat waste','Outlet Kemang','home') + `<div class="ph-body">
+      <div class="field"><label for="w-search">Bahan apa?</label><input class="input" id="w-search" data-inp="w.search" placeholder="Cari bahan…" value="${S.w.search}">
+      <div class="chips">${found.slice(0,8).map(([k,i])=>`<button class="chip" aria-pressed="${S.w.item===k}" data-act="witem" data-v="${k}">${i.n}</button>`).join('')}</div></div>
+      ${it?`<div class="field"><label>Jumlah</label><div style="display:flex;align-items:center;gap:8px">${stepper('w.qty',S.w.qty,it.u==='butir'||it.u==='ikat'?1:.5)}<span class="unit">${it.u}</span><span class="foot-note" style="margin-left:auto">≈ ${rp(val)}</span></div></div>`:''}
+      <div class="field"><label>Alasan</label><div class="chips">${['Basi / busuk','Kedaluwarsa','Jatuh / tumpah','Salah masak','Retur pelanggan'].map(r=>`<button class="chip" aria-pressed="${S.w.reason===r}" data-act="wreason" data-v="${r}">${r}</button>`).join('')}</div></div>
+      <label class="photo ${S.photo.waste?'done':''}" for="f-waste"><input type="file" id="f-waste" accept="image/*" data-photo="waste">${S.photo.waste?'Foto terlampir ✓':needPhoto?'Foto wajib, nilai di atas Rp 100.000':'Foto (opsional)'}</label>
+    </div><div class="ph-foot"><button class="btn" data-act="saveW" ${ok?'':'disabled'}>Simpan waste</button></div>`;
+  },
+  minta(){
+    const sel = Object.entries(S.minta).filter(([k,v])=>+v>0);
+    return head('Minta barang','Ke purchasing pusat','home') + `<div class="ph-body">
+      <div class="field"><label>Dibutuhkan</label><div class="chips">${['Besok','Lusa','Minggu ini'].map(r=>`<button class="chip" aria-pressed="${S.need===r}" data-act="need" data-v="${r}">${r}</button>`).join('')}</div></div>
+      <div class="list">${Object.keys(ITEMS).map(k=>`<div class="li"><div><b>${ITEMS[k].n}</b><div class="meta">per ${ITEMS[k].u}</div></div><div style="display:flex;align-items:center;gap:6px">${stepper('minta.'+k,S.minta[k]??0)}<span class="unit">${ITEMS[k].u}</span></div></div>`).join('')}</div>
+    </div><div class="ph-foot"><button class="btn" data-act="saveM" ${sel.length?'':'disabled'}>${sel.length?`Kirim permintaan (${sel.length} item)`:'Pilih minimal 1 item'}</button></div>`;
+  },
+};
+const MAPSTAF = [
+  ['Terima barang','Validasi Penerimaan pada PO','stock.picking'],
+  ['Stock opname','Penyesuaian Stok (draft, ditinjau)','stock.quant'],
+  ['Catat waste','Scrap dengan alasan & foto','stock.scrap'],
+  ['Minta barang','Permintaan Pembelian / RFQ draft','purchase.order'],
+];
+function renderStaf(){
+  return `<div class="staff"><div class="phone">${SCR[S.scr]()}</div>
+  <aside class="side">
+    <div class="card"><h3>Untuk staf dapur & gudang</h3><p>Satu tugas per layar, tombol besar, angka diketik dengan keypad angka. Tidak ada menu Odoo, kode akun, atau istilah teknis. Bisa dipakai di HP pribadi atau tablet bersama dengan PIN per staf.</p></div>
+    <div class="card"><h3>Disimpan ke Odoo sebagai</h3>
+      <div style="overflow-x:auto"><table class="map"><tr><th>Layar</th><th>Dokumen Odoo</th><th>Model</th></tr>
+      ${MAPSTAF.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td><code>${r[2]}</code></td></tr>`).join('')}</table></div>
+    </div>
+    <div class="card"><h3>Kontrol yang ikut terbawa</h3><p>Foto wajib untuk penerimaan dan waste bernilai besar. Opname dihitung buta. Selisih penerimaan langsung terkirim ke purchasing. Setiap input mencatat siapa, kapan, dan dari perangkat apa.</p></div>
+  </aside></div>`;
+}
+
+/* ---------- back office ---------- */
+const hpp = k => MENUS[k].bom.reduce((s,[i,qt])=>s+ITEMS[i].c*qt,0);
+const fcPill = pct => `<span class="pill ${pct<=32?'ok':pct<=38?'warn':'bad'}">${q(pct,1)}%</span>`;
+const BO = {
+  approval(){
+    return `<div class="hrow"><div><h2>Persetujuan</h2><p class="sub">Hal dari outlet yang butuh keputusan Anda. Selesaikan dari sini tanpa membuka Odoo.</p></div></div>
+    <div class="appr">${S.appr.length?S.appr.map(a=>`<div class="ap ${a.k}"><div><div class="t">${a.t}</div><b>${a.o}</b></div><div style="min-width:0"><div>${a.d}</div><div class="foot-note">${a.by} · <span class="num">${a.v}</span></div></div><div class="acts"><button class="btn sm ghost" data-act="rej" data-v="${a.id}">Tolak</button><button class="btn sm" data-act="acc" data-v="${a.id}">Setujui</button></div></div>`).join(''):`<div class="card"><p>Semua sudah ditangani. Persetujuan baru dari outlet akan muncul di sini.</p></div>`}</div>
+    <p class="foot-note">Persetujuan permintaan beli mengubah RFQ menjadi PO di Odoo. Persetujuan opname memvalidasi penyesuaian stok.</p>`;
+  },
+  tagihan(){
+    const p = POS.find(x=>x.id===S.billPo);
+    let total=0, flags=0;
+    const rows = p.lines.map(([k,qt,pr])=>{
+      const b = S.bill[p.id+k] || (S.bill[p.id+k]={qty:qt,price:pr});
+      const recv = k==='udang'?3.6:qt; // contoh: udang kurang saat diterima
+      const line = b.qty*b.price; total+=line;
+      const flag = (+b.qty>recv) || (+b.price!==pr); if(flag) flags++;
+      return `<tr class="${flag?'flag':''}"><td>${ITEMS[k].n}</td><td class="r num">${q(qt)}</td><td class="r num">${q(recv)}</td>
+        <td class="r"><input id="bq-${k}" data-bill="${p.id+k}" data-f="qty" value="${b.qty}" inputmode="decimal" aria-label="Qty ditagih ${ITEMS[k].n}"></td>
+        <td class="r num">${rp(pr)}</td><td class="r"><input id="bp-${k}" data-bill="${p.id+k}" data-f="price" value="${b.price}" inputmode="decimal" aria-label="Harga faktur ${ITEMS[k].n}"></td>
+        <td class="r num">${rp(line)}</td></tr>`;}).join('');
+    return `<div class="hrow"><div><h2>Tagihan supplier</h2><p class="sub">Pilih PO, isi angka dari faktur. Sistem mencocokkan PO, penerimaan, dan faktur.</p></div></div>
+    <div class="grid2">
+      <div class="field"><label for="bill-po">PO</label><select class="input" id="bill-po" data-sel="billPo">${POS.map(x=>`<option value="${x.id}" ${x.id===S.billPo?'selected':''}>${x.id} · ${x.sup}</option>`).join('')}</select></div>
+      <div class="field"><label for="bill-inv">No. faktur supplier</label><input class="input mono" id="bill-inv" data-inp="inv" placeholder="mis. INV/2026/11/0087" value="${S.inv}"></div>
+      <div class="field"><label for="bill-date">Tanggal faktur</label><input class="input" type="date" id="bill-date" value="2026-11-11"></div>
+      <div class="field"><label>Jatuh tempo</label><div class="input" style="background:var(--surface-2)">25 Nov 2026 <span class="foot-note">(termin 14 hari)</span></div></div>
+    </div>
+    <div class="tbl-wrap"><table class="t"><tr><th>Bahan</th><th class="r">Dipesan</th><th class="r">Diterima</th><th class="r">Ditagih</th><th class="r">Harga PO</th><th class="r">Harga faktur</th><th class="r">Subtotal</th></tr>${rows}
+      <tr><td colspan="6" class="r"><b>Total</b></td><td class="r num"><b>${rp(total)}</b></td></tr></table></div>
+    ${flags?`<div class="note"><b>${flags} baris tidak cocok</b> (ditagih lebih dari yang diterima, atau harga berbeda dari PO). Tagihan tetap bisa dibuat, tapi ditandai untuk ditinjau finance.</div>`:''}
+    <div><button class="btn sm" data-act="saveBill" ${S.inv?'':'disabled'}>Buat tagihan draft di Odoo</button> <span class="foot-note">${S.inv?'':'Isi nomor faktur dulu.'}</span></div>`;
+  },
+  resep(){
+    const m = MENUS[S.menu]; const cost = hpp(S.menu);
+    return `<div class="hrow"><div><h2>Resep & HPP</h2><p class="sub">Ubah takaran, HPP dan food cost langsung terhitung dari harga beli terakhir di Odoo.</p></div></div>
+    <div class="menus">${Object.entries(MENUS).map(([k,x])=>`<button class="chip" aria-pressed="${S.menu===k}" data-act="menu" data-v="${k}">${x.n}</button>`).join('')}</div>
+    <div class="tbl-wrap"><table class="t"><tr><th>Bahan</th><th class="r">Takaran / porsi</th><th>Satuan</th><th class="r">Harga beli</th><th class="r">Biaya</th></tr>
+    ${m.bom.map(([i,qt],ix)=>`<tr><td>${ITEMS[i].n}</td><td class="r"><input id="bom-${S.menu}-${ix}" data-bom="${ix}" value="${qt}" inputmode="decimal" aria-label="Takaran ${ITEMS[i].n}"></td><td>${ITEMS[i].u}</td><td class="r num">${rp(ITEMS[i].c)}</td><td class="r num">${rp(ITEMS[i].c*qt)}</td></tr>`).join('')}
+    <tr><td colspan="4" class="r"><b>HPP per porsi</b></td><td class="r num"><b>${rp(cost)}</b></td></tr></table></div>
+    <div class="grid2">${OUTLETS.map(o=>{const pr=S.prices[S.menu][o]; const pct=cost/pr*100; return `<div class="card kv"><small>${o} · harga ${rp(pr)}</small><b class="num">${fcPill(pct)}</b><small>food cost · margin kotor ${rp(pr-cost)}</small></div>`}).join('')}</div>
+    <p class="foot-note">Target food cost ≤ 32% (hijau), 32–38% kuning, di atas 38% merah. Disimpan sebagai Bill of Materials (<code>mrp.bom</code>) sehingga pemakaian bahan dari POS ikut berubah.</p>
+    <div><button class="btn sm" data-act="saveBom">Simpan resep ke Odoo</button></div>`;
+  },
+  harga(){
+    let changed=0;
+    const rows = Object.entries(MENUS).map(([k,m])=>{const c=hpp(k); return `<tr><td>${m.n}<div class="foot-note">HPP ${rp(c)}</div></td>${OUTLETS.map(o=>{const v=S.prices[k][o]; const ch=v!==m.price[o]; if(ch)changed++; return `<td class="r"><input id="pr-${k}-${o}" class="${ch?'changed':''}" data-price="${k}|${o}" value="${v}" inputmode="numeric" aria-label="Harga ${m.n} di ${o}"><div>${fcPill(c/v*100)}</div></td>`}).join('')}</tr>`}).join('');
+    return `<div class="hrow"><div><h2>Harga per outlet</h2><p class="sub">Satu tabel untuk semua outlet. Sel yang diubah ditandai sebelum diterapkan.</p></div></div>
+    <div class="tbl-wrap"><table class="t"><tr><th>Menu</th>${OUTLETS.map(o=>`<th class="r">${o}</th>`).join('')}</tr>${rows}</table></div>
+    <div class="grid2"><div class="field"><label for="eff">Berlaku mulai</label><input class="input" type="date" id="eff" value="2026-11-15"></div></div>
+    <div><button class="btn sm" data-act="savePrice" ${changed?'':'disabled'}>${changed?`Terapkan ${changed} perubahan ke Odoo`:'Belum ada perubahan'}</button></div>
+    <p class="foot-note">Ditulis ke Daftar Harga POS per outlet (<code>product.pricelist</code>) dengan tanggal berlaku, jadi kasir tidak perlu mengubah apa pun.</p>`;
+  },
+};
+function renderBO(){
+  const nav=[['approval','Persetujuan',S.appr.length],['tagihan','Tagihan supplier'],['resep','Resep & HPP'],['harga','Harga per outlet']];
+  return `<div class="bo"><nav class="nav" aria-label="Menu back office"><div class="brand">Back office</div>${nav.map(([k,l,c])=>`<button data-act="bo" data-v="${k}" ${S.bo===k?'aria-current="page"':''}><span>${l}</span>${c?`<span class="cnt">${c}</span>`:''}</button>`).join('')}</nav><section class="main">${BO[S.bo]()}</section></div>`;
+}
+
+function render(keepFocus){
+  const a=document.activeElement, id=a&&a.id, pos=a&&a.selectionStart;
+  document.getElementById('app').innerHTML = S.mode==='staf'?renderStaf():renderBO();
+  document.getElementById('m-staf').setAttribute('aria-pressed',S.mode==='staf');
+  document.getElementById('m-bo').setAttribute('aria-pressed',S.mode==='bo');
+  if(keepFocus&&id){const el=document.getElementById(id); if(el){el.focus(); try{el.setSelectionRange(pos,pos)}catch(e){}}}
+}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]'); if(!b||b.disabled) return;
+  const v=b.dataset.v, act=b.dataset.act;
+  if(act==='mode'){S.mode=v;}
+  else if(act==='go'){S.scr=v; if(v==='home'){S.photo={};}}
+  else if(act==='po'){S.po=v; S.recv={}; S.photo.nota=false; S.scr='terimaDetail';}
+  else if(act==='inc'||act==='dec'){const k=b.dataset.k, s=+b.dataset.s; const n=Math.max(0,Math.round(((+getK(k)||0)+(act==='inc'?s:-s))*100)/100); setK(k,n);}
+  else if(act==='opcat'){S.opCat=v;}
+  else if(act==='witem'){S.w.item=v; S.w.qty=1;}
+  else if(act==='wreason'){S.w.reason=v;}
+  else if(act==='need'){S.need=v;}
+  else if(act==='saveIn'){toast(`Penerimaan ${S.po} tersimpan di Odoo.`,`WH/IN/00${S.done.in++} · stock.picking · validated`); S.scr='home'; S.photo={};}
+  else if(act==='saveOp'){toast('Hasil opname dikirim ke back office untuk ditinjau.','Penyesuaian stok · draft · 11 item'); S.op={}; S.scr='home';}
+  else if(act==='saveW'){toast(`Waste ${ITEMS[S.w.item].n} ${q(S.w.qty)} ${ITEMS[S.w.item].u} tercatat.`,`SP/000${S.done.sp++} · stock.scrap · ${S.w.reason}`); S.w={item:null,qty:1,reason:null,search:''}; S.photo={}; S.scr='home';}
+  else if(act==='saveM'){toast('Permintaan dikirim ke purchasing untuk disetujui.',`P00${S.done.pr++} · RFQ draft · dibutuhkan ${S.need.toLowerCase()}`); S.minta={}; S.scr='home';}
+  else if(act==='bo'){S.bo=v;}
+  else if(act==='acc'||act==='rej'){const a=S.appr.find(x=>x.id==v); S.appr=S.appr.filter(x=>x.id!=v); toast(`${a.t} ${a.o} ${act==='acc'?'disetujui':'ditolak'}.`, act==='acc'?'Diteruskan ke Odoo':'Pengaju diberi tahu beserta alasan');}
+  else if(act==='saveBill'){toast(`Tagihan ${S.inv} dibuat sebagai draft.`,`BILL/2026/11/0${S.done.bill++} · account.move · menunggu finance`); S.inv='';}
+  else if(act==='menu'){S.menu=v;}
+  else if(act==='saveBom'){toast(`Resep ${MENUS[S.menu].n} disimpan.`,'mrp.bom · versi baru, berlaku untuk penjualan berikutnya');}
+  else if(act==='savePrice'){Object.entries(S.prices).forEach(([k,p])=>MENUS[k].price={...p}); toast('Harga baru dijadwalkan.','product.pricelist · berlaku 15 Nov 2026');}
+  render();
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.inp){const k=t.dataset.inp; setK(k, k==='w.search'||k==='inv'?t.value:t.value.replace(',','.')); render(true);}
+  else if(t.dataset.bill){S.bill[t.dataset.bill][t.dataset.f]=+t.value.replace(',','.')||0; render(true);}
+  else if(t.dataset.bom!==undefined){MENUS[S.menu].bom[+t.dataset.bom][1]=+t.value.replace(',','.')||0; render(true);}
+  else if(t.dataset.price){const [k,o]=t.dataset.price.split('|'); S.prices[k][o]=+t.value.replace(/\D/g,'')||0; render(true);}
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.dataset.photo){S.photo[t.dataset.photo]=t.files&&t.files.length>0; render();}
+  else if(t.dataset.sel){S[t.dataset.sel]=t.value; render();}
+});
+render();
+</script>

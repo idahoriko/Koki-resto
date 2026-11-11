@@ -1,0 +1,53 @@
+# KOKI Resto: lapisan input untuk Odoo
+
+Aplikasi input sederhana untuk staf outlet (HP dan tablet dapur bersama) dan back office PT Koki (brand Obonk Steak & Ribs). **Odoo tetap sistem resmi** untuk stok, pembelian, akuntansi, dan laporan. Aplikasi ini hanya formulir yang lebih mudah, antrean pengiriman, dan alur persetujuan.
+
+Baca dulu: `docs/rencana-lapisan-input-odoo.md` (lingkup, tahapan F0–F4, keputusan) dan `prototype/obonk-app.html` (tampilan yang sudah disepakati: HP layout A, tablet layout C, back office D + E).
+
+## Stack
+
+Laravel 12, Inertia + Vue 3 + TypeScript, Tailwind (shadcn-vue), Pest. SQLite untuk lokal dan tes; PostgreSQL untuk staging dan produksi.
+
+## Aturan yang tidak boleh dilanggar
+
+1. **Setiap tabel milik tenant memakai trait `App\Tenancy\BelongsToTenant`** dan kolom `tenant_id`. Scope gagal tertutup: tanpa tenant di konteks, query mengembalikan kosong. `withoutTenancy()` hanya untuk job dan kode admin platform, dan harus di-scope ulang secara manual.
+2. **Validasi id dari klien lewat query yang ter-scope** (misalnya `Outlet::whereKey($id)->exists()`), jangan dengan rule `exists:` mentah yang menembus tenant.
+3. **Semua komunikasi ke Odoo lewat `App\Odoo\OdooGateway`** dan writer di `app/Odoo/Writers`. Jangan memanggil HTTP Odoo dari controller, model, atau job secara langsung.
+4. **Writer harus idempoten.** Cari dokumen yang sudah ada lewat `config('odoo.ref_field')` = `APP:<submission uuid>` sebelum membuat yang baru.
+5. **Input dari perangkat selalu membawa `client_ref`.** Simpan dulu sebagai `Submission`, lalu kirim ke Odoo lewat job `PushSubmissionToOdoo`. Jangan menulis ke Odoo di dalam request HTTP.
+6. **Harga, nilai, dan ambang dihitung di server**, bukan dipercaya dari klien.
+7. **Jangan mengubah alur standar Odoo.** Jika butuh field tambahan, catat untuk modul kecil `resto_bridge` atau field Studio.
+8. Teks antarmuka dalam **bahasa Indonesia** sehari-hari untuk staf; hindari istilah teknis Odoo di layar staf.
+
+## Setiap perubahan
+
+- Tulis atau perbarui tes Pest lebih dulu untuk perilaku yang menyentuh tenant, uang, stok, atau pengiriman ke Odoo.
+- Tes isolasi tenant ada di `tests/Feature/Tenancy`. Setiap model atau endpoint baru milik tenant menambah tes negatif di sana.
+- Jalankan `php artisan test` dan `vendor/bin/pint` sebelum selesai.
+- Satu fitur per branch dan per sesi.
+
+## Perintah
+
+```bash
+composer install && npm install
+php artisan migrate:fresh --seed   # data contoh PT Koki, dua outlet Obonk
+composer run dev                   # server, queue worker, dan Vite
+php artisan test
+```
+
+## Peta kode
+
+- `app/Tenancy/`: konteks tenant, scope, dan trait.
+- `app/Models/`: Tenant, Outlet, StaffMember, Submission, User.
+- `app/Submissions/`: tipe dan status input, serta `RecordSubmission` (simpan, tahan untuk persetujuan, atau antrekan).
+- `app/Odoo/`: gateway (`FakeOdooGateway` untuk lokal/tes, `JsonRpcOdooGateway` untuk Odoo sungguhan) dan writer per jenis dokumen.
+- `app/Jobs/PushSubmissionToOdoo.php`: pengiriman dengan retry dan backoff.
+- `public/brand/koki/`: logo resmi KOKI. Warna: arang `#1F1C1A`, api `#E04E1B`, bara `#F2B33D`, kertas `#FAFAF7`.
+
+## Belum dibangun
+
+- Writer penerimaan barang (`stock.picking`) dan hitung stok (`stock.quant`): menunggu versi Odoo target (F0).
+- Login staf dengan PIN di perangkat terdaftar, beserta layar staf dan back office dalam Vue.
+- Endpoint persetujuan back office (held → pending atau rejected).
+- RLS PostgreSQL sebagai lapis kedua isolasi tenant.
+- Warna dan logo resmi Obonk.

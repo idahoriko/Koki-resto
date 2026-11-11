@@ -1,0 +1,76 @@
+# Rencana: Lapisan Input untuk Odoo
+
+Versi 0.1 · 11 November 2026 · Pendamping prototipe di `prototype/index.html`
+
+## Tujuan
+
+Staf outlet dan back office memasukkan data lewat layar sederhana. Odoo tetap menjadi sistem resmi untuk stok, pembelian, akuntansi, dan laporan. Aplikasi ini tidak menyimpan "versi kedua" dari data Odoo; ia hanya formulir yang lebih mudah, ditambah antrean persetujuan.
+
+Kelak lapisan yang sama dapat dijual sebagai produk untuk grup restoran lain yang memakai Odoo, bersama QR order dan KDS.
+
+## Lingkup layar
+
+| Pengguna | Layar | Ditulis ke Odoo sebagai | Catatan |
+|---|---|---|---|
+| Staf outlet (HP/tablet) | Terima barang | Validasi penerimaan PO (`stock.picking`) | Jumlah aktual per item, foto surat jalan wajib, selisih memicu notifikasi ke purchasing, sisa menjadi backorder |
+| | Stock opname | Penyesuaian stok (`stock.quant`, kuantitas hitung) | Hitung buta: stok sistem tidak ditampilkan. Diterapkan setelah disetujui back office |
+| | Catat waste | Scrap (`stock.scrap`) dengan alasan | Foto wajib di atas ambang (usulan Rp100.000). Di atas ambang persetujuan, ditahan di aplikasi sampai disetujui |
+| | Minta barang | RFQ draft (`purchase.order`) | Purchasing menggabungkan dan mengonfirmasi |
+| Back office (laptop) | Persetujuan | Konfirmasi PO, terapkan opname, validasi scrap | Satu antrean untuk semua outlet |
+| | Tagihan supplier | Vendor bill draft (`account.move`) terhubung ke baris PO | Cocokkan PO, penerimaan, dan faktur; baris yang tidak cocok ditandai |
+| | Resep & HPP | Bill of Materials (`mrp.bom`, tipe kit) | HPP dari harga beli terakhir; food cost per outlet |
+| | Harga per outlet | Daftar harga POS (`product.pricelist`) dengan tanggal berlaku | Satu tabel untuk semua outlet |
+
+Pemakaian bahan dari penjualan tetap otomatis di Odoo: produk menu memakai BoM tipe kit, sehingga penjualan POS mengurangi bahan. **Verifikasi perilaku ini di versi Odoo yang dipilih saat F0.**
+
+## Keputusan tampilan (11 Nov 2026)
+
+Prototipe: `prototype/obonk-app.html`. Perbandingan alternatif: `prototype/layout-obonk.html`.
+
+- **Staf, HP pribadi:** layout A. Satu kolom tombol besar, tugas paling mendesak di atas.
+- **Staf, tablet dapur bersama:** layout C. Pilih nama, PIN 4 digit, terkunci otomatis setelah 2 menit tidak dipakai. Antrean "mengirim / di Odoo" tampil di layar.
+- **Back office:** beranda D (satu kartu per outlet: food cost, waste, hitung stok, kiriman) dan halaman persetujuan E (daftar di kiri, detail, foto, dan keputusan di kanan; alasan wajib saat menolak).
+- **Brand:** nuansa Obonk Steak & Ribs, dengan PT Koki sebagai induk. Warna merah masih perkiraan dari logo Instagram; perlu kode warna dan file logo resmi.
+
+## Arsitektur
+
+```
+HP/tablet staf ─┐                       ┌─> Odoo (versi terbaru)
+                ├─> Aplikasi (Laravel) ─┤     stok, pembelian, akuntansi, POS
+Laptop BO ──────┘    + antrean job      └─> penyimpanan foto
+```
+
+- **Laravel + Inertia + Vue 3, sebagai PWA.** Satu codebase untuk HP, tablet, dan laptop. Stack yang paling produktif untuk tim kecil dengan Claude Code.
+- **Adapter Odoo.** Semua panggilan ke Odoo lewat satu lapisan (`OdooClient` + kelas per dokumen: `ReceiptService`, `ScrapService`, dll.). Odoo 19 memperkenalkan JSON-2 API dan RPC lama dijadwalkan dihentikan, jadi jangan tersebar `execute_kw` di seluruh kode. Pilih protokol saat F0.
+- **Tulis lewat antrean, bukan langsung.** Input staf disimpan dulu di database aplikasi, lalu job menulis ke Odoo dengan retry. Setiap input punya ID unik yang juga disimpan di Odoo (field `x_app_ref`), sehingga retry tidak membuat dokumen ganda.
+- **Tahan sinyal lemah.** Gudang dan cold storage sering tanpa sinyal. PWA menyimpan input di perangkat (IndexedDB) dan mengirim saat online. Staf melihat status per input: menunggu, terkirim, atau gagal.
+- **Data acuan di-cache.** Produk, satuan, PO terbuka, dan supplier disalin berkala dari Odoo agar layar cepat dan tetap bisa dibuka saat offline.
+- **Foto** disimpan di object storage dan dilampirkan ke dokumen Odoo (`ir.attachment`).
+- **Modul Odoo kecil (`resto_bridge`)**, hanya untuk field tambahan seperti `x_app_ref` dan alasan scrap bila versi standar belum cukup. Tidak ada kustomisasi alur Odoo.
+
+## Akses dan audit
+
+- Staf masuk dengan PIN per orang di perangkat outlet yang terdaftar. Back office memakai login penuh dengan peran (purchasing, finance, manajer).
+- Aplikasi menulis ke Odoo dengan user teknis. Nama staf, waktu, dan perangkat dicatat di aplikasi dan di catatan dokumen Odoo.
+- **Cek lisensi:** jika memakai Odoo Enterprise, konfirmasi ke Odoo/partner bahwa pola user teknis ini sesuai ketentuan langganan. Jangan berasumsi ini menghemat lisensi.
+- Siapkan `tenant_id` di tabel aplikasi sejak awal, karena lapisan ini kelak bisa menjadi produk multi-tenant.
+
+## Tahapan
+
+| Tahap | Isi | Selesai bila |
+|---|---|---|
+| **F0** Fondasi | Upgrade Odoo ke versi terbaru dengan modul standar. Rapikan master data: produk, satuan, supplier, BoM. Pilih protokol API. Uji panggilan inti (validasi penerimaan, scrap, opname) dari skrip | Empat panggilan inti berhasil di Odoo staging |
+| **F1** Staf: terima barang + waste | Satu outlet pilot, mode offline, foto, audit | Seminggu tanpa input hilang atau ganda; staf tidak perlu dibantu |
+| **F2** Opname + minta barang + persetujuan | Hitung buta, antrean persetujuan BO | Satu siklus opname mingguan selesai lewat aplikasi |
+| **F3** Back office: tagihan, resep & HPP, harga | Pencocokan 3 arah, editor BoM, tabel harga | Finance memakai aplikasi untuk satu bulan tagihan |
+| **F4** Tujuh outlet | Roll out, pelatihan, monitoring | Semua outlet aktif; Odoo hanya dibuka back office untuk laporan |
+
+Setelah F4, lanjut ke QR order + KDS di atas fondasi yang sama.
+
+## Keputusan yang dibutuhkan
+
+1. Versi Odoo target, edisi (Community/Enterprise), dan hosting (Odoo Online, Odoo.sh, atau server sendiri). Odoo Online membatasi modul kustom, sehingga `resto_bridge` mungkin perlu diganti field Studio.
+2. Outlet pilot untuk F1.
+3. Ambang foto dan persetujuan waste (usulan: foto di atas Rp100.000, persetujuan di atas Rp250.000).
+4. Siapa yang menyetujui permintaan beli dan selisih opname per outlet.
+5. Termin pembayaran per supplier sudah tercatat di Odoo atau belum.

@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Layout Obonk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: brand lockup + variant switcher on top; each variant = device frame + "kapan cocok" notes.
+   BRAND TOKENS: ganti --brand / --brand-deep dengan kode warna resmi dari panduan brand Obonk. Nilai di bawah diperkirakan dari logo Instagram. */
+:root{
+  --brand:#a8262a; --brand-deep:#7e1a1e; --brand-ink:#ffffff; --brand-soft:#f6e3e1;
+  --ember:#e39a2d; --ember-soft:#fbeed8;
+  --char:#1d1a18; --char-fg:#f3ede8;
+  --bg:#f1eeeb; --surface:#ffffff; --surface-2:#f7f4f1; --line:#e0d9d3;
+  --fg:#211c19; --muted:#6c625b;
+  --ok:#2c8a57; --ok-soft:#dff2e7; --bad:#b3261e; --bad-soft:#fbe2df;
+  --display:"Big Shoulders Display", Impact, "Arial Narrow", sans-serif;
+  --body:"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --mono:"JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --brand:#c93a36; --brand-deep:#8e2226; --brand-ink:#ffffff; --brand-soft:#3a1d1c;
+  --ember:#f0b04c; --ember-soft:#3a2a14;
+  --char:#0e0c0b; --char-fg:#efe8e2;
+  --bg:#151210; --surface:#1f1b18; --surface-2:#28231f; --line:#3a332e;
+  --fg:#efe8e2; --muted:#a89d94;
+  --ok:#5cc58c; --ok-soft:#173326; --bad:#f07068; --bad-soft:#3d1c1a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --brand:#c93a36; --brand-deep:#8e2226; --brand-ink:#ffffff; --brand-soft:#3a1d1c;
+  --ember:#f0b04c; --ember-soft:#3a2a14;
+  --char:#0e0c0b; --char-fg:#efe8e2;
+  --bg:#151210; --surface:#1f1b18; --surface-2:#28231f; --line:#3a332e;
+  --fg:#efe8e2; --muted:#a89d94;
+  --ok:#5cc58c; --ok-soft:#173326; --bad:#f07068; --bad-soft:#3d1c1a; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 56px}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:1200px;margin:0 auto;display:grid;gap:22px}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* lockup */
+.lockup{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:center;justify-content:space-between}
+.brandrow{display:flex;gap:14px;align-items:center}
+.logo-slot{width:56px;height:56px;border-radius:50%;background:radial-gradient(circle at 50% 40%,var(--brand),var(--brand-deep));display:grid;place-items:center;color:var(--brand-ink);font-family:var(--display);font-weight:900;font-size:24px;flex:none;position:relative}
+.logo-slot::after{content:"logo";position:absolute;bottom:-16px;font:600 10px/1 var(--body);color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.brandrow small{display:block;color:var(--muted);font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+.brandrow h1{margin:0;font-family:var(--display);font-weight:900;font-size:clamp(28px,4vw,40px);line-height:1;letter-spacing:.01em;text-transform:uppercase}
+.brandrow h1 em{font-style:normal;color:var(--brand)}
+.intro{color:var(--muted);max-width:64ch;margin:0}
+.switch{display:flex;flex-wrap:wrap;gap:8px}
+.switch button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 14px;font-weight:600;font-size:13.5px;display:flex;gap:8px;align-items:center}
+.switch button b{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.switch button[aria-pressed="true"]{background:var(--char);color:var(--char-fg);border-color:var(--char)}
+.switch button[aria-pressed="true"] b{color:var(--ember)}
+
+/* variant shell */
+.variant{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+.variant.wide{grid-template-columns:minmax(0,1fr)}
+.why{display:grid;gap:12px;align-content:start}
+.why h2{font-family:var(--display);font-weight:800;text-transform:uppercase;font-size:24px;margin:0;line-height:1.05;letter-spacing:.01em}
+.why p{margin:0;color:var(--muted);font-size:14px}
+.why ul{margin:0;padding-left:18px;font-size:14px;display:grid;gap:4px}
+.why .lbl{font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--brand)}
+.why-wide{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px 28px}
+.center{display:flex;justify-content:center}
+
+/* phone */
+.phone{width:100%;max-width:390px;background:var(--surface);border:1px solid var(--line);border-radius:30px;overflow:hidden;box-shadow:0 22px 44px -28px rgba(30,10,8,.45);display:flex;flex-direction:column;min-height:740px}
+.p-head{background:var(--brand);color:var(--brand-ink);padding:18px 18px 22px;position:relative;overflow:hidden}
+.p-head::after{content:"";position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(255,200,120,.35),transparent 70%)}
+.p-head small{opacity:.8;font-size:12px;font-weight:600}
+.p-head h3{margin:2px 0 0;font-family:var(--display);font-weight:900;font-size:30px;line-height:1;text-transform:uppercase;letter-spacing:.01em}
+.p-body{padding:16px;display:grid;gap:12px;align-content:start;flex:1}
+.bigbtn{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:14px;align-items:center;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;width:100%}
+.bigbtn .ic{width:48px;height:48px;border-radius:14px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;font-family:var(--display);font-weight:900;font-size:20px}
+.bigbtn b{display:block;font-size:17px}
+.bigbtn span{font-size:13px;color:var(--muted)}
+.bigbtn .cnt{background:var(--brand);color:var(--brand-ink);font-weight:800;font-size:13px;border-radius:999px;min-width:28px;height:28px;display:grid;place-items:center;padding:0 8px}
+.bigbtn.primary{background:var(--char);color:var(--char-fg);border-color:var(--char)}
+.bigbtn.primary span{color:var(--char-fg);opacity:.7}
+.bigbtn.primary .ic{background:var(--brand);color:var(--brand-ink)}
+.sync{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+.tabbar{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);background:var(--surface)}
+.tabbar span{padding:10px 0 14px;text-align:center;font-size:11.5px;font-weight:700;color:var(--muted)}
+.tabbar span.on{color:var(--brand)}
+
+/* checklist */
+.prog-ring{display:flex;gap:14px;align-items:center;background:var(--char);color:var(--char-fg);border-radius:16px;padding:14px}
+.ring{width:56px;height:56px;border-radius:50%;background:conic-gradient(var(--ember) calc(var(--p)*1%),rgba(255,255,255,.12) 0);display:grid;place-items:center;flex:none}
+.ring i{width:42px;height:42px;border-radius:50%;background:var(--char);display:grid;place-items:center;font-style:normal;font-family:var(--mono);font-weight:600;font-size:13px}
+.tl{display:grid;gap:0;position:relative}
+.step{display:grid;grid-template-columns:52px 22px minmax(0,1fr);gap:10px;align-items:start;padding-bottom:14px;position:relative}
+.step time{font-family:var(--mono);font-size:12.5px;color:var(--muted);padding-top:2px;text-align:right}
+.step .node{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);background:var(--surface);position:relative;z-index:1;display:grid;place-items:center;font-size:12px;font-weight:800}
+.step::before{content:"";position:absolute;left:73px;top:22px;bottom:0;width:2px;background:var(--line)}
+.step:last-child::before{display:none}
+.step.done .node{background:var(--ok);border-color:var(--ok);color:#fff}
+.step.now .node{border-color:var(--brand);background:var(--brand)}
+.step .txt b{display:block;font-size:15px}
+.step .txt span{font-size:12.5px;color:var(--muted)}
+.step.done .txt b{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1px}
+.step .go{margin-top:8px;border:0;background:var(--brand);color:var(--brand-ink);border-radius:10px;padding:8px 14px;font-weight:700;font-size:13.5px}
+.step.late .txt span{color:var(--bad);font-weight:600}
+
+/* tablet */
+.tablet{width:100%;max-width:980px;aspect-ratio:4/3;max-height:720px;background:var(--surface);border:1px solid var(--line);border-radius:26px;overflow:hidden;display:grid;grid-template-columns:240px minmax(0,1fr);box-shadow:0 22px 44px -28px rgba(30,10,8,.45)}
+.t-side{background:var(--char);color:var(--char-fg);padding:18px 14px;display:grid;gap:10px;align-content:start;overflow:auto}
+.t-side h4{margin:0 0 4px;font-family:var(--display);font-weight:800;text-transform:uppercase;font-size:18px;letter-spacing:.02em}
+.staff{display:flex;gap:10px;align-items:center;padding:8px;border-radius:12px;border:1px solid transparent}
+.staff.on{background:rgba(255,255,255,.08);border-color:var(--ember)}
+.av{width:38px;height:38px;border-radius:50%;background:var(--brand);display:grid;place-items:center;font-weight:800;font-size:14px;color:var(--brand-ink);flex:none}
+.staff small{display:block;opacity:.65;font-size:11.5px}
+.pin{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+.pin span{background:rgba(255,255,255,.08);border-radius:10px;padding:10px 0;text-align:center;font-family:var(--mono);font-weight:600}
+.pin-dots{display:flex;gap:8px;justify-content:center;margin-top:8px}
+.pin-dots i{width:10px;height:10px;border-radius:50%;background:var(--ember)}
+.pin-dots i.e{background:rgba(255,255,255,.2)}
+.t-main{padding:20px;display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:16px;min-width:0;overflow:auto}
+.t-top{display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap}
+.t-top h3{margin:0;font-family:var(--display);font-weight:900;font-size:34px;line-height:1;text-transform:uppercase}
+.t-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.t-act{border:1px solid var(--line);background:var(--surface-2);border-radius:18px;padding:16px;text-align:left;display:grid;gap:8px;min-height:120px;align-content:space-between}
+.t-act .ic{font-family:var(--display);font-weight:900;font-size:28px;color:var(--brand);line-height:1}
+.t-act b{font-size:17px}
+.t-act span{font-size:12.5px;color:var(--muted)}
+.t-act.hot{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+.t-act.hot .ic,.t-act.hot span{color:var(--brand-ink)}
+.t-queue{border:1px solid var(--line);border-radius:16px;overflow:hidden;align-self:start}
+.t-queue h5{margin:0;padding:10px 14px;background:var(--surface-2);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.qrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);font-size:14px}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.pill.ok{background:var(--ok-soft);color:var(--ok)} .pill.wait{background:var(--ember-soft);color:#9a5b08} .pill.bad{background:var(--bad-soft);color:var(--bad)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .pill.wait{color:var(--ember)}}
+:root[data-theme="dark"] .pill.wait{color:var(--ember)}
+
+/* back office common */
+.desk{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 22px 44px -30px rgba(30,10,8,.4)}
+.d-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 18px;background:var(--char);color:var(--char-fg)}
+.d-bar .b{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:900;text-transform:uppercase;font-size:20px;letter-spacing:.02em}
+.d-bar .b i{width:26px;height:26px;border-radius:50%;background:var(--brand);display:inline-block}
+.d-bar nav{display:flex;gap:4px;flex-wrap:wrap}
+.d-bar nav span{padding:6px 12px;border-radius:8px;font-size:13.5px;font-weight:600;opacity:.7}
+.d-bar nav span.on{background:rgba(255,255,255,.1);opacity:1}
+.d-main{padding:20px;display:grid;gap:18px}
+.d-main h3{margin:0;font-family:var(--display);font-weight:900;text-transform:uppercase;font-size:30px;line-height:1}
+.d-main .sub{margin:2px 0 0;color:var(--muted);font-size:14px}
+.outlets{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.oc{border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:12px;background:var(--surface)}
+.oc.alert{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
+.oc header{display:flex;justify-content:space-between;align-items:start;gap:8px}
+.oc h4{margin:0;font-family:var(--display);font-weight:800;text-transform:uppercase;font-size:22px;line-height:1}
+.oc header small{color:var(--muted);font-size:12px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi small{display:block;font-size:11.5px;color:var(--muted);font-weight:600}
+.kpi b{font-size:20px;font-family:var(--body);font-weight:800;font-variant-numeric:tabular-nums}
+.kpi b.bad{color:var(--bad)}
+.bar{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--ok)}
+.bar i.w{background:var(--ember)} .bar i.b{background:var(--bad)}
+.oc footer{display:flex;gap:6px;flex-wrap:wrap}
+.exc{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.exc h5{margin:0;padding:10px 14px;background:var(--surface-2);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.erow{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border-top:1px solid var(--line);font-size:14px}
+.erow .o{font-weight:700}
+.btn{border:0;border-radius:10px;padding:8px 14px;font-weight:700;font-size:13.5px;background:var(--brand);color:var(--brand-ink)}
+.btn.ghost{background:var(--surface-2);color:var(--fg);border:1px solid var(--line)}
+
+/* inbox */
+.inbox{display:grid;grid-template-columns:340px minmax(0,1fr);min-height:600px}
+.ilist{border-right:1px solid var(--line);display:grid;align-content:start}
+.ifilter{display:flex;gap:6px;padding:12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.ifilter span{padding:5px 10px;border-radius:999px;font-size:12.5px;font-weight:700;border:1px solid var(--line)}
+.ifilter span.on{background:var(--char);color:var(--char-fg);border-color:var(--char)}
+.item{display:grid;grid-template-columns:4px minmax(0,1fr);gap:12px;padding:12px 14px 12px 0;border-bottom:1px solid var(--line)}
+.item .s{border-radius:0 4px 4px 0;background:transparent}
+.item.sel{background:var(--brand-soft)} .item.sel .s{background:var(--brand)}
+.item .top{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)}
+.item b{display:block;font-size:14.5px;margin-top:2px}
+.item p{margin:2px 0 0;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.idetail{padding:22px;display:grid;gap:16px;align-content:start;min-width:0}
+.idetail h3{margin:0;font-family:var(--display);font-weight:900;text-transform:uppercase;font-size:30px;line-height:1}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.fact{background:var(--surface-2);border-radius:12px;padding:12px}
+.fact small{display:block;font-size:11.5px;color:var(--muted);font-weight:600}
+.fact b{font-size:18px;font-variant-numeric:tabular-nums}
+.photo{border-radius:14px;aspect-ratio:16/9;max-width:100%;background:repeating-linear-gradient(135deg,var(--surface-2) 0 12px,var(--surface) 12px 24px);border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);font-size:13px;font-weight:600}
+.hist{font-size:13px;color:var(--muted);display:grid;gap:4px;border-left:2px solid var(--line);padding-left:12px}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+.actions .btn{padding:11px 18px;font-size:14.5px}
+textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;background:var(--surface);color:var(--fg);min-height:64px}
+
+.foot{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+
+@media (max-width:900px){
+  .variant{grid-template-columns:minmax(0,1fr)}
+  .tablet{aspect-ratio:auto;max-height:none;grid-template-columns:minmax(0,1fr)}
+  .t-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .inbox{grid-template-columns:minmax(0,1fr)}
+  .ilist{border-right:0;border-bottom:1px solid var(--line)}
+  .erow{grid-template-columns:minmax(0,1fr)}
+  .phone{min-height:0}
+}
+@media (prefers-reduced-motion:no-preference){.variant{animation:fade .2s ease-out}@keyframes fade{from{opacity:.4}}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="lockup">
+    <div class="brandrow">
+      <div class="logo-slot" aria-label="Tempat logo resmi">O</div>
+      <div><small>PT Koki · Restaurant OS</small><h1>Obonk <em>Steak &amp; Ribs</em></h1></div>
+    </div>
+    <p class="intro">Lima alternatif layout untuk aplikasi input staf dan back office, memakai nuansa merah dan arang Obonk. Data contoh. Warna merah diperkirakan dari logo Instagram; ganti dengan kode warna resmi.</p>
+  </header>
+
+  <div class="switch" role="group" aria-label="Pilih alternatif layout">
+    <button id="v1b" data-v="v1" aria-pressed="true"><b>A</b>HP · Tombol besar</button>
+    <button id="v2b" data-v="v2" aria-pressed="false"><b>B</b>HP · Checklist shift</button>
+    <button id="v3b" data-v="v3" aria-pressed="false"><b>C</b>Tablet dapur bersama</button>
+    <button id="v4b" data-v="v4" aria-pressed="false"><b>D</b>Back office · Dashboard outlet</button>
+    <button id="v5b" data-v="v5" aria-pressed="false"><b>E</b>Back office · Kotak persetujuan</button>
+  </div>
+
+  <!-- A -->
+  <section class="variant" id="v1">
+    <div class="center"><div class="phone">
+      <div class="p-head"><small>Obonk Solo · Shift pagi</small><h3>Halo, Dewi</h3></div>
+      <div class="p-body">
+        <button class="bigbtn primary"><i class="ic">IN</i><div><b>Terima barang</b><span>Kiriman CV Sumber Pangan, 09.00</span></div><em class="cnt">2</em></button>
+        <button class="bigbtn"><i class="ic">W</i><div><b>Catat waste</b><span>Daging, saus, kentang, sisa prep</span></div></button>
+        <button class="bigbtn"><i class="ic">#</i><div><b>Hitung stok daging</b><span>Sirloin, tenderloin, iga · per porsi</span></div><em class="cnt">!</em></button>
+        <button class="bigbtn"><i class="ic">PR</i><div><b>Minta barang</b><span>Ajukan ke purchasing pusat</span></div></button>
+        <div class="sync"><i class="dot"></i>Semua input terkirim ke Odoo · 07.52</div>
+      </div>
+      <div class="tabbar"><span class="on">Tugas</span><span>Riwayat</span><span>Akun</span></div>
+    </div></div>
+    <aside class="why">
+      <span class="lbl">Alternatif A</span>
+      <h2>Satu kolom, tombol besar</h2>
+      <p>Setiap tugas satu baris selebar layar. Tugas yang paling mendesak tampil gelap di paling atas.</p>
+      <ul><li>Paling mudah untuk staf yang jarang memakai aplikasi</li><li>Bisa dipakai dengan satu tangan, sarung tangan, atau jari basah</li><li>Tambah tugas baru tinggal menambah baris</li></ul>
+      <p><b>Cocok untuk:</b> staf dapur dan gudang di HP pribadi.</p>
+    </aside>
+  </section>
+
+  <!-- B -->
+  <section class="variant" id="v2" hidden>
+    <div class="center"><div class="phone">
+      <div class="p-head"><small>Obonk Jakarta Buaran · Rabu, 11 Nov</small><h3>Checklist shift</h3></div>
+      <div class="p-body">
+        <div class="prog-ring" style="--p:40"><div class="ring"><i>2/5</i></div><div><b>2 dari 5 tugas selesai</b><div style="font-size:12.5px;opacity:.75">Berikutnya: terima kiriman daging</div></div></div>
+        <div class="tl">
+          <div class="step done"><time>07.30</time><i class="node">✓</i><div class="txt"><b>Cek suhu chiller &amp; freezer</b><span>Andi · 2 °C dan −18 °C</span></div></div>
+          <div class="step done"><time>08.00</time><i class="node">✓</i><div class="txt"><b>Catat waste sisa semalam</b><span>Andi · kentang 1,2 kg</span></div></div>
+          <div class="step now"><time>09.00</time><i class="node"></i><div class="txt"><b>Terima daging · CV Sumber Pangan</b><span>Sirloin 15 kg, iga 20 kg · P00412</span><br><button class="go">Mulai terima</button></div></div>
+          <div class="step"><time>13.00</time><i class="node"></i><div class="txt"><b>Terima bumbu · Toko Bumbu Jaya</b><span>P00415 · 3 item</span></div></div>
+          <div class="step"><time>22.30</time><i class="node"></i><div class="txt"><b>Hitung stok daging</b><span>Wajib sebelum tutup</span></div></div>
+        </div>
+      </div>
+      <div class="tabbar"><span class="on">Hari ini</span><span>Tambah</span><span>Akun</span></div>
+    </div></div>
+    <aside class="why">
+      <span class="lbl">Alternatif B</span>
+      <h2>Urutan tugas per jam</h2>
+      <p>Staf melihat apa yang harus dikerjakan dan kapan. Manajer menentukan checklist per outlet dan per shift.</p>
+      <ul><li>Tugas rutin (suhu chiller, opname daging) tidak terlupa</li><li>Manajer melihat tugas yang terlambat</li><li>Bisa menjadi dasar SOP harian outlet</li></ul>
+      <p><b>Cocok untuk:</b> outlet yang ingin disiplin SOP. Perlu manajer yang rajin menyusun checklist.</p>
+    </aside>
+  </section>
+
+  <!-- C -->
+  <section class="variant wide" id="v3" hidden>
+    <div class="center"><div class="tablet">
+      <div class="t-side">
+        <h4>Siapa yang input?</h4>
+        <div class="staff on"><i class="av">DW</i><div>Dewi<small>Dapur · masuk PIN</small></div></div>
+        <div class="staff"><i class="av">AN</i><div>Andi<small>Gudang</small></div></div>
+        <div class="staff"><i class="av">RT</i><div>Rita<small>Kasir</small></div></div>
+        <div class="pin-dots" aria-label="PIN 2 dari 4 digit"><i></i><i></i><i class="e"></i><i class="e"></i></div>
+        <div class="pin"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span></span><span>0</span><span>⌫</span></div>
+      </div>
+      <div class="t-main">
+        <div class="t-top"><div><div style="font-size:12.5px;color:var(--muted);font-weight:600">Tablet dapur · Obonk Solo</div><h3>Mau catat apa?</h3></div><div class="sync"><i class="dot"></i>Online · 3 input menunggu kirim</div></div>
+        <div class="t-grid">
+          <button class="t-act hot"><i class="ic">IN</i><div><b>Terima barang</b><br><span>2 kiriman hari ini</span></div></button>
+          <button class="t-act"><i class="ic">W</i><div><b>Catat waste</b><br><span>Foto langsung dari tablet</span></div></button>
+          <button class="t-act"><i class="ic">#</i><div><b>Hitung stok</b><br><span>Daging wajib malam ini</span></div></button>
+          <button class="t-act"><i class="ic">PR</i><div><b>Minta barang</b><br><span>Ke purchasing</span></div></button>
+          <button class="t-act"><i class="ic">°C</i><div><b>Suhu chiller</b><br><span>Pagi &amp; malam</span></div></button>
+          <button class="t-act"><i class="ic">↺</i><div><b>Pindah stok</b><br><span>Antar outlet</span></div></button>
+        </div>
+        <div class="t-queue">
+          <h5>Input terakhir di tablet ini</h5>
+          <div class="qrow"><span>Waste · Saus BBQ 0,8 L</span><span class="mono" style="color:var(--muted)">Dewi 10.12</span><span class="pill wait">Menunggu kirim</span></div>
+          <div class="qrow"><span>Terima P00409 · 4 item</span><span class="mono" style="color:var(--muted)">Andi 09.40</span><span class="pill ok">Di Odoo</span></div>
+          <div class="qrow"><span>Waste · Tenderloin 0,4 kg</span><span class="mono" style="color:var(--muted)">Dewi 08.05</span><span class="pill bad">Perlu foto</span></div>
+        </div>
+      </div>
+    </div></div>
+    <div class="why why-wide">
+      <div><span class="lbl">Alternatif C</span><h2>Satu tablet, banyak staf</h2></div>
+      <p>Tablet ditempel di dapur atau gudang. Staf memilih namanya, masukkan PIN 4 digit, lalu langsung input. Tidak perlu HP pribadi.</p>
+      <ul><li>Setiap input tetap tercatat atas nama orangnya</li><li>Antrean "menunggu kirim" terlihat jika internet putus</li><li>Layar besar memudahkan foto bukti waste</li></ul>
+      <p><b>Cocok untuk:</b> outlet yang tidak ingin staf memakai HP pribadi di dapur. Butuh satu tablet per outlet.</p>
+    </div>
+  </section>
+
+  <!-- D -->
+  <section class="variant wide" id="v4" hidden>
+    <div class="desk">
+      <div class="d-bar"><span class="b"><i></i>Obonk · Back office</span><nav><span class="on">Hari ini</span><span>Persetujuan</span><span>Tagihan</span><span>Resep &amp; HPP</span><span>Harga</span></nav></div>
+      <div class="d-main">
+        <div><h3>Rabu, 11 Nov 2026</h3><p class="sub">Kondisi semua outlet. Kartu bergaris merah butuh perhatian.</p></div>
+        <div class="outlets">
+          <article class="oc"><header><div><h4>Solo</h4><small>Jl. Prof. Dr. Soepomo</small></div><span class="pill ok">Normal</span></header>
+            <div class="kpis"><div class="kpi"><small>Food cost minggu ini</small><b>33,1%</b><div class="bar"><i style="width:66%"></i></div></div><div class="kpi"><small>Waste hari ini</small><b>Rp 86rb</b><div class="bar"><i style="width:22%"></i></div></div></div>
+            <footer><span class="pill ok">Opname ✓</span><span class="pill ok">Kiriman 2/2</span></footer></article>
+          <article class="oc alert"><header><div><h4>Jakarta Buaran</h4><small>Perlu tindakan</small></div><span class="pill bad">2 masalah</span></header>
+            <div class="kpis"><div class="kpi"><small>Food cost minggu ini</small><b class="bad">39,4%</b><div class="bar"><i class="b" style="width:88%"></i></div></div><div class="kpi"><small>Waste hari ini</small><b class="bad">Rp 412rb</b><div class="bar"><i class="b" style="width:92%"></i></div></div></div>
+            <footer><span class="pill bad">Selisih iga −2,1 kg</span><span class="pill wait">Kiriman 1/2</span></footer></article>
+          <article class="oc"><header><div><h4>Outlet 3</h4><small>Contoh</small></div><span class="pill wait">1 menunggu</span></header>
+            <div class="kpis"><div class="kpi"><small>Food cost minggu ini</small><b>35,8%</b><div class="bar"><i class="w" style="width:74%"></i></div></div><div class="kpi"><small>Waste hari ini</small><b>Rp 140rb</b><div class="bar"><i class="w" style="width:40%"></i></div></div></div>
+            <footer><span class="pill wait">Opname belum</span><span class="pill ok">Kiriman 1/1</span></footer></article>
+        </div>
+        <div class="exc"><h5>Butuh keputusan</h5>
+          <div class="erow"><span class="o">Jakarta Buaran</span><span>Waste tenderloin 2,5 kg, alasan salah masak · ada foto · Rp 412.500</span><span style="display:flex;gap:6px"><button class="btn ghost">Lihat</button><button class="btn">Setujui</button></span></div>
+          <div class="erow"><span class="o">Jakarta Buaran</span><span>Selisih opname iga sapi: sistem 18,4 kg, dihitung 16,3 kg (−11%)</span><span style="display:flex;gap:6px"><button class="btn ghost">Lihat</button><button class="btn">Tinjau</button></span></div>
+          <div class="erow"><span class="o">Outlet 3</span><span>Permintaan beli: Saus BBQ Obonk 24 L, Kentang 40 kg · Rp 2.180.000</span><span style="display:flex;gap:6px"><button class="btn ghost">Lihat</button><button class="btn">Setujui</button></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="why why-wide">
+      <div><span class="lbl">Alternatif D</span><h2>Mulai dari kondisi outlet</h2></div>
+      <p>Halaman pertama back office adalah satu kartu per outlet: food cost, waste, opname, dan kiriman. Outlet bermasalah langsung terlihat merah.</p>
+      <ul><li>Owner cukup melihat satu layar setiap pagi</li><li>Keputusan bisa diambil dari daftar di bawahnya</li><li>Mudah ditambah saat outlet bertambah</li></ul>
+      <p><b>Cocok untuk:</b> owner dan manajer area. Angka food cost butuh resep (BoM) yang sudah rapi di Odoo.</p>
+    </div>
+  </section>
+
+  <!-- E -->
+  <section class="variant wide" id="v5" hidden>
+    <div class="desk">
+      <div class="d-bar"><span class="b"><i></i>Obonk · Back office</span><nav><span>Hari ini</span><span class="on">Persetujuan</span><span>Tagihan</span><span>Resep &amp; HPP</span><span>Harga</span></nav></div>
+      <div class="inbox">
+        <div class="ilist">
+          <div class="ifilter"><span class="on">Semua 4</span><span>Waste</span><span>Opname</span><span>Pembelian</span></div>
+          <div class="item sel"><i class="s"></i><div><div class="top"><span>Waste · Jakarta Buaran</span><span>22.40</span></div><b>Tenderloin 2,5 kg · Rp 412.500</b><p>Salah masak, pesanan tamu dikembalikan karena kematangan</p></div></div>
+          <div class="item"><i class="s"></i><div><div class="top"><span>Opname · Jakarta Buaran</span><span>23.05</span></div><b>Iga sapi −2,1 kg (−11%)</b><p>Sistem 18,4 kg, dihitung 16,3 kg</p></div></div>
+          <div class="item"><i class="s"></i><div><div class="top"><span>Pembelian · Outlet 3</span><span>08.12</span></div><b>Saus BBQ Obonk, Kentang · Rp 2,18 jt</b><p>Dibutuhkan besok</p></div></div>
+          <div class="item"><i class="s"></i><div><div class="top"><span>Tagihan · Solo</span><span>Kemarin</span></div><b>CV Sumber Pangan · harga beda dari PO</b><p>Sirloin Rp 168.000/kg, PO Rp 162.000/kg</p></div></div>
+        </div>
+        <div class="idetail">
+          <div><span class="pill bad">Di atas batas Rp 250.000</span><h3 style="margin-top:8px">Waste tenderloin</h3><p class="sub" style="margin:4px 0 0;color:var(--muted)">Jakarta Buaran · dicatat Dewi, 10 Nov 22.40 dari tablet dapur</p></div>
+          <div class="facts"><div class="fact"><small>Jumlah</small><b>2,5 kg</b></div><div class="fact"><small>Nilai (harga beli terakhir)</small><b>Rp 412.500</b></div><div class="fact"><small>Alasan</small><b>Salah masak</b></div><div class="fact"><small>Waste outlet minggu ini</small><b>Rp 1,26 jt</b></div></div>
+          <div class="photo">Foto bukti dari staf</div>
+          <div class="hist"><span>Dewi mencatat waste · 22.40</span><span>Sistem menahan karena di atas batas · 22.40</span><span>Menunggu persetujuan Anda</span></div>
+          <textarea id="note" placeholder="Catatan untuk outlet (wajib jika ditolak)"></textarea>
+          <div class="actions"><button class="btn">Setujui &amp; catat di Odoo</button><button class="btn ghost">Tolak</button><button class="btn ghost">Tanya outlet</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="why why-wide">
+      <div><span class="lbl">Alternatif E</span><h2>Seperti kotak masuk email</h2></div>
+      <p>Daftar di kiri, detail lengkap di kanan: foto, nilai, riwayat, dan tombol keputusan. Diproses satu per satu sampai kosong.</p>
+      <ul><li>Cepat untuk purchasing dan finance yang memproses banyak item</li><li>Semua bukti ada di satu layar</li><li>Alasan penolakan tercatat dan terkirim ke outlet</li></ul>
+      <p><b>Cocok untuk:</b> purchasing, finance, dan manajer area. Bisa digabung dengan D: D sebagai beranda, E sebagai halaman persetujuan.</p>
+    </div>
+  </section>
+
+  <p class="foot">Logo di pojok kiri atas hanya tempat sementara. Masukkan file logo resmi Obonk dan PT Koki ke folder <span class="mono">brand/</span>, dan kode warna resmi akan menggantikan nilai perkiraan. Nama outlet selain Solo dan Jakarta Buaran adalah contoh.</p>
+</div>
+<script>
+const btns=[...document.querySelectorAll('.switch button')];
+function show(v){
+  btns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
+  document.querySelectorAll('.variant').forEach(s=>s.hidden=s.id!==v);
+  try{localStorage.setItem('obonk-layout',v)}catch(e){}
+}
+btns.forEach(b=>b.addEventListener('click',()=>show(b.dataset.v)));
+let start='v1'; try{start=localStorage.getItem('obonk-layout')||'v1'}catch(e){}
+if(location.hash&&document.getElementById(location.hash.slice(1)))start=location.hash.slice(1);
+show(start);
+</script>
+</body>
+</html>
