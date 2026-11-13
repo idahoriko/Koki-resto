@@ -43,6 +43,7 @@ php artisan test
 - `app/Odoo/`: gateway (`FakeOdooGateway` untuk lokal/tes, `Json2OdooGateway` untuk Odoo 20, `JsonRpcOdooGateway` lama untuk Odoo ≤18) dan writer per jenis dokumen. Target Odoo 20: lihat "Temuan F0" di dokumen rencana sebelum menulis writer (mis. `stock.scrap` sudah tidak ada).
 - `php artisan odoo:uji-f0`: uji empat panggilan inti ke Odoo staging.
 - `app/Odoo/Legacy/`: pembaca **Odoo 12 lama** (sumber migrasi data induk, bukan Odoo target), hanya-baca: method selain baca ditolak di kode. Satu-satunya pengecualian aturan 3. `php artisan odoo12:ekspor --cek` mengecek hak baca, `php artisan odoo12:ekspor` menyimpan CSV ke `storage/app/private/odoo12/` (diabaikan git; berisi data bisnis, jangan di-commit).
+- `tools/odoo12/buat_rekomendasi.py <folder ekspor>` (Python 3 + openpyxl): membuat Excel rekomendasi pembersihan data untuk back office di folder ekspor yang sama.
 - `deploy/odoo-staging/`: Odoo 20 staging di VPS (project Docker `koki-odoo`).
 - `app/Jobs/PushSubmissionToOdoo.php`: pengiriman dengan retry dan backoff.
 - Layar staf (`/staf`, `app/Http/Controllers/Staff`, `resources/js/pages/staf`): perangkat dikenali dari cookie `koki_device` hasil kode pemasangan (`ResolveStaffDevice`), staf masuk dengan PIN (`EnsureStaffSignedIn`). Tablet bersama terkunci lagi setelah setiap input. Tenant dan outlet selalu diambil dari perangkat, tidak pernah dari browser.

@@ -29,3 +29,7 @@ KOKI-logo-files.zip
 
 # Rahasia deploy
 deploy/**/.env
+
+# Python
+__pycache__/
+*.pyc

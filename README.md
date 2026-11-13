@@ -18,6 +18,18 @@ Buka http://localhost:8000. Akun contoh ada di `database/seeders/DatabaseSeeder.
 
 Secara bawaan `ODOO_DRIVER=fake`, jadi aplikasi berjalan tanpa server Odoo. Untuk menyambung ke Odoo staging (Odoo 20, lihat `deploy/odoo-staging`), set `ODOO_DRIVER=json2` lalu isi `ODOO_URL`, `ODOO_DATABASE`, dan `ODOO_API_KEY` milik user integrasi khusus. Cek sambungan dengan `php artisan odoo:uji-f0`.
 
+## Data dari Odoo 12 lama
+
+Isi `ODOO12_*` di `.env` dengan user hanya-baca Odoo 12, lalu:
+
+```bash
+php artisan odoo12:ekspor --cek                                   # cek hak baca per jenis data
+php artisan odoo12:ekspor                                         # CSV ke storage/app/private/odoo12/<waktu>
+python3 tools/odoo12/buat_rekomendasi.py storage/app/private/odoo12/<waktu>   # Excel untuk back office
+```
+
+Hasilnya berisi data bisnis dan sengaja diabaikan git.
+
 ## Tes
 
 ```bash
