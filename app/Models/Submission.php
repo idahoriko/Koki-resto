@@ -25,12 +25,18 @@ class Submission extends Model
             'type' => SubmissionType::class,
             'status' => SubmissionStatus::class,
             'sent_at' => 'datetime',
+            'decided_at' => 'datetime',
         ];
     }
 
     public function outlet(): BelongsTo
     {
         return $this->belongsTo(Outlet::class);
+    }
+
+    public function decidedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'decided_by');
     }
 
     public function staffMember(): BelongsTo

@@ -67,6 +67,9 @@ return [
 
     'timezone' => 'UTC',
 
+    // Timestamps are stored in UTC; screens and "today"/"this week" use the outlets' local time.
+    'display_timezone' => env('APP_DISPLAY_TIMEZONE', 'Asia/Jakarta'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

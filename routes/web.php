@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\Staff\HomeController;
 use App\Http\Controllers\Staff\PairingController;
@@ -50,4 +51,10 @@ Route::prefix('staf')->name('staf.')->group(function () {
             Route::post('waste', [WasteController::class, 'store'])->name('waste.store');
         });
     });
+});
+
+Route::middleware(['auth'])->group(function () {
+    Route::get('persetujuan', [ApprovalController::class, 'index'])->name('approvals.index');
+    Route::post('persetujuan/{submission}/setujui', [ApprovalController::class, 'approve'])->name('approvals.approve');
+    Route::post('persetujuan/{submission}/tolak', [ApprovalController::class, 'reject'])->name('approvals.reject');
 });

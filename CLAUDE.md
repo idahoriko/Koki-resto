@@ -44,6 +44,8 @@ php artisan test
 - `app/Jobs/PushSubmissionToOdoo.php`: pengiriman dengan retry dan backoff.
 - Layar staf (`/staf`, `app/Http/Controllers/Staff`, `resources/js/pages/staf`): perangkat dikenali dari cookie `koki_device` hasil kode pemasangan (`ResolveStaffDevice`), staf masuk dengan PIN (`EnsureStaffSignedIn`). Tablet bersama terkunci lagi setelah setiap input. Tenant dan outlet selalu diambil dari perangkat, tidak pernah dari browser.
 - Back office `/perangkat`: daftarkan HP/tablet, buat kode pemasangan, cabut akses.
+- Back office `/persetujuan` (layout E): input `held` disetujui (→ `pending`, job dikirim) atau ditolak dengan alasan (→ `rejected`) lewat `App\Submissions\DecideSubmission`, dengan baris dikunci agar tidak diputuskan dua kali. Hak akses lewat gate `decide-submissions` (role `back_office`/`admin`). Keputusan tercatat di `decided_by`, `decided_at`, `decision_note`.
+- Waktu disimpan UTC; tampilan dan batas "hari ini"/"minggu ini" memakai `config('app.display_timezone')` (WIB).
 - `Product`: salinan lokal produk Odoo (id, satuan, biaya). Nilai waste dihitung di `RecordSubmission` dari biaya ini.
 - `public/brand/koki/`: logo resmi KOKI. Warna: arang `#1F1C1A`, api `#E04E1B`, bara `#F2B33D`, kertas `#FAFAF7`.
 
@@ -52,8 +54,9 @@ php artisan test
 - Writer penerimaan barang (`stock.picking`) dan hitung stok (`stock.quant`): menunggu versi Odoo target (F0).
 - Sinkron produk dari Odoo ke tabel `products` (sekarang hanya dari seeder).
 - Mode offline (antrean di perangkat) dan foto waste. `client_ref` sudah dibuat di perangkat, jadi kirim ulang aman.
-- Layar staf terima barang, hitung stok, minta barang; dashboard dan kotak persetujuan back office (layout D + E).
+- Layar staf terima barang, hitung stok, minta barang.
 - Kelola staf dan PIN dari back office.
-- Endpoint persetujuan back office (held → pending atau rejected).
+- Daftar supplier tersinkron dari Odoo (persetujuan minta barang sementara memakai ID supplier manual).
+- Dashboard outlet back office (layout D).
 - RLS PostgreSQL sebagai lapis kedua isolasi tenant.
 - Warna dan logo resmi Obonk.

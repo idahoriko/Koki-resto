@@ -24,19 +24,19 @@ class SubmissionSummary
             'id' => $s->id,
             'title' => trim($title),
             'who' => $s->staffMember?->name,
-            'at' => $s->created_at->timezone(config('app.timezone'))->format('H.i'),
-            'status' => self::status($s->status),
+            'at' => $s->created_at->timezone(config('app.display_timezone'))->format('H.i'),
+            'status' => self::status($s->status, $s->decision_note),
         ];
     }
 
-    public static function status(SubmissionStatus $status): array
+    public static function status(SubmissionStatus $status, ?string $note = null): array
     {
         return match ($status) {
             SubmissionStatus::Held => ['key' => 'wait', 'label' => 'Menunggu persetujuan'],
             SubmissionStatus::Pending, SubmissionStatus::Sending => ['key' => 'sync', 'label' => 'Sedang dikirim'],
             SubmissionStatus::Sent => ['key' => 'ok', 'label' => 'Tercatat'],
             SubmissionStatus::Failed => ['key' => 'bad', 'label' => 'Gagal, back office dicek'],
-            SubmissionStatus::Rejected => ['key' => 'bad', 'label' => 'Ditolak'],
+            SubmissionStatus::Rejected => ['key' => 'bad', 'label' => $note ? "Ditolak: {$note}" : 'Ditolak'],
         };
     }
 

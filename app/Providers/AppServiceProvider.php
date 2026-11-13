@@ -2,10 +2,12 @@
 
 namespace App\Providers;
 
+use App\Models\User;
 use App\Odoo\FakeOdooGateway;
 use App\Odoo\JsonRpcOdooGateway;
 use App\Odoo\OdooGateway;
 use App\Tenancy\CurrentTenant;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -28,6 +30,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Back office roles that may approve or reject held inputs.
+        Gate::define('decide-submissions', fn (User $user) => in_array($user->role, ['back_office', 'admin'], true));
         //
     }
 }

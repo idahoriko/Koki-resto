@@ -21,7 +21,7 @@ class HomeController extends Controller
             'staff' => ['name' => $staff->name, 'role' => $staff->role],
             'recent' => Submission::with('staffMember:id,name')
                 ->where('outlet_id', $device->outlet_id)
-                ->where('created_at', '>=', now()->startOfDay())
+                ->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay()->utc())
                 ->latest()
                 ->limit(10)
                 ->get()

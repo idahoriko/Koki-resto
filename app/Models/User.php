@@ -14,6 +14,9 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    /** Matches the column default so a new user has a role before it is reloaded. */
+    protected $attributes = ['role' => 'back_office'];
+
     /**
      * The attributes that are mass assignable.
      *

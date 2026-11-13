@@ -2,6 +2,7 @@
 
 use App\Jobs\PushSubmissionToOdoo;
 use App\Models\Submission;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -104,4 +105,16 @@ it('shows today\'s inputs from this outlet on the home screen', function () {
             ->where('recent.0.title', 'Waste · Tenderloin 0,3 kg')
             ->where('recent.0.who', 'Dewi')
             ->where('recent.0.status.label', 'Sedang dikirim'));
+});
+
+it('uses the outlet\'s local day (WIB) for today\'s list', function () {
+    [, $token] = staffOn($this);
+    // 23.00 WIB on 13 Nov is 16.00 UTC; at 01.00 WIB on 14 Nov it is no longer "today".
+    $this->travelTo(Carbon::parse('2026-11-13 16:00', 'UTC'));
+    saveWaste($this, $token, ['client_ref' => 'late-night']);
+    $this->travelTo(Carbon::parse('2026-11-13 18:00', 'UTC'));
+    $this->withCookie(config('staff.device_cookie'), $token)->post('/staf/masuk', ['staff_member_id' => $this->staff->id, 'pin' => '2468']);
+
+    $this->withCookie(config('staff.device_cookie'), $token)->get('/staf/beranda')
+        ->assertInertia(fn ($page) => $page->has('recent', 0));
 });
