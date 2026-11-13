@@ -20,10 +20,17 @@ class DatabaseSeeder extends Seeder
         $tenant = Tenant::firstOrCreate(['slug' => 'pt-koki'], ['name' => 'PT Koki']);
 
         app(CurrentTenant::class)->run($tenant->id, function () use ($tenant) {
-            $outlets = collect(['Obonk Solo', 'Obonk Jakarta Buaran'])->map(fn ($name, $i) => Outlet::firstOrCreate(
-                ['name' => $name],
-                ['brand' => 'Obonk', 'odoo_stock_location_id' => 8 + $i, 'odoo_scrap_location_id' => 16],
-            ));
+            // Active outlets (Obonk Batam closed). Names match the Odoo companies so
+            // `php artisan odoo:sinkron-outlet` can link them. With the fake Odoo driver,
+            // example Odoo ids are filled in so the local flow works without a server.
+            $fake = config('odoo.driver') === 'fake';
+            $outlets = collect([
+                ['Obonk Solo', 'Obonk'], ['Obonk Bali', 'Obonk'], ['Obonk Buaran', 'Obonk'], ['Obonk Jatiwaringin', 'Obonk'],
+                ['Bebek H. Slamet Jatiwaringin', 'Bebek H. Slamet'], ['Bebek H. Slamet Buaran', 'Bebek H. Slamet'],
+                ['Bebek H. Slamet Kartini', 'Bebek H. Slamet'],
+            ])->map(fn ($o, $i) => Outlet::firstOrCreate(['name' => $o[0]], ['brand' => $o[1]] + ($fake ? [
+                'odoo_company_id' => 2 + $i, 'odoo_stock_location_id' => 8 + $i, 'odoo_scrap_location_id' => 16,
+            ] : [])));
 
             User::firstOrCreate(['email' => 'backoffice@koki.test'], [
                 'tenant_id' => $tenant->id,

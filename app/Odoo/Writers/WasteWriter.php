@@ -26,25 +26,26 @@ class WasteWriter implements SubmissionWriter
     {
         $p = $submission->payload;
         $outlet = $submission->outlet;
+        $ctx = $this->companyContext($submission);
 
         if (! $outlet->odoo_stock_location_id || ! $outlet->odoo_scrap_location_id) {
             throw new OdooException("Outlet {$outlet->name} needs both an Odoo stock location and a scrap location.");
         }
 
-        $existing = $odoo->searchRead(self::MODEL, [[config('odoo.ref_field'), '=', $this->ref($submission)]], ['id', 'reference', 'state'], 1)[0] ?? null;
+        $existing = $odoo->searchRead(self::MODEL, [[config('odoo.ref_field'), '=', $this->ref($submission)]], ['id', 'reference', 'state'], 1, $ctx)[0] ?? null;
 
         $id = $existing ? (int) $existing['id'] : $odoo->create(self::MODEL, [
             'product_id' => (int) $p['odoo_product_id'],
             'product_uom_qty' => (float) $p['quantity'],
             'quantity' => (float) $p['quantity'],
-            'uom_id' => $this->productUom($odoo, (int) $p['odoo_product_id']),
+            'uom_id' => $this->productUom($odoo, (int) $p['odoo_product_id'], $ctx),
             'location_id' => $outlet->odoo_stock_location_id,
             'location_dest_id' => $outlet->odoo_scrap_location_id,
             config('odoo.ref_field') => $this->ref($submission),
-        ]);
+        ], $ctx);
 
         if (($existing['state'] ?? null) !== 'done') {
-            $result = $odoo->call(self::MODEL, 'action_scrap', [$id]);
+            $result = $odoo->call(self::MODEL, 'action_scrap', [$id], ['context' => $ctx]);
 
             // Odoo answers with a window action (instead of doing the scrap) when stock is too low.
             if (is_array($result) && isset($result['type'])) {
@@ -52,12 +53,12 @@ class WasteWriter implements SubmissionWriter
             }
         }
 
-        return new OdooResult(self::MODEL, $id, $odoo->call(self::MODEL, 'read', [$id], ['fields' => ['reference']])[0]['reference'] ?? null);
+        return new OdooResult(self::MODEL, $id, $odoo->call(self::MODEL, 'read', [$id], ['fields' => ['reference'], 'context' => $ctx])[0]['reference'] ?? null);
     }
 
-    private function productUom(OdooGateway $odoo, int $productId): int
+    private function productUom(OdooGateway $odoo, int $productId, array $ctx): int
     {
-        $uom = $odoo->call('product.product', 'read', [$productId], ['fields' => ['uom_id']])[0]['uom_id'] ?? null;
+        $uom = $odoo->call('product.product', 'read', [$productId], ['fields' => ['uom_id'], 'context' => $ctx])[0]['uom_id'] ?? null;
 
         if (! $uom) {
             throw new OdooException("Odoo product {$productId} not found or has no unit.");

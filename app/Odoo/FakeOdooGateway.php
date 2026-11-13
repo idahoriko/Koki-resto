@@ -14,6 +14,9 @@ class FakeOdooGateway implements OdooGateway
     /** @var list<string> */
     public array $calls = [];
 
+    /** @var list<array> context passed with every call, in order */
+    public array $contexts = [];
+
     /** Set to true to make action_scrap answer like Odoo does when stock is too low. */
     public bool $scrapShortage = false;
 
@@ -23,9 +26,10 @@ class FakeOdooGateway implements OdooGateway
         'stock.picking' => 'WH/IN/',
     ];
 
-    public function searchRead(string $model, array $domain, array $fields = ['id'], int $limit = 0): array
+    public function searchRead(string $model, array $domain, array $fields = ['id'], int $limit = 0, array $context = []): array
     {
         $this->calls[] = "search_read {$model}";
+        $this->contexts[] = $context;
         $rows = array_values(array_filter($this->records[$model] ?? [], function ($row) use ($domain) {
             foreach ($domain as [$field, $op, $value]) {
                 if ($op !== '=' || ($row[$field] ?? null) !== $value) {
@@ -41,9 +45,10 @@ class FakeOdooGateway implements OdooGateway
         return $limit ? array_slice($rows, 0, $limit) : $rows;
     }
 
-    public function create(string $model, array $values): int
+    public function create(string $model, array $values, array $context = []): int
     {
         $this->calls[] = "create {$model}";
+        $this->contexts[] = $context;
         $id = count($this->records[$model] ?? []) + 1;
         $prefix = self::PREFIXES[$model] ?? strtoupper($model).'/';
         $name = $prefix.str_pad((string) $id, 5, '0', STR_PAD_LEFT);
@@ -55,6 +60,7 @@ class FakeOdooGateway implements OdooGateway
     public function call(string $model, string $method, array $ids = [], array $params = []): mixed
     {
         $this->calls[] = "{$method} {$model}";
+        $this->contexts[] = $params['context'] ?? [];
 
         if ($method === 'action_scrap') {
             if ($this->scrapShortage) {

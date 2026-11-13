@@ -19,7 +19,7 @@ API Docker Hostinger menerima file compose **maksimal 8192 karakter**, jadi file
 | `koki-odoo-db` | PostgreSQL 16, hanya network internal, RAM maks 512 MB |
 | `koki-odoo-siapkan` | Sekali jalan: buat database `koki_staging`, pasang `base`, ganti password admin. Status `exited` itu normal |
 | `koki-odoo-modul` | Sekali jalan: perusahaan PT Koki (Indonesia, IDR), modul `stock`, `purchase`, `mrp`, `account`, `l10n_id`, bahasa Indonesia, bagan akun `id`. Dilewati bila tanda `koki.modul` sudah sama |
-| `koki-odoo-datauji` | Sekali jalan: produk "UJI F0 Tenderloin" (kg) dan "UJI F0 Supplier" untuk `php artisan odoo:uji-f0`. User integrasi sengaja tidak boleh membuat master data |
+| `koki-odoo-datauji` | Sekali jalan, aman diulang: 13 perusahaan anak PT Koki (pola Odoo 12, tanpa Obonk Batam) beserta gudang berkode Odoo 12 dan bagan akun `id`; akses semua perusahaan untuk user internal; data uji "UJI F0 Tenderloin" dan "UJI F0 Supplier". User integrasi sengaja tidak boleh membuat master data |
 | `koki-odoo` | Odoo 20 di `https://odoo-staging.obonksteak.id`, RAM maks 1,2 GB, mode thread |
 
 Pengamanan: database manager mati (`list_db = False`), hanya database `koki_staging` yang dilayani, PostgreSQL tidak membuka port, password tidak ada di file compose.

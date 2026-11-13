@@ -9,9 +9,10 @@ namespace App\Odoo;
 interface OdooGateway
 {
     /** @return list<array<string, mixed>> */
-    public function searchRead(string $model, array $domain, array $fields = ['id'], int $limit = 0): array;
+    /** $context: e.g. ['allowed_company_ids' => [24]] so Odoo reads and writes in the outlet's company. */
+    public function searchRead(string $model, array $domain, array $fields = ['id'], int $limit = 0, array $context = []): array;
 
-    public function create(string $model, array $values): int;
+    public function create(string $model, array $values, array $context = []): int;
 
     /**
      * Run a model method. $ids are the records it runs on (empty for model-level methods);

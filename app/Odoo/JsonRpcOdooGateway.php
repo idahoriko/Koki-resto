@@ -13,14 +13,14 @@ class JsonRpcOdooGateway implements OdooGateway
 {
     public function __construct(private array $config) {}
 
-    public function searchRead(string $model, array $domain, array $fields = ['id'], int $limit = 0): array
+    public function searchRead(string $model, array $domain, array $fields = ['id'], int $limit = 0, array $context = []): array
     {
-        return $this->executeKw($model, 'search_read', [$domain], ['fields' => $fields, 'limit' => $limit]);
+        return $this->executeKw($model, 'search_read', [$domain], array_filter(['fields' => $fields, 'limit' => $limit, 'context' => $context]));
     }
 
-    public function create(string $model, array $values): int
+    public function create(string $model, array $values, array $context = []): int
     {
-        return (int) $this->executeKw($model, 'create', [$values]);
+        return (int) $this->executeKw($model, 'create', [$values], array_filter(['context' => $context]));
     }
 
     public function call(string $model, string $method, array $ids = [], array $params = []): mixed

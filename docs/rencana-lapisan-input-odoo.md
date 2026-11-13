@@ -112,4 +112,8 @@ Temuan lain dari Odoo 12:
 - Harga beli per supplier, order POS, dan sesi POS hanya terlihat oleh perusahaan yang sama persis. Untuk membacanya per outlet, perusahaan aktif user read-only harus diganti per outlet.
 - Hampir semua bahan bersatuan "PCS" dengan ukuran di nama produk (mis. "PICANHA 160 gr", "BUNCIS KG"). Tidak ada kode internal produk. Odoo 12 tidak memakai BoM; resep untuk BoM kit di Odoo 20 dicari dari `obonk-dashboard` (`menu_resep`).
 
-Dampak ke aplikasi (belum dibangun): outlet perlu `odoo_company_id` (dan perusahaan POS bila relevan), panggilan JSON-2 mengirim konteks `allowed_company_ids` agar dokumen masuk ke perusahaan outlet, dan user integrasi Odoo 20 diberi akses ke semua perusahaan.
+Dampak ke aplikasi (sudah dibangun 14 Nov 2026): outlet menyimpan perusahaan Odoo, perusahaan POS, gudang, lokasi stok, dan lokasi scrap (`php artisan odoo:sinkron-outlet`); setiap panggilan JSON-2 membawa `allowed_company_ids`; user integrasi punya akses ke semua perusahaan.
+
+Staging (14 Nov 2026): 14 perusahaan dan gudangnya dibuat dengan kode Odoo 12 (OSOLO, OBALI, OBUAR, OJATI, BJATI, BBUAR, BKART, POSL, POBL, POBR, POJT, PBJT, PBKR). Uji dari aplikasi: waste UJI F0 Tenderloin untuk Obonk Solo masuk sebagai SP/00001 dan SP/00002 di perusahaan OBONK SOLO, stok 5 → 4,7 → 4,5 kg.
+
+Catatan Odoo 20: `res.company.scrap_location_id` dihitung sebagai lokasi "inventory" pertama perusahaan, yaitu "Inventory adjustment", bukan lokasi bernama "Scrap". Aplikasi sengaja memakai lokasi "Scrap" agar waste terpisah dari selisih opname. Odoo 20 juga tidak membuat gudang otomatis saat perusahaan baru dibuat.

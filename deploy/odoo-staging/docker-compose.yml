@@ -82,11 +82,11 @@ services:
         env.cr.commit()
         PY
 
-  # Data uji untuk `php artisan odoo:uji-f0`. User integrasi sengaja tidak boleh membuat master data.
+  # Struktur 14 perusahaan (pola Odoo 12) + gudang, dan data uji F0. Aman diulang.
   koki-odoo-datauji:
     <<: *odoo-job
     container_name: koki-odoo-datauji
-    mem_limit: 768m
+    mem_limit: 1200m
     depends_on: { koki-odoo-modul: { condition: service_completed_successfully } }
     command:
       - |
@@ -100,7 +100,25 @@ services:
         if not R.search([('name', '=', 'UJI F0 Supplier')], limit=1):
             R.create({'name': 'UJI F0 Supplier', 'is_company': True, 'supplier_rank': 1})
         env.cr.commit()
-        print('Siap: data uji F0')
+        C = env['res.company']; root = env.ref('base.main_company')
+        for n, k in [('OBONK SOLO','OSOLO'),('OBONK BALI','OBALI'),('OBONK BUARAN','OBUAR'),('OBONK JATIWARINGIN','OJATI'),
+                     ('POS OBONK SOLO','POSL'),('POS OBONK BALI','POBL'),('POS OBONK BUARAN','POBR'),('POS OBONK JATIWARINGIN','POJT'),
+                     ('BEBEK H.SLAMET JATIWARINGIN','BJATI'),('BEBEK H.SLAMET BUARAN','BBUAR'),('BEBEK H.SLAMET KARTINI','BKART'),
+                     ('POS BEBEK H.SLAMET JATIWARINGIN','PBJT'),('POS BEBEK H.SLAMET KARTINI','PBKR')]:
+            c = C.search([('name', '=', n)], limit=1) or C.create({'name': n, 'parent_id': root.id,
+                'country_id': root.country_id.id, 'currency_id': root.currency_id.id})
+            W = env['stock.warehouse'].with_company(c)
+            if not W.search([('company_id', '=', c.id)], limit=1):
+                W.create({'name': n, 'code': k, 'company_id': c.id})
+            if not c.chart_template:
+                env['account.chart.template'].try_loading('id', c)
+            env.cr.commit()
+        cos = C.search([])
+        mc = env.ref('base.group_multi_company')
+        for u in env['res.users'].search([('share', '=', False)]):
+            u.write({'company_ids': [(6, 0, cos.ids)], 'group_ids': [(4, mc.id)]})
+        env.cr.commit()
+        print('Siap: data uji F0 dan', len(cos), 'perusahaan')
         PY
 
   koki-odoo:

@@ -19,7 +19,9 @@ class PurchaseRequestWriter implements SubmissionWriter
 
     public function write(Submission $submission, OdooGateway $odoo): OdooResult
     {
-        if ($existing = $this->findExisting($odoo, self::MODEL, $submission)) {
+        $ctx = $this->companyContext($submission);
+
+        if ($existing = $this->findExisting($odoo, self::MODEL, $submission, $ctx)) {
             return $existing;
         }
 
@@ -31,14 +33,14 @@ class PurchaseRequestWriter implements SubmissionWriter
 
         $id = $odoo->create(self::MODEL, [
             'partner_id' => (int) $p['odoo_partner_id'],
-            // TODO F2: set picking_type_id to the outlet's incoming operation type so goods arrive at the right outlet.
+            // With the outlet's company in context, Odoo picks that company's receipt operation (its own warehouse).
             config('odoo.ref_field') => $this->ref($submission),
             'order_line' => array_map(fn ($line) => [0, 0, [
                 'product_id' => (int) $line['odoo_product_id'],
                 'product_qty' => (float) $line['quantity'],
             ]], $p['lines'] ?? []),
-        ]);
+        ], $ctx);
 
-        return new OdooResult(self::MODEL, $id, $this->readName($odoo, self::MODEL, $id));
+        return new OdooResult(self::MODEL, $id, $this->readName($odoo, self::MODEL, $id, $ctx));
     }
 }

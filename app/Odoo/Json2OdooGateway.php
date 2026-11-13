@@ -18,17 +18,22 @@ class Json2OdooGateway implements OdooGateway
         }
     }
 
-    public function searchRead(string $model, array $domain, array $fields = ['id'], int $limit = 0): array
+    public function searchRead(string $model, array $domain, array $fields = ['id'], int $limit = 0, array $context = []): array
     {
-        return $this->call($model, 'search_read', [], array_filter(
-            ['domain' => $domain, 'fields' => $fields, 'limit' => $limit],
-            fn ($v) => $v !== 0,
-        ));
+        $params = ['domain' => $domain, 'fields' => $fields];
+        if ($limit) {
+            $params['limit'] = $limit;
+        }
+        if ($context) {
+            $params['context'] = $context;
+        }
+
+        return $this->call($model, 'search_read', [], $params);
     }
 
-    public function create(string $model, array $values): int
+    public function create(string $model, array $values, array $context = []): int
     {
-        $ids = $this->call($model, 'create', [], ['vals_list' => [$values]]);
+        $ids = $this->call($model, 'create', [], array_filter(['vals_list' => [$values], 'context' => $context]));
 
         return (int) (is_array($ids) ? $ids[0] : $ids);
     }

@@ -15,6 +15,7 @@ class OutletFactory extends Factory
             'tenant_id' => Tenant::factory(),
             'name' => 'Outlet '.$this->faker->unique()->city(),
             'brand' => 'Obonk',
+            'odoo_company_id' => 24,
             'odoo_stock_location_id' => 8,
             'odoo_scrap_location_id' => 16,
         ];

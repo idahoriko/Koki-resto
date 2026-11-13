@@ -42,6 +42,7 @@ php artisan test
 - `app/Submissions/`: tipe dan status input, serta `RecordSubmission` (simpan, tahan untuk persetujuan, atau antrekan).
 - `app/Odoo/`: gateway (`FakeOdooGateway` untuk lokal/tes, `Json2OdooGateway` untuk Odoo 20, `JsonRpcOdooGateway` lama untuk Odoo ≤18) dan writer per jenis dokumen. Target Odoo 20: lihat "Temuan F0" di dokumen rencana sebelum menulis writer (mis. `stock.scrap` sudah tidak ada).
 - `php artisan odoo:uji-f0`: uji empat panggilan inti ke Odoo staging.
+- Multi-perusahaan Odoo 20 (pola Odoo 12): outlet menyimpan `odoo_company_id`, `odoo_pos_company_id`, gudang, lokasi stok, dan lokasi "Scrap". Isi lewat `php artisan odoo:sinkron-outlet` (dicocokkan lewat nama). Setiap writer wajib memakai `companyContext()` (`allowed_company_ids`); outlet tanpa perusahaan ditolak.
 - `app/Odoo/Legacy/`: pembaca **Odoo 12 lama** (sumber migrasi data induk, bukan Odoo target), hanya-baca: method selain baca ditolak di kode. Satu-satunya pengecualian aturan 3. `php artisan odoo12:ekspor --cek` mengecek hak baca, `php artisan odoo12:ekspor` menyimpan CSV ke `storage/app/private/odoo12/` (diabaikan git; berisi data bisnis, jangan di-commit).
 - `tools/odoo12/buat_rekomendasi.py <folder ekspor>` (Python 3 + openpyxl): membuat Excel rekomendasi pembersihan data untuk back office di folder ekspor yang sama.
 - `deploy/odoo-staging/`: Odoo 20 staging di VPS (project Docker `koki-odoo`).
@@ -62,7 +63,6 @@ php artisan test
 - Kelola staf dan PIN dari back office.
 - Daftar supplier tersinkron dari Odoo (persetujuan minta barang sementara memakai ID supplier manual).
 - Dashboard outlet back office (layout D).
-- Multi-company Odoo 20 (pola Odoo 12: perusahaan operasional + perusahaan POS per outlet, lihat "Keputusan struktur perusahaan" di dokumen rencana): `odoo_company_id` per outlet dan konteks `allowed_company_ids` di setiap writer.
 - Impor data induk hasil ekspor Odoo 12 ke Odoo 20 (setelah dibersihkan bersama back office).
 - RLS PostgreSQL sebagai lapis kedua isolasi tenant.
 - Warna dan logo resmi Obonk.
