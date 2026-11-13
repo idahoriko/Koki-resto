@@ -16,7 +16,7 @@ composer run dev
 
 Buka http://localhost:8000. Akun contoh ada di `database/seeders/DatabaseSeeder.php`.
 
-Secara bawaan `ODOO_DRIVER=fake`, jadi aplikasi berjalan tanpa server Odoo. Untuk menyambung ke Odoo staging, isi variabel `ODOO_*` di `.env` dengan user integrasi khusus dan API key-nya, lalu set `ODOO_DRIVER=jsonrpc`.
+Secara bawaan `ODOO_DRIVER=fake`, jadi aplikasi berjalan tanpa server Odoo. Untuk menyambung ke Odoo staging (Odoo 20, lihat `deploy/odoo-staging`), set `ODOO_DRIVER=json2` lalu isi `ODOO_URL`, `ODOO_DATABASE`, dan `ODOO_API_KEY` milik user integrasi khusus. Cek sambungan dengan `php artisan odoo:uji-f0`.
 
 ## Tes
 

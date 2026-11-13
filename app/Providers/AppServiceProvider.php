@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\User;
 use App\Odoo\FakeOdooGateway;
+use App\Odoo\Json2OdooGateway;
 use App\Odoo\JsonRpcOdooGateway;
 use App\Odoo\OdooGateway;
 use App\Tenancy\CurrentTenant;
@@ -20,6 +21,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(CurrentTenant::class);
 
         $this->app->singleton(OdooGateway::class, fn () => match (config('odoo.driver')) {
+            'json2' => new Json2OdooGateway(config('odoo')),
             'jsonrpc' => new JsonRpcOdooGateway(config('odoo')),
             default => new FakeOdooGateway,
         });

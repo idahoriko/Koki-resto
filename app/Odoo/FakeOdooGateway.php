@@ -14,8 +14,11 @@ class FakeOdooGateway implements OdooGateway
     /** @var list<string> */
     public array $calls = [];
 
+    /** Set to true to make action_scrap answer like Odoo does when stock is too low. */
+    public bool $scrapShortage = false;
+
     private const PREFIXES = [
-        'stock.scrap' => 'SP/',
+        'stock.move' => 'SP/',
         'purchase.order' => 'P',
         'stock.picking' => 'WH/IN/',
     ];
@@ -43,15 +46,27 @@ class FakeOdooGateway implements OdooGateway
         $this->calls[] = "create {$model}";
         $id = count($this->records[$model] ?? []) + 1;
         $prefix = self::PREFIXES[$model] ?? strtoupper($model).'/';
-        $this->records[$model][$id] = ['id' => $id, 'name' => $prefix.str_pad((string) $id, 5, '0', STR_PAD_LEFT), 'state' => 'draft'] + $values;
+        $name = $prefix.str_pad((string) $id, 5, '0', STR_PAD_LEFT);
+        $this->records[$model][$id] = ['id' => $id, 'name' => $name, 'reference' => $name, 'state' => 'draft'] + $values;
 
         return $id;
     }
 
-    public function call(string $model, string $method, array $args = [], array $kwargs = []): mixed
+    public function call(string $model, string $method, array $ids = [], array $params = []): mixed
     {
         $this->calls[] = "{$method} {$model}";
-        $ids = $args[0] ?? [];
+
+        if ($method === 'action_scrap') {
+            if ($this->scrapShortage) {
+                return ['type' => 'ir.actions.act_window', 'res_model' => 'stock.warn.insufficient.qty.scrap'];
+            }
+            foreach ($ids as $id) {
+                $this->records[$model][$id]['state'] = 'done';
+                $this->records[$model][$id]['is_scrap'] = true;
+            }
+
+            return true;
+        }
 
         if (in_array($method, ['action_validate', 'button_validate', 'button_confirm'], true)) {
             foreach ((array) $ids as $id) {
@@ -62,7 +77,7 @@ class FakeOdooGateway implements OdooGateway
         }
 
         if ($method === 'read') {
-            $fields = $kwargs['fields'] ?? $args[1] ?? ['id'];
+            $fields = $params['fields'] ?? ['id'];
 
             return array_map(
                 fn ($id) => array_intersect_key($this->records[$model][$id] ?? [], array_flip([...$fields, 'id'])),

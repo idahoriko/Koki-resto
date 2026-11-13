@@ -12,10 +12,14 @@ Odoo 20 Community untuk menguji empat panggilan inti F0. Berjalan sebagai projec
 
 ## Isi project
 
+API Docker Hostinger menerima file compose **maksimal 8192 karakter**, jadi file dibuat ringkas (blok bersama `x-odoo-job`). Penjelasan ada di sini, bukan di komentar compose.
+
 | Container | Fungsi |
 |---|---|
 | `koki-odoo-db` | PostgreSQL 16, hanya network internal, RAM maks 512 MB |
 | `koki-odoo-siapkan` | Sekali jalan: buat database `koki_staging`, pasang `base`, ganti password admin. Status `exited` itu normal |
+| `koki-odoo-modul` | Sekali jalan: perusahaan PT Koki (Indonesia, IDR), modul `stock`, `purchase`, `mrp`, `account`, `l10n_id`, bahasa Indonesia, bagan akun `id`. Dilewati bila tanda `koki.modul` sudah sama |
+| `koki-odoo-datauji` | Sekali jalan: produk "UJI F0 Tenderloin" (kg) dan "UJI F0 Supplier" untuk `php artisan odoo:uji-f0`. User integrasi sengaja tidak boleh membuat master data |
 | `koki-odoo` | Odoo 20 di `https://odoo-staging.obonksteak.id`, RAM maks 1,2 GB, mode thread |
 
 Pengamanan: database manager mati (`list_db = False`), hanya database `koki_staging` yang dilayani, PostgreSQL tidak membuka port, password tidak ada di file compose.
@@ -36,3 +40,19 @@ User `admin`, password = `ODOO_ADMIN_PASSWORD`. Setelah masuk: ganti login admin
 - HTTPS valid (Let's Encrypt), HTTP dialihkan ke HTTPS.
 - `/web/database/create|drop|backup` membalas 403; RPC `db.list` / `db.drop` ditolak.
 - Login `admin` / `admin` gagal; login dengan `ODOO_ADMIN_PASSWORD` berhasil.
+
+## User integrasi (14 Nov 2026)
+
+- User khusus aplikasi (login tidak harus email sungguhan, misalnya `integrasi-koki-resto`), hak akses Inventory: Administrator dan Purchase: User. Tidak boleh membuat produk atau kontak: master data tetap diurus back office di Odoo.
+- API key di `.env` aplikasi (`ODOO_API_KEY`), berlaku maksimal 3 bulan. Jadwalkan rotasi sebelum kedaluwarsa.
+
+## Hasil uji F0 (14 Nov 2026)
+
+`php artisan odoo:uji-f0` lewat JSON-2 dengan user integrasi:
+
+| Panggilan | Hasil |
+|---|---|
+| Terima barang (`stock.picking`) | WH/IN/00001 selesai, stok 0 → 5 kg |
+| Scrap (`stock.move` + `action_scrap`) | SP/00001 selesai, stok 5 → 4 kg |
+| Hitung stok (`stock.quant` + `action_apply_inventory`) | stok menjadi 3,5 kg |
+| RFQ (`purchase.order`) | P00001 (draft) |

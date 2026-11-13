@@ -13,5 +13,9 @@ interface OdooGateway
 
     public function create(string $model, array $values): int;
 
-    public function call(string $model, string $method, array $args = [], array $kwargs = []): mixed;
+    /**
+     * Run a model method. $ids are the records it runs on (empty for model-level methods);
+     * $params are the method's named parameters, e.g. ['fields' => ['name']].
+     */
+    public function call(string $model, string $method, array $ids = [], array $params = []): mixed;
 }

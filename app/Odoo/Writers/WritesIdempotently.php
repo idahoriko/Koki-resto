@@ -21,6 +21,6 @@ trait WritesIdempotently
 
     protected function readName(OdooGateway $odoo, string $model, int $id): ?string
     {
-        return $odoo->call($model, 'read', [[$id]], ['fields' => ['name']])[0]['name'] ?? null;
+        return $odoo->call($model, 'read', [$id], ['fields' => ['name']])[0]['name'] ?? null;
     }
 }

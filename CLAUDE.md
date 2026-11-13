@@ -40,7 +40,9 @@ php artisan test
 - `app/Tenancy/`: konteks tenant, scope, dan trait.
 - `app/Models/`: Tenant, Outlet, StaffMember, Device, Product, Submission, User.
 - `app/Submissions/`: tipe dan status input, serta `RecordSubmission` (simpan, tahan untuk persetujuan, atau antrekan).
-- `app/Odoo/`: gateway (`FakeOdooGateway` untuk lokal/tes, `JsonRpcOdooGateway` untuk Odoo sungguhan) dan writer per jenis dokumen.
+- `app/Odoo/`: gateway (`FakeOdooGateway` untuk lokal/tes, `Json2OdooGateway` untuk Odoo 20, `JsonRpcOdooGateway` lama untuk Odoo ≤18) dan writer per jenis dokumen. Target Odoo 20: lihat "Temuan F0" di dokumen rencana sebelum menulis writer (mis. `stock.scrap` sudah tidak ada).
+- `php artisan odoo:uji-f0`: uji empat panggilan inti ke Odoo staging.
+- `deploy/odoo-staging/`: Odoo 20 staging di VPS (project Docker `koki-odoo`).
 - `app/Jobs/PushSubmissionToOdoo.php`: pengiriman dengan retry dan backoff.
 - Layar staf (`/staf`, `app/Http/Controllers/Staff`, `resources/js/pages/staf`): perangkat dikenali dari cookie `koki_device` hasil kode pemasangan (`ResolveStaffDevice`), staf masuk dengan PIN (`EnsureStaffSignedIn`). Tablet bersama terkunci lagi setelah setiap input. Tenant dan outlet selalu diambil dari perangkat, tidak pernah dari browser.
 - Back office `/perangkat`: daftarkan HP/tablet, buat kode pemasangan, cabut akses.
@@ -51,7 +53,7 @@ php artisan test
 
 ## Belum dibangun
 
-- Writer penerimaan barang (`stock.picking`) dan hitung stok (`stock.quant`): menunggu versi Odoo target (F0).
+- Writer penerimaan barang (`stock.picking`) dan hitung stok (`stock.quant`) untuk aplikasi. Panggilannya sudah dicontohkan di `odoo:uji-f0`.
 - Sinkron produk dari Odoo ke tabel `products` (sekarang hanya dari seeder).
 - Mode offline (antrean di perangkat) dan foto waste. `client_ref` sudah dibuat di perangkat, jadi kirim ulang aman.
 - Layar staf terima barang, hitung stok, minta barang.

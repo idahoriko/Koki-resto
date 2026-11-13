@@ -14,7 +14,7 @@ Kelak lapisan yang sama dapat dijual sebagai produk untuk grup restoran lain yan
 |---|---|---|---|
 | Staf outlet (HP/tablet) | Terima barang | Validasi penerimaan PO (`stock.picking`) | Jumlah aktual per item, foto surat jalan wajib, selisih memicu notifikasi ke purchasing, sisa menjadi backorder |
 | | Stock opname | Penyesuaian stok (`stock.quant`, kuantitas hitung) | Hitung buta: stok sistem tidak ditampilkan. Diterapkan setelah disetujui back office |
-| | Catat waste | Scrap (`stock.scrap`) dengan alasan | Foto wajib di atas ambang (usulan Rp100.000). Di atas ambang persetujuan, ditahan di aplikasi sampai disetujui |
+| | Catat waste | Scrap dengan alasan (Odoo 20: `stock.move` + `action_scrap`; model `stock.scrap` sudah dihapus) | Foto wajib di atas ambang (usulan Rp100.000). Di atas ambang persetujuan, ditahan di aplikasi sampai disetujui |
 | | Minta barang | RFQ draft (`purchase.order`) | Purchasing menggabungkan dan mengonfirmasi |
 | Back office (laptop) | Persetujuan | Konfirmasi PO, terapkan opname, validasi scrap | Satu antrean untuk semua outlet |
 | | Tagihan supplier | Vendor bill draft (`account.move`) terhubung ke baris PO | Cocokkan PO, penerimaan, dan faktur; baris yang tidak cocok ditandai |
@@ -74,3 +74,16 @@ Setelah F4, lanjut ke QR order + KDS di atas fondasi yang sama.
 3. Ambang foto dan persetujuan waste (usulan: foto di atas Rp100.000, persetujuan di atas Rp250.000).
 4. Siapa yang menyetujui permintaan beli dan selisih opname per outlet.
 5. Termin pembayaran per supplier sudah tercatat di Odoo atau belum.
+
+## Temuan F0 di Odoo 20 (14 Nov 2026)
+
+- Staging: Odoo 20 Community di `https://odoo-staging.obonksteak.id` (lihat `deploy/odoo-staging`).
+- Protokol API dipilih: **JSON-2** (`/json/2/<model>/<method>`, parameter bernama, API key bearer). RPC lama (`/jsonrpc`) dijadwalkan dihapus di Odoo 22; layanan `db` sudah hilang di Odoo 20.
+- Setiap panggilan JSON-2 adalah transaksi sendiri. Writer harus tahan terhadap kegagalan di antara dua panggilan (contoh: WasteWriter menyelesaikan scrap draft yang tertinggal).
+- API key berlaku paling lama 3 bulan. Rotasi key user integrasi masuk jadwal operasional.
+- `stock.scrap` dihapus: scrap = `stock.move` ke lokasi scrap lalu `action_scrap`. Bila stok kurang, Odoo membalas dengan aksi jendela, bukan error.
+- `stock.move` memakai `uom_id` (bukan `product_uom`) dan tidak punya field `name`; nomor dokumennya di `reference`.
+- Produk distok: `type = consu` dan `is_storable = True` (di layar tampil sebagai "Tracking").
+- Uji F0: `php artisan odoo:uji-f0` menjalankan terima barang, scrap, opname, dan RFQ dengan data berlabel "UJI F0". **Lulus 14 Nov 2026** di staging dengan user integrasi (WH/IN/00001, SP/00001, opname 3,5 kg, P00001).
+- User integrasi tidak diberi hak membuat produk/kontak (Odoo 20 punya grup "Products / Create"). Master data dibuat di Odoo oleh back office.
+- Sisa F0 di luar kode: rapikan master data sungguhan (produk, satuan, supplier, BoM) dan buat gudang serta lokasi scrap per outlet.

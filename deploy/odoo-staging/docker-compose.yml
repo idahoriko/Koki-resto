@@ -1,12 +1,16 @@
-# Odoo 20 Community untuk STAGING (tahap F0), project "koki-odoo" di Docker Manager hPanel.
-# Berjalan di VPS yang sama dengan n8n/Traefik. Bukan untuk produksi: produksi nanti di VPS terpisah.
-#
-# - koki-odoo-db: PostgreSQL khusus Odoo. Tidak membuka port; hanya bisa dihubungi dari network internal project ini.
-# - koki-odoo-siapkan: sekali jalan lalu berhenti (status "exited" itu normal). Membuat database koki_staging,
-#   memasang modul dasar, dan mengganti password user admin. Aman dijalankan ulang: database yang sudah ada dilewati.
-# - koki-odoo: Odoo di https://${ODOO_HOST} lewat Traefik milik project n8n (sertifikat otomatis).
-#   Database manager dimatikan (list_db = False), jadi /web/database tidak bisa dipakai untuk membuat atau menghapus database.
-# - Password diisi di bagian Environment project, bukan di file ini (lihat .env.example).
+# Odoo 20 staging (F0), project "koki-odoo" di hPanel. Penjelasan tiap layanan: README.md di folder ini.
+# Batas API Hostinger: file ini maksimal 8192 karakter. Password ada di Environment project (.env.example).
+x-odoo-job: &odoo-job
+  image: odoo:20
+  restart: "no"
+  environment:
+    - PGPASSWORD=${ODOO_DB_PASSWORD}
+    - ODOO_ADMIN_PASSWORD=${ODOO_ADMIN_PASSWORD}
+  configs: [{ source: odoo_conf, target: /etc/odoo/odoo.conf }]
+  volumes: ["koki_odoo_data:/var/lib/odoo"]
+  networks: [internal]
+  entrypoint: ["/bin/bash", "-c"]
+
 services:
   koki-odoo-db:
     image: postgres:16
@@ -18,57 +22,85 @@ services:
       - POSTGRES_USER=odoo
       - POSTGRES_PASSWORD=${ODOO_DB_PASSWORD}
       - TZ=Asia/Jakarta
-    volumes:
-      - koki_odoo_db:/var/lib/postgresql/data
-    networks:
-      - internal
+    volumes: ["koki_odoo_db:/var/lib/postgresql/data"]
+    networks: [internal]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U odoo -d postgres"]
       interval: 10s
       timeout: 5s
       retries: 10
 
+  # Buat database koki_staging + ganti password admin. Dilewati bila tanda koki.siap ada.
   koki-odoo-siapkan:
-    image: odoo:20
+    <<: *odoo-job
     container_name: koki-odoo-siapkan
-    restart: "no"
-    depends_on:
-      koki-odoo-db:
-        condition: service_healthy
-    environment:
-      - PGPASSWORD=${ODOO_DB_PASSWORD}
-      - ODOO_ADMIN_PASSWORD=${ODOO_ADMIN_PASSWORD}
-    configs:
-      - source: odoo_conf
-        target: /etc/odoo/odoo.conf
-    volumes:
-      - koki_odoo_data:/var/lib/odoo
-    networks:
-      - internal
-    entrypoint: ["/bin/bash", "-c"]
-    # $$ = tanda $ untuk shell di dalam container (bukan diisi oleh Docker Compose).
+    depends_on: { koki-odoo-db: { condition: service_healthy } }
+    # $$ = tanda $ untuk shell di container, bukan variabel Compose.
     command:
       - |
         set -e
-        if [ -z "$$ODOO_ADMIN_PASSWORD" ]; then echo "ODOO_ADMIN_PASSWORD belum diisi di Environment"; exit 1; fi
+        [ -n "$$ODOO_ADMIN_PASSWORD" ] || { echo "ODOO_ADMIN_PASSWORD kosong"; exit 1; }
         PSQL="psql -h koki-odoo-db -U odoo -tA"
-        if $$PSQL -d postgres -c "SELECT 1 FROM pg_database WHERE datname = 'koki_staging'" | grep -q 1; then
-          if $$PSQL -d koki_staging -c "SELECT 1 FROM ir_config_parameter WHERE key = 'koki.siap'" 2>/dev/null | grep -q 1; then
-            echo "Database koki_staging sudah siap, dilewati."
-            exit 0
+        if $$PSQL -d postgres -c "SELECT 1 FROM pg_database WHERE datname='koki_staging'" | grep -q 1; then
+          if $$PSQL -d koki_staging -c "SELECT 1 FROM ir_config_parameter WHERE key='koki.siap'" 2>/dev/null | grep -q 1; then
+            echo "koki_staging sudah siap"; exit 0
           fi
-          # Ada database tapi tanda selesai tidak ada: pembuatan sebelumnya gagal di tengah. Buat ulang dari awal.
-          echo "Database koki_staging belum selesai dibuat, dibuat ulang."
-          dropdb -h koki-odoo-db -U odoo koki_staging
+          echo "koki_staging setengah jadi, dibuat ulang"; dropdb -h koki-odoo-db -U odoo koki_staging
         fi
         odoo -d koki_staging -i base --stop-after-init
         odoo shell -d koki_staging --no-http <<'PY'
         import os
-        admin = env.ref('base.user_admin')
-        admin.write({'password': os.environ['ODOO_ADMIN_PASSWORD'], 'tz': 'Asia/Jakarta'})
-        env['ir.config_parameter'].sudo().set_str('koki.siap', '1')  # Odoo 20: set_param diganti set_str
+        env.ref('base.user_admin').write({'password': os.environ['ODOO_ADMIN_PASSWORD'], 'tz': 'Asia/Jakarta'})
+        env['ir.config_parameter'].sudo().set_str('koki.siap', '1')
         env.cr.commit()
-        print('Siap: database koki_staging, password admin diganti')
+        PY
+
+  # PT Koki (ID, IDR), modul F0, bahasa Indonesia, bagan akun id. Dilewati bila koki.modul = TANDA.
+  koki-odoo-modul:
+    <<: *odoo-job
+    container_name: koki-odoo-modul
+    mem_limit: 1200m
+    depends_on: { koki-odoo-siapkan: { condition: service_completed_successfully } }
+    command:
+      - |
+        set -e
+        MODUL="stock,purchase,mrp,account,l10n_id"; TANDA="f0-1"
+        if psql -h koki-odoo-db -U odoo -d koki_staging -tAc "SELECT value FROM ir_config_parameter WHERE key='koki.modul'" | grep -qx "$$TANDA"; then
+          echo "modul $$TANDA sudah terpasang"; exit 0
+        fi
+        odoo shell -d koki_staging --no-http <<'PY'
+        idr = env.ref('base.IDR'); idr.active = True
+        env.ref('base.main_company').write({'name': 'PT Koki', 'country_id': env.ref('base.id').id, 'currency_id': idr.id})
+        env.cr.commit()
+        PY
+        odoo -d koki_staging -i "$$MODUL" --load-language=id_ID --stop-after-init
+        odoo shell -d koki_staging --no-http <<PY
+        company = env.ref('base.main_company')
+        if not company.chart_template:
+            env['account.chart.template'].try_loading('id', company)
+        env['ir.config_parameter'].sudo().set_str('koki.modul', '$$TANDA')
+        env.cr.commit()
+        PY
+
+  # Data uji untuk `php artisan odoo:uji-f0`. User integrasi sengaja tidak boleh membuat master data.
+  koki-odoo-datauji:
+    <<: *odoo-job
+    container_name: koki-odoo-datauji
+    mem_limit: 768m
+    depends_on: { koki-odoo-modul: { condition: service_completed_successfully } }
+    command:
+      - |
+        set -e
+        odoo shell -d koki_staging --no-http <<'PY'
+        P = env['product.product']
+        if not P.search([('name', '=', 'UJI F0 Tenderloin')], limit=1):
+            P.create({'name': 'UJI F0 Tenderloin', 'type': 'consu', 'is_storable': True,
+                      'uom_id': env.ref('uom.product_uom_kgm').id, 'standard_price': 185000})
+        R = env['res.partner']
+        if not R.search([('name', '=', 'UJI F0 Supplier')], limit=1):
+            R.create({'name': 'UJI F0 Supplier', 'is_company': True, 'supplier_rank': 1})
+        env.cr.commit()
+        print('Siap: data uji F0')
         PY
 
   koki-odoo:
@@ -77,15 +109,10 @@ services:
     restart: always
     mem_limit: 1200m
     depends_on:
-      koki-odoo-db:
-        condition: service_healthy
-      koki-odoo-siapkan:
-        condition: service_completed_successfully
-    configs:
-      - source: odoo_conf
-        target: /etc/odoo/odoo.conf
-    volumes:
-      - koki_odoo_data:/var/lib/odoo
+      koki-odoo-db: { condition: service_healthy }
+      koki-odoo-modul: { condition: service_completed_successfully }
+    configs: [{ source: odoo_conf, target: /etc/odoo/odoo.conf }]
+    volumes: ["koki_odoo_data:/var/lib/odoo"]
     labels:
       - traefik.enable=true
       - traefik.docker.network=n8n_default
@@ -100,9 +127,7 @@ services:
       - traefik.http.middlewares.kokiodoo.headers.contentTypeNosniff=true
       - traefik.http.middlewares.kokiodoo.headers.forceSTSHeader=true
       - traefik.http.middlewares.kokiodoo.headers.customFrameOptionsValue=SAMEORIGIN
-    networks:
-      - internal
-      - web
+    networks: [internal, web]
 
 configs:
   odoo_conf:
@@ -116,20 +141,18 @@ configs:
       list_db = False
       admin_passwd = ${ODOO_MASTER_PASSWORD}
       proxy_mode = True
-      ; Odoo 20 bawaannya hanya mendengarkan 127.0.0.1; Traefik butuh akses dari network Docker.
+      ; Odoo 20 bawaannya hanya mendengarkan 127.0.0.1
       http_interface = 0.0.0.0
       data_dir = /var/lib/odoo
       addons_path = /mnt/extra-addons
-      ; Staging: mode thread (workers = 0) supaya hemat RAM di VPS bersama.
+      ; mode thread agar hemat RAM di VPS bersama
       workers = 0
       max_cron_threads = 1
       log_level = info
 
 networks:
   internal:
-  web:
-    external: true
-    name: n8n_default
+  web: { external: true, name: n8n_default }
 
 volumes:
   koki_odoo_db:

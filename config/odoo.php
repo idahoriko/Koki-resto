@@ -1,13 +1,16 @@
 <?php
 
 return [
-    // "fake" keeps everything in memory (local development and tests). "jsonrpc" talks to a real Odoo.
+    // "fake" keeps everything in memory (local development and tests).
+    // "json2" talks to Odoo 19+ over the JSON-2 API (staging and production run Odoo 20).
+    // "jsonrpc" is the legacy API for Odoo 18 and older; Odoo removes it in version 22.
     'driver' => env('ODOO_DRIVER', 'fake'),
 
     'url' => env('ODOO_URL'),
     'database' => env('ODOO_DATABASE'),
-    'username' => env('ODOO_USERNAME'),
-    // Use an API key for a dedicated integration user, never a person's password.
+    'username' => env('ODOO_USERNAME'), // jsonrpc only
+    // API key of a dedicated integration (bot) user, never a person's password. Odoo 20 keys
+    // expire after at most three months, so rotation is part of operations.
     'api_key' => env('ODOO_API_KEY'),
     'timeout' => (int) env('ODOO_TIMEOUT', 20),
 
