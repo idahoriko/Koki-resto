@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Models\Device;
+use App\Tenancy\CurrentTenant;
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Identifies the registered phone or tablet from its device cookie and puts its tenant in context.
+ * Staff screens never trust a tenant or outlet sent by the browser.
+ */
+class ResolveStaffDevice
+{
+    public function __construct(private CurrentTenant $tenant) {}
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        $token = $request->cookie(config('staff.device_cookie'));
+
+        // Lookup crosses tenants on purpose: the token is the only thing that identifies the device.
+        $device = is_string($token) && $token !== ''
+            ? Device::withoutTenancy()->where('token_hash', Device::hash($token))->whereNull('revoked_at')->first()
+            : null;
+
+        if (! $device) {
+            $request->session()->forget('staff');
+
+            return redirect()->route('staf.pair');
+        }
+
+        $this->tenant->set($device->tenant_id);
+
+        if (! $device->last_seen_at || $device->last_seen_at->lt(now()->subMinutes(5))) {
+            $device->forceFill(['last_seen_at' => now()])->saveQuietly();
+        }
+
+        $request->attributes->set('device', $device);
+
+        return $next($request);
+    }
+}

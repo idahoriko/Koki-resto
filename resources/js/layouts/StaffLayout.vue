@@ -1,0 +1,260 @@
+<script setup lang="ts">
+import { type SharedData } from '@/types';
+import { Link, usePage } from '@inertiajs/vue3';
+import { ref, watch } from 'vue';
+
+const props = defineProps<{
+    outlet?: string;
+    staffName?: string;
+    title?: string;
+    back?: string;
+}>();
+
+const page = usePage<SharedData>();
+const notice = ref<string | null>(null);
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+watch(
+    () => page.props.flash?.notice,
+    (value) => {
+        if (!value) return;
+        notice.value = value;
+        clearTimeout(timer);
+        timer = setTimeout(() => (notice.value = null), 5000);
+    },
+    { immediate: true },
+);
+</script>
+
+<template>
+    <div class="staff-app">
+        <header class="top">
+            <Link v-if="props.back" :href="props.back" class="back" aria-label="Kembali">←</Link>
+            <img v-else src="/brand/koki/koki-ikon-terang.svg" alt="" class="mark" />
+            <div class="where">
+                <strong>{{ props.title ?? props.outlet ?? 'KOKI Resto' }}</strong>
+                <small v-if="props.title && props.outlet">{{ props.outlet }}</small>
+            </div>
+            <Link v-if="props.staffName" :href="route('staf.logout')" method="post" as="button" class="who">
+                {{ props.staffName }} · Keluar
+            </Link>
+        </header>
+
+        <main class="body">
+            <slot />
+        </main>
+
+        <div v-if="$slots.foot" class="foot">
+            <slot name="foot" />
+        </div>
+
+        <div v-if="notice" class="toast" role="status" @click="notice = null">{{ notice }}</div>
+    </div>
+</template>
+
+<style>
+.staff-app {
+    --api: #e04e1b;
+    --api-soft: #fbe5dc;
+    --bara: #f2b33d;
+    --arang: #1f1c1a;
+    --arang-fg: #f3ede8;
+    --bg: #f1eeeb;
+    --surface: #ffffff;
+    --line: #e0d9d3;
+    --fg: #211c19;
+    --muted: #6c625b;
+    --ok: #2c8a57;
+    --ok-soft: #dff2e7;
+    --wait: #8f5406;
+    --wait-soft: #fbeed8;
+    --bad: #b3261e;
+    --bad-soft: #fbe2df;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--fg);
+    font-size: 15px;
+    line-height: 1.5;
+}
+@media (prefers-color-scheme: dark) {
+    .staff-app {
+        --api-soft: #3a1d14;
+        --arang: #0e0c0b;
+        --bg: #151210;
+        --surface: #1f1b18;
+        --line: #3a332e;
+        --fg: #efe8e2;
+        --muted: #a89d94;
+        --ok: #5cc58c;
+        --ok-soft: #173326;
+        --wait: #f0b04c;
+        --wait-soft: #3a2a14;
+        --bad: #f07068;
+        --bad-soft: #3d1c1a;
+    }
+}
+.staff-app .top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    padding-top: calc(12px + env(safe-area-inset-top, 0px));
+    background: var(--arang);
+    color: var(--arang-fg);
+}
+.staff-app .mark {
+    width: 32px;
+    height: 32px;
+}
+.staff-app .back {
+    font-size: 22px;
+    width: 32px;
+    text-align: center;
+    color: inherit;
+}
+.staff-app .where {
+    display: grid;
+    min-width: 0;
+    flex: 1;
+}
+.staff-app .where strong {
+    font-size: 17px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.staff-app .where small {
+    opacity: 0.7;
+    font-size: 12.5px;
+}
+.staff-app .who {
+    font-size: 13px;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    padding: 6px 12px;
+    white-space: nowrap;
+}
+.staff-app .body {
+    flex: 1;
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 16px;
+    display: grid;
+    gap: 16px;
+    align-content: start;
+}
+.staff-app .foot {
+    position: sticky;
+    bottom: 0;
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+}
+.staff-app .foot > * {
+    max-width: 608px;
+    margin: 0 auto;
+}
+.staff-app .btn {
+    border: 0;
+    border-radius: 12px;
+    padding: 14px 16px;
+    font-weight: 700;
+    background: var(--api);
+    color: #fff;
+    width: 100%;
+    font-size: 16px;
+}
+.staff-app .btn:disabled {
+    opacity: 0.4;
+}
+.staff-app .field {
+    display: grid;
+    gap: 6px;
+}
+.staff-app .flabel {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+}
+.staff-app .input {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--fg);
+    border-radius: 10px;
+    padding: 12px;
+    width: 100%;
+    font-size: 16px;
+}
+.staff-app .err {
+    color: var(--bad);
+    font-size: 13px;
+}
+.staff-app .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.staff-app .chip {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    padding: 9px 14px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+}
+.staff-app .chip[aria-pressed='true'] {
+    background: var(--arang);
+    color: var(--arang-fg);
+    border-color: var(--arang);
+}
+.staff-app .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 14px;
+}
+.staff-app .hint {
+    color: var(--muted);
+    font-size: 13.5px;
+}
+.staff-app .pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+.staff-app .pill.ok {
+    background: var(--ok-soft);
+    color: var(--ok);
+}
+.staff-app .pill.sync,
+.staff-app .pill.wait {
+    background: var(--wait-soft);
+    color: var(--wait);
+}
+.staff-app .pill.bad {
+    background: var(--bad-soft);
+    color: var(--bad);
+}
+.staff-app .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    background: var(--arang);
+    color: var(--arang-fg);
+    padding: 12px 18px;
+    border-radius: 12px;
+    font-size: 14px;
+    width: max-content;
+    max-width: calc(100% - 32px);
+    box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+    border-left: 4px solid var(--api);
+    z-index: 20;
+}
+</style>

@@ -1,5 +1,13 @@
 <?php
 
+use App\Http\Controllers\DeviceController;
+use App\Http\Controllers\Staff\HomeController;
+use App\Http\Controllers\Staff\PairingController;
+use App\Http\Controllers\Staff\SessionController;
+use App\Http\Controllers\Staff\WasteController;
+use App\Http\Controllers\SubmissionController;
+use App\Http\Middleware\EnsureStaffSignedIn;
+use App\Http\Middleware\ResolveStaffDevice;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -15,6 +23,31 @@ require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';
 
 Route::middleware(['auth'])->group(function () {
-    Route::get('submissions', [\App\Http\Controllers\SubmissionController::class, 'index'])->name('submissions.index');
-    Route::post('submissions', [\App\Http\Controllers\SubmissionController::class, 'store'])->name('submissions.store');
+    Route::get('submissions', [SubmissionController::class, 'index'])->name('submissions.index');
+    Route::post('submissions', [SubmissionController::class, 'store'])->name('submissions.store');
+});
+
+Route::middleware(['auth'])->group(function () {
+    Route::get('perangkat', [DeviceController::class, 'index'])->name('devices.index');
+    Route::post('perangkat', [DeviceController::class, 'store'])->name('devices.store');
+    Route::post('perangkat/{device}/kode', [DeviceController::class, 'pairingCode'])->name('devices.code');
+    Route::delete('perangkat/{device}', [DeviceController::class, 'destroy'])->name('devices.destroy');
+});
+
+// Staff screens on registered outlet phones and tablets. Identity comes from the device cookie + PIN, not a user account.
+Route::prefix('staf')->name('staf.')->group(function () {
+    Route::get('pasang', [PairingController::class, 'show'])->name('pair');
+    Route::post('pasang', [PairingController::class, 'store'])->middleware('throttle:5,1')->name('pair.store');
+
+    Route::middleware(ResolveStaffDevice::class)->group(function () {
+        Route::get('/', [SessionController::class, 'create'])->name('login');
+        Route::post('masuk', [SessionController::class, 'store'])->middleware('throttle:30,1')->name('login.store');
+        Route::post('keluar', [SessionController::class, 'destroy'])->name('logout');
+
+        Route::middleware(EnsureStaffSignedIn::class)->group(function () {
+            Route::get('beranda', HomeController::class)->name('home');
+            Route::get('waste', [WasteController::class, 'create'])->name('waste.create');
+            Route::post('waste', [WasteController::class, 'store'])->name('waste.store');
+        });
+    });
 });

@@ -45,6 +45,10 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            'flash' => [
+                'notice' => fn () => $request->session()->get('notice'),
+                'pairing' => fn () => $request->session()->get('pairing'),
+            ],
         ]);
     }
 }

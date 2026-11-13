@@ -35,7 +35,7 @@ it('rejects an outlet that belongs to another tenant', function () {
         'client_ref' => 'dev-1-0001',
         'type' => 'waste',
         'outlet_id' => $this->b['outlet']->id,
-        'payload' => wastePayload(),
+        'payload' => wastePayload(makeProduct($this->a)),
     ])->assertUnprocessable()->assertJsonValidationErrors('outlet_id');
 
     expect(Submission::withoutTenancy()->count())->toBe(3);
@@ -57,4 +57,13 @@ it('cannot find another tenant\'s record by id', function () {
     $found = app(CurrentTenant::class)->run($this->a['tenant']->id, fn () => Submission::find($foreign->id));
 
     expect($found)->toBeNull();
+});
+
+it('rejects waste priced from another tenant\'s product', function () {
+    $this->actingAs($this->a['user'])->postJson('/submissions', [
+        'client_ref' => 'dev-1-0002',
+        'type' => 'waste',
+        'outlet_id' => $this->a['outlet']->id,
+        'payload' => wastePayload(makeProduct($this->b)),
+    ])->assertUnprocessable()->assertJsonValidationErrors('payload.product_id');
 });

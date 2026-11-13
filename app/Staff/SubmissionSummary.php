@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Staff;
+
+use App\Models\Submission;
+use App\Submissions\SubmissionStatus;
+use App\Submissions\SubmissionType;
+
+/** Plain-language lines for staff screens. No Odoo terms. */
+class SubmissionSummary
+{
+    public static function for(Submission $s): array
+    {
+        $p = $s->payload;
+
+        $title = match ($s->type) {
+            SubmissionType::Waste => 'Waste · '.($p['product_name'] ?? 'bahan').' '.self::qty($p['quantity'] ?? 0).' '.($p['uom'] ?? ''),
+            SubmissionType::Receipt => 'Terima barang',
+            SubmissionType::StockCount => 'Hitung stok',
+            SubmissionType::PurchaseRequest => 'Minta barang',
+        };
+
+        return [
+            'id' => $s->id,
+            'title' => trim($title),
+            'who' => $s->staffMember?->name,
+            'at' => $s->created_at->timezone(config('app.timezone'))->format('H.i'),
+            'status' => self::status($s->status),
+        ];
+    }
+
+    public static function status(SubmissionStatus $status): array
+    {
+        return match ($status) {
+            SubmissionStatus::Held => ['key' => 'wait', 'label' => 'Menunggu persetujuan'],
+            SubmissionStatus::Pending, SubmissionStatus::Sending => ['key' => 'sync', 'label' => 'Sedang dikirim'],
+            SubmissionStatus::Sent => ['key' => 'ok', 'label' => 'Tercatat'],
+            SubmissionStatus::Failed => ['key' => 'bad', 'label' => 'Gagal, back office dicek'],
+            SubmissionStatus::Rejected => ['key' => 'bad', 'label' => 'Ditolak'],
+        };
+    }
+
+    public static function qty(float|int|string $q): string
+    {
+        return rtrim(rtrim(number_format((float) $q, 3, ',', '.'), '0'), ',');
+    }
+}

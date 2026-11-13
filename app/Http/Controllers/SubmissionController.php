@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Outlet;
+use App\Models\Product;
 use App\Models\Submission;
 use App\Submissions\RecordSubmission;
 use App\Submissions\SubmissionType;
@@ -31,6 +32,13 @@ class SubmissionController extends Controller
                 }
             }],
             'payload' => ['required', 'array'],
+            // Waste is priced on the server from the tenant's own product catalog.
+            'payload.product_id' => ['exclude_unless:type,waste', 'required', 'integer', function ($attr, $value, $fail) {
+                if (! Product::whereKey($value)->where('active', true)->exists()) {
+                    $fail('Bahan tidak ditemukan.');
+                }
+            }],
+            'payload.quantity' => ['exclude_unless:type,waste', 'required', 'numeric', 'gt:0', 'max:10000'],
         ]);
 
         [$submission, $created] = $record->handle([...$data, 'user_id' => $request->user()->id]);

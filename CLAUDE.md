@@ -38,16 +38,22 @@ php artisan test
 ## Peta kode
 
 - `app/Tenancy/`: konteks tenant, scope, dan trait.
-- `app/Models/`: Tenant, Outlet, StaffMember, Submission, User.
+- `app/Models/`: Tenant, Outlet, StaffMember, Device, Product, Submission, User.
 - `app/Submissions/`: tipe dan status input, serta `RecordSubmission` (simpan, tahan untuk persetujuan, atau antrekan).
 - `app/Odoo/`: gateway (`FakeOdooGateway` untuk lokal/tes, `JsonRpcOdooGateway` untuk Odoo sungguhan) dan writer per jenis dokumen.
 - `app/Jobs/PushSubmissionToOdoo.php`: pengiriman dengan retry dan backoff.
+- Layar staf (`/staf`, `app/Http/Controllers/Staff`, `resources/js/pages/staf`): perangkat dikenali dari cookie `koki_device` hasil kode pemasangan (`ResolveStaffDevice`), staf masuk dengan PIN (`EnsureStaffSignedIn`). Tablet bersama terkunci lagi setelah setiap input. Tenant dan outlet selalu diambil dari perangkat, tidak pernah dari browser.
+- Back office `/perangkat`: daftarkan HP/tablet, buat kode pemasangan, cabut akses.
+- `Product`: salinan lokal produk Odoo (id, satuan, biaya). Nilai waste dihitung di `RecordSubmission` dari biaya ini.
 - `public/brand/koki/`: logo resmi KOKI. Warna: arang `#1F1C1A`, api `#E04E1B`, bara `#F2B33D`, kertas `#FAFAF7`.
 
 ## Belum dibangun
 
 - Writer penerimaan barang (`stock.picking`) dan hitung stok (`stock.quant`): menunggu versi Odoo target (F0).
-- Login staf dengan PIN di perangkat terdaftar, beserta layar staf dan back office dalam Vue.
+- Sinkron produk dari Odoo ke tabel `products` (sekarang hanya dari seeder).
+- Mode offline (antrean di perangkat) dan foto waste. `client_ref` sudah dibuat di perangkat, jadi kirim ulang aman.
+- Layar staf terima barang, hitung stok, minta barang; dashboard dan kotak persetujuan back office (layout D + E).
+- Kelola staf dan PIN dari back office.
 - Endpoint persetujuan back office (held → pending atau rejected).
 - RLS PostgreSQL sebagai lapis kedua isolasi tenant.
 - Warna dan logo resmi Obonk.

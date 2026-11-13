@@ -3,6 +3,7 @@
 namespace App\Submissions;
 
 use App\Jobs\PushSubmissionToOdoo;
+use App\Models\Product;
 use App\Models\Submission;
 use Illuminate\Database\UniqueConstraintViolationException;
 
@@ -20,6 +21,7 @@ class RecordSubmission
         }
 
         $type = SubmissionType::from($data['type']);
+        $data['payload'] = $this->normalizePayload($type, $data['payload']);
         $status = $this->needsApproval($type, $data['payload']) ? SubmissionStatus::Held : SubmissionStatus::Pending;
 
         try {
@@ -34,6 +36,32 @@ class RecordSubmission
         }
 
         return [$submission, true];
+    }
+
+    /**
+     * Rebuilds the payload from server data so values never come from the client.
+     * Waste: the product is looked up in the tenant's catalog and priced from its Odoo cost.
+     */
+    private function normalizePayload(SubmissionType $type, array $payload): array
+    {
+        if ($type !== SubmissionType::Waste) {
+            return $payload;
+        }
+
+        $product = Product::where('active', true)->findOrFail($payload['product_id'] ?? null);
+        $quantity = round((float) $payload['quantity'], 3);
+
+        return [
+            'product_id' => $product->id,
+            'odoo_product_id' => $product->odoo_product_id,
+            'product_name' => $product->name,
+            'uom' => $product->uom,
+            'quantity' => $quantity,
+            'unit_cost' => (float) $product->unit_cost,
+            'estimated_value' => (int) round($quantity * (float) $product->unit_cost),
+            'reason' => $payload['reason'] ?? null,
+            'note' => $payload['note'] ?? null,
+        ];
     }
 
     private function needsApproval(SubmissionType $type, array $payload): bool

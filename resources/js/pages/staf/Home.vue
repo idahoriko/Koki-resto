@@ -1,0 +1,128 @@
+<script setup lang="ts">
+import StaffLayout from '@/layouts/StaffLayout.vue';
+import { Head, Link } from '@inertiajs/vue3';
+
+defineProps<{
+    device: { name: string; kind: 'phone' | 'tablet'; outlet: string };
+    staff: { name: string; role: string | null };
+    recent: { id: string; title: string; who: string | null; at: string; status: { key: string; label: string } }[];
+}>();
+
+const soon = [
+    { ic: 'T', title: 'Terima barang', sub: 'Cocokkan dengan PO dari supplier' },
+    { ic: 'H', title: 'Hitung stok', sub: 'Opname mingguan' },
+    { ic: 'M', title: 'Minta barang', sub: 'Ajukan ke purchasing' },
+];
+</script>
+
+<template>
+    <StaffLayout :outlet="device.outlet" :staff-name="staff.name">
+        <Head title="Beranda" />
+
+        <div class="actions">
+            <Link :href="route('staf.waste.create')" class="bigbtn primary">
+                <i class="ic">W</i>
+                <div><b>Catat waste</b><span>Daging, saus, kentang, sisa prep</span></div>
+            </Link>
+            <div v-for="s in soon" :key="s.title" class="bigbtn soon" aria-disabled="true">
+                <i class="ic">{{ s.ic }}</i>
+                <div>
+                    <b>{{ s.title }}</b><span>{{ s.sub }}</span>
+                </div>
+                <em>Segera</em>
+            </div>
+        </div>
+
+        <section class="card">
+            <p class="flabel">Hari ini di outlet</p>
+            <ul v-if="recent.length" class="log">
+                <li v-for="r in recent" :key="r.id">
+                    <div>
+                        {{ r.title }}<small>{{ r.who ?? 'Back office' }} · {{ r.at }}</small>
+                    </div>
+                    <span class="pill" :class="r.status.key">{{ r.status.label }}</span>
+                </li>
+            </ul>
+            <p v-else class="hint">Belum ada input hari ini.</p>
+        </section>
+    </StaffLayout>
+</template>
+
+<style scoped>
+.actions {
+    display: grid;
+    gap: 10px;
+}
+.bigbtn {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 14px;
+}
+.bigbtn .ic {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: var(--api-soft);
+    color: var(--api);
+    display: grid;
+    place-items: center;
+    font-weight: 900;
+    font-size: 20px;
+    font-style: normal;
+}
+.bigbtn b {
+    display: block;
+    font-size: 17px;
+}
+.bigbtn span {
+    font-size: 13px;
+    color: var(--muted);
+}
+.bigbtn.primary {
+    background: var(--arang);
+    color: var(--arang-fg);
+    border-color: var(--arang);
+}
+.bigbtn.primary span {
+    color: var(--arang-fg);
+    opacity: 0.7;
+}
+.bigbtn.primary .ic {
+    background: var(--api);
+    color: #fff;
+}
+.bigbtn.soon {
+    opacity: 0.55;
+}
+.bigbtn em {
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 700;
+    color: var(--muted);
+}
+.log {
+    display: grid;
+    margin-top: 6px;
+}
+.log li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+}
+.log li:first-child {
+    border-top: 0;
+}
+.log small {
+    display: block;
+    color: var(--muted);
+    font-size: 12.5px;
+}
+</style>

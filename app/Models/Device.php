@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Models;
+
+use App\Tenancy\BelongsToTenant;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
+
+class Device extends Model
+{
+    use BelongsToTenant;
+
+    public const KINDS = ['phone', 'tablet'];
+
+    /** Unambiguous characters for codes typed by hand. */
+    private const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+    protected $fillable = ['tenant_id', 'outlet_id', 'name', 'kind'];
+
+    protected $hidden = ['token_hash', 'pairing_code_hash'];
+
+    protected function casts(): array
+    {
+        return [
+            'pairing_expires_at' => 'datetime',
+            'paired_at' => 'datetime',
+            'last_seen_at' => 'datetime',
+            'revoked_at' => 'datetime',
+        ];
+    }
+
+    public function outlet(): BelongsTo
+    {
+        return $this->belongsTo(Outlet::class);
+    }
+
+    public function isTablet(): bool
+    {
+        return $this->kind === 'tablet';
+    }
+
+    /** Issues a new short-lived pairing code and invalidates the current device token. */
+    public function issuePairingCode(): string
+    {
+        $code = '';
+        for ($i = 0; $i < 8; $i++) {
+            $code .= self::CODE_ALPHABET[random_int(0, strlen(self::CODE_ALPHABET) - 1)];
+        }
+
+        $this->forceFill([
+            'pairing_code_hash' => self::hash($code),
+            'pairing_expires_at' => now()->addMinutes(config('staff.pairing_minutes')),
+            'token_hash' => null,
+            'revoked_at' => null,
+        ])->save();
+
+        return $code;
+    }
+
+    /** Consumes the pairing code and returns the long-lived device token (shown once, stored in a cookie). */
+    public function completePairing(): string
+    {
+        $token = Str::random(48);
+
+        $this->forceFill([
+            'token_hash' => self::hash($token),
+            'pairing_code_hash' => null,
+            'pairing_expires_at' => null,
+            'paired_at' => now(),
+        ])->save();
+
+        return $token;
+    }
+
+    public static function normalizeCode(string $code): string
+    {
+        return strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $code));
+    }
+
+    public static function hash(string $secret): string
+    {
+        return hash_hmac('sha256', $secret, config('app.key'));
+    }
+}

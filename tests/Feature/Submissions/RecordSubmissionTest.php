@@ -7,15 +7,16 @@ use Illuminate\Support\Facades\Queue;
 beforeEach(function () {
     Queue::fake();
     $this->t = makeTenant();
+    $this->product = makeProduct($this->t, ['unit_cost' => 185000]);
 });
 
-function postWaste($test, string $ref, int $value = 60000)
+function postWaste($test, string $ref, float $quantity = 0.3, array $extra = [])
 {
     return $test->actingAs($test->t['user'])->postJson('/submissions', [
         'client_ref' => $ref,
         'type' => 'waste',
         'outlet_id' => $test->t['outlet']->id,
-        'payload' => wastePayload($value),
+        'payload' => [...wastePayload($test->product, $quantity), ...$extra],
     ]);
 }
 
@@ -29,15 +30,32 @@ it('stores a submission once when the device retries with the same client_ref', 
 });
 
 it('queues small waste straight to Odoo', function () {
-    postWaste($this, 'r-1', 60000)->assertCreated()->assertJsonPath('status', 'pending');
+    postWaste($this, 'r-1', 0.3)->assertCreated()->assertJsonPath('status', 'pending');
 
     Queue::assertPushed(PushSubmissionToOdoo::class);
 });
 
 it('holds waste above the approval threshold instead of sending it', function () {
-    postWaste($this, 'r-2', 462500)->assertCreated()->assertJsonPath('status', 'held');
+    postWaste($this, 'r-2', 2.5)->assertCreated()->assertJsonPath('status', 'held');
 
     Queue::assertNothingPushed();
+});
+
+it('prices waste on the server and ignores a value sent by the client', function () {
+    postWaste($this, 'r-3', 2.5, ['estimated_value' => 1000, 'odoo_product_id' => 999])
+        ->assertCreated()
+        ->assertJsonPath('status', 'held')
+        ->assertJsonPath('payload.estimated_value', 462500)
+        ->assertJsonPath('payload.odoo_product_id', $this->product->odoo_product_id);
+});
+
+it('rejects waste without a known product', function () {
+    $this->actingAs($this->t['user'])->postJson('/submissions', [
+        'client_ref' => 'r-4',
+        'type' => 'waste',
+        'outlet_id' => $this->t['outlet']->id,
+        'payload' => ['quantity' => 1, 'estimated_value' => 10],
+    ])->assertUnprocessable()->assertJsonValidationErrors('payload.product_id');
 });
 
 it('requires a signed-in user', function () {

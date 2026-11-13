@@ -1,0 +1,171 @@
+<script setup lang="ts">
+import StaffLayout from '@/layouts/StaffLayout.vue';
+import { newClientRef } from '@/lib/clientRef';
+import { Head, useForm } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+
+type Product = { id: number; name: string; uom: string; unit_cost: string; category: string | null };
+
+const props = defineProps<{
+    device: { name: string; kind: 'phone' | 'tablet'; outlet: string };
+    staff: { name: string };
+    products: Product[];
+    reasons: string[];
+    approvalThreshold: number;
+}>();
+
+const search = ref('');
+const form = useForm({
+    client_ref: newClientRef(),
+    product_id: null as number | null,
+    quantity: '' as string,
+    reason: null as string | null,
+    note: '',
+});
+
+const product = computed(() => props.products.find((p) => p.id === form.product_id));
+const matches = computed(() => {
+    const q = search.value.trim().toLowerCase();
+    const list = q ? props.products.filter((p) => p.name.toLowerCase().includes(q) || p.category?.toLowerCase().includes(q)) : props.products;
+    return list.slice(0, 30);
+});
+const qty = computed(() => Number(String(form.quantity).replace(',', '.')) || 0);
+// Display only. The server recalculates the value from the product cost when saving.
+const estimate = computed(() => (product.value ? Math.round(qty.value * Number(product.value.unit_cost)) : 0));
+const rupiah = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
+const ready = computed(() => product.value && qty.value > 0 && form.reason);
+
+function step(delta: number) {
+    const next = Math.max(0, Math.round((qty.value + delta) * 1000) / 1000);
+    form.quantity = String(next).replace('.', ',');
+}
+
+function pick(p: Product) {
+    form.product_id = p.id;
+    search.value = '';
+    if (!form.quantity) form.quantity = '1';
+}
+
+function save() {
+    form.transform((d) => ({ ...d, quantity: qty.value })).post(route('staf.waste.store'), {
+        preserveScroll: true,
+        // Keep the same client_ref on failure so a retry cannot create a second record.
+        onSuccess: () => {
+            form.reset();
+            form.client_ref = newClientRef();
+        },
+    });
+}
+</script>
+
+<template>
+    <StaffLayout title="Catat waste" :outlet="device.outlet" :staff-name="staff.name" :back="route('staf.home')">
+        <Head title="Catat waste" />
+
+        <section class="field">
+            <label class="flabel" for="w-search">Bahan apa?</label>
+            <div v-if="product" class="card picked">
+                <div>
+                    <b>{{ product.name }}</b><small>{{ product.category }} · per {{ product.uom }}</small>
+                </div>
+                <button type="button" class="chip" @click="form.product_id = null">Ganti</button>
+            </div>
+            <template v-else>
+                <input id="w-search" v-model="search" class="input" placeholder="Cari bahan…" autocomplete="off" />
+                <ul class="card list">
+                    <li v-for="p in matches" :key="p.id">
+                        <button type="button" @click="pick(p)">
+                            {{ p.name }}<small>{{ p.category }} · {{ p.uom }}</small>
+                        </button>
+                    </li>
+                    <li v-if="!matches.length" class="hint">Bahan tidak ditemukan.</li>
+                </ul>
+            </template>
+            <span v-if="form.errors.product_id" class="err">{{ form.errors.product_id }}</span>
+        </section>
+
+        <section class="field">
+            <label class="flabel" for="w-qty">Jumlah{{ product ? ` (${product.uom})` : '' }}</label>
+            <div class="stepper">
+                <button type="button" aria-label="Kurangi" @click="step(-1)">−</button>
+                <input id="w-qty" v-model="form.quantity" class="input" inputmode="decimal" placeholder="0" />
+                <button type="button" aria-label="Tambah" @click="step(1)">+</button>
+            </div>
+            <span v-if="form.errors.quantity" class="err">{{ form.errors.quantity }}</span>
+            <p v-if="estimate" class="hint">
+                Perkiraan nilai <b>{{ rupiah(estimate) }}</b>
+                <template v-if="estimate > approvalThreshold"> · di atas batas, perlu persetujuan back office</template>
+            </p>
+        </section>
+
+        <section class="field">
+            <span class="flabel">Alasan</span>
+            <div class="chips">
+                <button v-for="r in reasons" :key="r" type="button" class="chip" :aria-pressed="form.reason === r" @click="form.reason = r">
+                    {{ r }}
+                </button>
+            </div>
+            <span v-if="form.errors.reason" class="err">{{ form.errors.reason }}</span>
+        </section>
+
+        <section class="field">
+            <label class="flabel" for="w-note">Catatan (opsional)</label>
+            <textarea id="w-note" v-model="form.note" class="input" rows="2" maxlength="500" placeholder="Misalnya: meja 7, kematangan kurang" />
+        </section>
+
+        <template #foot>
+            <button class="btn" :disabled="!ready || form.processing" @click="save">
+                {{ form.processing ? 'Menyimpan…' : 'Simpan waste' }}
+            </button>
+        </template>
+    </StaffLayout>
+</template>
+
+<style scoped>
+.picked {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+.picked small,
+.list small {
+    display: block;
+    color: var(--muted);
+    font-size: 12.5px;
+}
+.list {
+    padding: 4px;
+    max-height: 300px;
+    overflow: auto;
+}
+.list button {
+    width: 100%;
+    text-align: left;
+    padding: 10px;
+    border-radius: 10px;
+}
+.list button:active {
+    background: var(--bg);
+}
+.list .hint {
+    padding: 10px;
+}
+.stepper {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) 56px;
+    gap: 8px;
+}
+.stepper button {
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    font-size: 24px;
+    font-weight: 700;
+}
+.stepper .input {
+    text-align: center;
+    font-size: 20px;
+    font-weight: 700;
+}
+</style>
