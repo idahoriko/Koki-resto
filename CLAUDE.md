@@ -1,6 +1,6 @@
 # KOKI Resto: lapisan input untuk Odoo
 
-Aplikasi input sederhana untuk staf outlet (HP dan tablet dapur bersama) dan back office PT Koki (brand Obonk Steak & Ribs). **Odoo tetap sistem resmi** untuk stok, pembelian, akuntansi, dan laporan. Aplikasi ini hanya formulir yang lebih mudah, antrean pengiriman, dan alur persetujuan.
+Aplikasi input sederhana untuk staf outlet (HP dan tablet dapur bersama) dan back office PT Koki (brand Obonk Steak & Ribs dan Bebek H. Slamet). **Odoo tetap sistem resmi** untuk stok, pembelian, akuntansi, dan laporan. Aplikasi ini hanya formulir yang lebih mudah, antrean pengiriman, dan alur persetujuan.
 
 Baca dulu: `docs/rencana-lapisan-input-odoo.md` (lingkup, tahapan F0–F4, keputusan) dan `prototype/obonk-app.html` (tampilan yang sudah disepakati: HP layout A, tablet layout C, back office D + E).
 
@@ -42,6 +42,7 @@ php artisan test
 - `app/Submissions/`: tipe dan status input, serta `RecordSubmission` (simpan, tahan untuk persetujuan, atau antrekan).
 - `app/Odoo/`: gateway (`FakeOdooGateway` untuk lokal/tes, `Json2OdooGateway` untuk Odoo 20, `JsonRpcOdooGateway` lama untuk Odoo ≤18) dan writer per jenis dokumen. Target Odoo 20: lihat "Temuan F0" di dokumen rencana sebelum menulis writer (mis. `stock.scrap` sudah tidak ada).
 - `php artisan odoo:uji-f0`: uji empat panggilan inti ke Odoo staging.
+- `app/Odoo/Legacy/`: pembaca **Odoo 12 lama** (sumber migrasi data induk, bukan Odoo target), hanya-baca: method selain baca ditolak di kode. Satu-satunya pengecualian aturan 3. `php artisan odoo12:ekspor --cek` mengecek hak baca, `php artisan odoo12:ekspor` menyimpan CSV ke `storage/app/private/odoo12/` (diabaikan git; berisi data bisnis, jangan di-commit).
 - `deploy/odoo-staging/`: Odoo 20 staging di VPS (project Docker `koki-odoo`).
 - `app/Jobs/PushSubmissionToOdoo.php`: pengiriman dengan retry dan backoff.
 - Layar staf (`/staf`, `app/Http/Controllers/Staff`, `resources/js/pages/staf`): perangkat dikenali dari cookie `koki_device` hasil kode pemasangan (`ResolveStaffDevice`), staf masuk dengan PIN (`EnsureStaffSignedIn`). Tablet bersama terkunci lagi setelah setiap input. Tenant dan outlet selalu diambil dari perangkat, tidak pernah dari browser.
@@ -60,5 +61,7 @@ php artisan test
 - Kelola staf dan PIN dari back office.
 - Daftar supplier tersinkron dari Odoo (persetujuan minta barang sementara memakai ID supplier manual).
 - Dashboard outlet back office (layout D).
+- Multi-company Odoo 20 (pola Odoo 12: perusahaan operasional + perusahaan POS per outlet, lihat "Keputusan struktur perusahaan" di dokumen rencana): `odoo_company_id` per outlet dan konteks `allowed_company_ids` di setiap writer.
+- Impor data induk hasil ekspor Odoo 12 ke Odoo 20 (setelah dibersihkan bersama back office).
 - RLS PostgreSQL sebagai lapis kedua isolasi tenant.
 - Warna dan logo resmi Obonk.

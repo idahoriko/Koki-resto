@@ -87,3 +87,29 @@ Setelah F4, lanjut ke QR order + KDS di atas fondasi yang sama.
 - Uji F0: `php artisan odoo:uji-f0` menjalankan terima barang, scrap, opname, dan RFQ dengan data berlabel "UJI F0". **Lulus 14 Nov 2026** di staging dengan user integrasi (WH/IN/00001, SP/00001, opname 3,5 kg, P00001).
 - User integrasi tidak diberi hak membuat produk/kontak (Odoo 20 punya grup "Products / Create"). Master data dibuat di Odoo oleh back office.
 - Sisa F0 di luar kode: rapikan master data sungguhan (produk, satuan, supplier, BoM) dan buat gudang serta lokasi scrap per outlet.
+
+## Keputusan struktur perusahaan Odoo 20 (14 Nov 2026)
+
+Sumber: ekspor hanya-baca Odoo 12 (`php artisan odoo12:ekspor`), 15 perusahaan di bawah PT KOKI.
+
+1. **Pola Odoo 12 dipertahankan**: satu perusahaan operasional per outlet (gudang, stok, pembelian, HPP) dan, bila ada, satu perusahaan "POS …" untuk penjualan kasir. Pemisahan POS untuk keperluan pajak. Perusahaan atau kasir POS yang sudah tidak dipakai tidak dibuat lagi.
+2. **Bebek H. Slamet ikut masuk** ke Odoo 20 dan aplikasi (brand kedua di tenant PT Koki).
+3. **Obonk Batam sudah tutup**: perusahaan, gudang, dan kasirnya tidak diimpor.
+
+Usulan daftar perusahaan Odoo 20 (14):
+
+| Brand | Operasional | Penjualan (pajak) |
+|---|---|---|
+| — | PT KOKI (induk) | — |
+| Obonk | Obonk Solo, Obonk Bali, Obonk Buaran, Obonk Jatiwaringin | POS Obonk Solo, POS Obonk Bali, POS Obonk Buaran, POS Obonk Jatiwaringin |
+| Bebek H. Slamet | Bebek Jatiwaringin, Bebek Buaran, Bebek Kartini | POS Bebek Jatiwaringin, POS Bebek Kartini |
+
+Tidak dibuat ulang: Obonk Batam beserta kasirnya, kasir "Shop" (PT KOKI, terakhir dipakai Juni 2021), kasir "OBONK BUARAN" di perusahaan operasional (nonaktif; digantikan POS Obonk Buaran). Perlu dikonfirmasi finance: Bebek Buaran berjualan lewat kasir "POS BEBEK H.SLAMET RAWAMANGUN" di perusahaan operasionalnya (tanpa perusahaan POS terpisah), dan kasir "POS BEBEK H.SLAMET KARTINI (BACKDATE)" untuk input mundur.
+
+Temuan lain dari Odoo 12:
+
+- Produk dipakai bersama (perusahaan PT KOKI), tetapi **HPP disimpan per perusahaan** dan berbeda antar outlet. Dibaca dengan konteks `force_company` tanpa mengubah user.
+- Harga beli per supplier, order POS, dan sesi POS hanya terlihat oleh perusahaan yang sama persis. Untuk membacanya per outlet, perusahaan aktif user read-only harus diganti per outlet.
+- Hampir semua bahan bersatuan "PCS" dengan ukuran di nama produk (mis. "PICANHA 160 gr", "BUNCIS KG"). Tidak ada kode internal produk. Odoo 12 tidak memakai BoM; resep untuk BoM kit di Odoo 20 dicari dari `obonk-dashboard` (`menu_resep`).
+
+Dampak ke aplikasi (belum dibangun): outlet perlu `odoo_company_id` (dan perusahaan POS bila relevan), panggilan JSON-2 mengirim konteks `allowed_company_ids` agar dokumen masuk ke perusahaan outlet, dan user integrasi Odoo 20 diberi akses ke semua perusahaan.
