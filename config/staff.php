@@ -15,6 +15,10 @@ return [
 
     'device_cookie' => 'koki_device',
 
+    // Delivery note photos. Stored privately, then attached to the Odoo receipt by the push job.
+    'photo_disk' => env('STAFF_PHOTO_DISK', 'local'),
+    'photo_max_kb' => 8192,
+
     'waste_reasons' => [
         'Salah masak',
         'Kematangan dikembalikan',

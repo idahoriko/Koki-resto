@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Device;
+use App\Models\ExpectedReceipt;
 use App\Models\Outlet;
 use App\Models\Product;
 use App\Models\StaffMember;
@@ -73,4 +74,23 @@ function makeDevice(array $t, string $kind = 'phone', ?Outlet $outlet = null): a
 
         return [$device, $device->completePairing()];
     });
+}
+
+/** An open delivery copied from Odoo: picking 7 (P00034) with Tenderloin 5 kg and Kentang beku 10 kg. */
+function makeExpectedReceipt(array $t, array $attrs = [], ?Outlet $outlet = null): ExpectedReceipt
+{
+    return app(CurrentTenant::class)->run($t['tenant']->id, fn () => ExpectedReceipt::create([
+        'outlet_id' => ($outlet ?? $t['outlet'])->id,
+        'odoo_picking_id' => 7,
+        'name' => 'WH/IN/00007',
+        'origin' => 'P00034',
+        'supplier' => 'CV Sumber Pangan',
+        'scheduled_at' => now(),
+        'lines' => [
+            ['move_id' => 70, 'product_id' => 42, 'product' => 'Tenderloin', 'uom' => 'kg', 'ordered' => 5],
+            ['move_id' => 71, 'product_id' => 43, 'product' => 'Kentang beku', 'uom' => 'kg', 'ordered' => 10],
+        ],
+        'synced_at' => now(),
+        ...$attrs,
+    ]));
 }

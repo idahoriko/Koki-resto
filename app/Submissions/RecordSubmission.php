@@ -3,9 +3,13 @@
 namespace App\Submissions;
 
 use App\Jobs\PushSubmissionToOdoo;
+use App\Models\ExpectedReceipt;
 use App\Models\Product;
 use App\Models\Submission;
+use App\Support\Quantity;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Stores an input from a device and queues it for Odoo. Safe to call again with the
@@ -21,11 +25,19 @@ class RecordSubmission
         }
 
         $type = SubmissionType::from($data['type']);
-        $data['payload'] = $this->normalizePayload($type, $data['payload']);
+        $data['payload'] = $this->normalizePayload($type, $data['payload'], $data['outlet_id'] ?? null);
         $status = $this->needsApproval($type, $data['payload']) ? SubmissionStatus::Held : SubmissionStatus::Pending;
 
         try {
-            $submission = Submission::create([...$data, 'type' => $type, 'status' => $status]);
+            $submission = DB::transaction(function () use ($data, $type, $status) {
+                $submission = Submission::create([...$data, 'type' => $type, 'status' => $status]);
+
+                if ($type === SubmissionType::Receipt) {
+                    $this->claimReceipt($submission);
+                }
+
+                return $submission;
+            });
         } catch (UniqueConstraintViolationException) {
             // Two retries raced; the other one won.
             return [Submission::where('client_ref', $data['client_ref'])->firstOrFail(), false];
@@ -41,13 +53,20 @@ class RecordSubmission
     /**
      * Rebuilds the payload from server data so values never come from the client.
      * Waste: the product is looked up in the tenant's catalog and priced from its Odoo cost.
+     * Receipt: products and ordered quantities come from the copy of the Odoo receipt; only the
+     * received quantity per line comes from the device.
      */
-    private function normalizePayload(SubmissionType $type, array $payload): array
+    private function normalizePayload(SubmissionType $type, array $payload, ?int $outletId): array
     {
-        if ($type !== SubmissionType::Waste) {
-            return $payload;
-        }
+        return match ($type) {
+            SubmissionType::Waste => $this->normalizeWaste($payload),
+            SubmissionType::Receipt => $this->normalizeReceipt($payload, $outletId),
+            default => $payload,
+        };
+    }
 
+    private function normalizeWaste(array $payload): array
+    {
         $product = Product::where('active', true)->findOrFail($payload['product_id'] ?? null);
         $quantity = round((float) $payload['quantity'], 3);
 
@@ -62,6 +81,58 @@ class RecordSubmission
             'reason' => $payload['reason'] ?? null,
             'note' => $payload['note'] ?? null,
         ];
+    }
+
+    private function normalizeReceipt(array $payload, ?int $outletId): array
+    {
+        $receipt = ExpectedReceipt::where('outlet_id', $outletId)->findOrFail($payload['expected_receipt_id'] ?? null);
+
+        if ($receipt->submission_id) {
+            throw ValidationException::withMessages(['receipt' => 'Kiriman ini sudah dicatat oleh orang lain.']);
+        }
+
+        $received = [];
+        foreach ($payload['lines'] ?? [] as $line) {
+            $received[(int) ($line['move_id'] ?? 0)] = $line['received'] ?? null;
+        }
+
+        $lines = [];
+        foreach ($receipt->lines as $line) {
+            $got = $received[$line['move_id']] ?? null;
+            if (! is_numeric($got) || $got < 0) {
+                throw ValidationException::withMessages(['lines' => "Isi jumlah yang diterima untuk {$line['product']}."]);
+            }
+            $got = Quantity::clean($got);
+            $lines[] = [...$line, 'received' => $got, 'difference' => Quantity::clean($got - $line['ordered'])];
+        }
+
+        if (! array_filter($lines, fn ($l) => $l['received'] > 0)) {
+            throw ValidationException::withMessages(['lines' => 'Belum ada barang yang diterima. Bila kiriman tidak datang, hubungi purchasing.']);
+        }
+
+        return [
+            'expected_receipt_id' => $receipt->id,
+            'odoo_picking_id' => $receipt->odoo_picking_id,
+            'picking_name' => $receipt->name,
+            'origin' => $receipt->origin,
+            'supplier' => $receipt->supplier,
+            'lines' => $lines,
+            'differences' => count(array_filter($lines, fn ($l) => $l['difference'] != 0)),
+            'photo_path' => $payload['photo_path'] ?? null,
+            'note' => $payload['note'] ?? null,
+        ];
+    }
+
+    /** Marks the delivery as recorded in the same transaction; a second device racing for it loses. */
+    private function claimReceipt(Submission $submission): void
+    {
+        $claimed = ExpectedReceipt::whereKey($submission->payload['expected_receipt_id'])
+            ->whereNull('submission_id')
+            ->update(['submission_id' => $submission->id]);
+
+        if (! $claimed) {
+            throw ValidationException::withMessages(['receipt' => 'Kiriman ini sudah dicatat oleh orang lain.']);
+        }
     }
 
     private function needsApproval(SubmissionType $type, array $payload): bool

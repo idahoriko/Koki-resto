@@ -85,6 +85,7 @@ Setelah F4, lanjut ke QR order + KDS di atas fondasi yang sama.
 - `stock.move` memakai `uom_id` (bukan `product_uom`) dan tidak punya field `name`; nomor dokumennya di `reference`.
 - Produk distok: `type = consu` dan `is_storable = True` (di layar tampil sebagai "Tracking").
 - Uji F0: `php artisan odoo:uji-f0` menjalankan terima barang, scrap, opname, dan RFQ dengan data berlabel "UJI F0". **Lulus 14 Nov 2026** di staging dengan user integrasi (WH/IN/00001, SP/00001, opname 3,5 kg, P00001).
+- Terima barang (dibangun 14 Nov 2026): `button_validate` dengan konteks `skip_backorder` memvalidasi tanpa wizard dan membuat backorder untuk sisa (sama dengan tombol "Create Backorder"). Baris yang tidak di-`picked` ikut ke backorder. `ir.attachment` di Odoo 20 tidak punya `datas` lagi: isi file lewat `raw` (base64 di JSON). Uji di staging: P00002 6 kg diterima 4,5 kg → OSOLO/IN/00002 selesai dengan foto dan catatan, sisa 1,5 kg menjadi OSOLO/IN/00003.
 - User integrasi tidak diberi hak membuat produk/kontak (Odoo 20 punya grup "Products / Create"). Master data dibuat di Odoo oleh back office.
 - Sisa F0 di luar kode: rapikan master data sungguhan (produk, satuan, supplier, BoM) dan buat gudang serta lokasi scrap per outlet.
 

@@ -38,7 +38,7 @@ php artisan test
 ## Peta kode
 
 - `app/Tenancy/`: konteks tenant, scope, dan trait.
-- `app/Models/`: Tenant, Outlet, StaffMember, Device, Product, Submission, User.
+- `app/Models/`: Tenant, Outlet, StaffMember, Device, Product, ExpectedReceipt, Submission, User.
 - `app/Submissions/`: tipe dan status input, serta `RecordSubmission` (simpan, tahan untuk persetujuan, atau antrekan).
 - `app/Odoo/`: gateway (`FakeOdooGateway` untuk lokal/tes, `Json2OdooGateway` untuk Odoo 20, `JsonRpcOdooGateway` lama untuk Odoo ≤18) dan writer per jenis dokumen. Target Odoo 20: lihat "Temuan F0" di dokumen rencana sebelum menulis writer (mis. `stock.scrap` sudah tidak ada).
 - `php artisan odoo:uji-f0`: uji empat panggilan inti ke Odoo staging.
@@ -52,14 +52,16 @@ php artisan test
 - Back office `/persetujuan` (layout E): input `held` disetujui (→ `pending`, job dikirim) atau ditolak dengan alasan (→ `rejected`) lewat `App\Submissions\DecideSubmission`, dengan baris dikunci agar tidak diputuskan dua kali. Hak akses lewat gate `decide-submissions` (role `back_office`/`admin`). Keputusan tercatat di `decided_by`, `decided_at`, `decision_note`.
 - Waktu disimpan UTC; tampilan dan batas "hari ini"/"minggu ini" memakai `config('app.display_timezone')` (WIB).
 - `Product`: salinan lokal produk Odoo (id, satuan, biaya). Nilai waste dihitung di `RecordSubmission` dari biaya ini.
+- Terima barang (`/staf/terima`): `ExpectedReceipt` = salinan penerimaan Odoo yang masih terbuka per outlet (picking masuk dari PO terkonfirmasi), diisi `php artisan odoo:sinkron-penerimaan` (terjadwal tiap 5 menit, butuh `schedule:run`). Produk dan jumlah pesanan diambil dari salinan ini; dari perangkat hanya jumlah diterima dan foto surat jalan (wajib, disimpan privat di `config('staff.photo_disk')`). Satu kiriman hanya bisa dicatat sekali (`submission_id`, diklaim dalam transaksi). `ReceiptWriter` melampirkan foto, menulis catatan audit bertanda `APP:<uuid>` di Notes (bukan `origin`, yang berisi nomor PO), mengisi jumlah per baris, lalu `button_validate` dengan `skip_backorder`, sehingga kekurangan menjadi kiriman susulan.
 - `public/brand/koki/`: logo resmi KOKI. Warna: arang `#1F1C1A`, api `#E04E1B`, bara `#F2B33D`, kertas `#FAFAF7`.
 
 ## Belum dibangun
 
-- Writer penerimaan barang (`stock.picking`) dan hitung stok (`stock.quant`) untuk aplikasi. Panggilannya sudah dicontohkan di `odoo:uji-f0`.
+- Writer hitung stok (`stock.quant`). Panggilannya sudah dicontohkan di `odoo:uji-f0`.
+- Notifikasi selisih penerimaan ke purchasing (sekarang hanya tercatat di Notes penerimaan Odoo dan payload).
 - Sinkron produk dari Odoo ke tabel `products` (sekarang hanya dari seeder).
-- Mode offline (antrean di perangkat) dan foto waste. `client_ref` sudah dibuat di perangkat, jadi kirim ulang aman.
-- Layar staf terima barang, hitung stok, minta barang.
+- Mode offline (antrean di perangkat) dan foto waste (foto surat jalan sudah ada). `client_ref` sudah dibuat di perangkat, jadi kirim ulang aman.
+- Layar staf hitung stok dan minta barang.
 - Kelola staf dan PIN dari back office.
 - Daftar supplier tersinkron dari Odoo (persetujuan minta barang sementara memakai ID supplier manual).
 - Dashboard outlet back office (layout D).

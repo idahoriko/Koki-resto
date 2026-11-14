@@ -4,7 +4,7 @@ namespace App\Odoo;
 
 /**
  * In-memory stand-in for Odoo, for tests and for running the app before an Odoo
- * staging database exists. Supports simple [field, '=', value] domains only.
+ * staging database exists. Domains: [field, op, value] with =, !=, in, not in (many2one compared by id).
  */
 class FakeOdooGateway implements OdooGateway
 {
@@ -20,6 +20,12 @@ class FakeOdooGateway implements OdooGateway
     /** Set to true to make action_scrap answer like Odoo does when stock is too low. */
     public bool $scrapShortage = false;
 
+    /** Context of every stock.picking button_validate call. */
+    public array $validateContexts = [];
+
+    /** A window action for button_validate to answer with (a wizard) instead of validating. */
+    public ?array $validateWizard = null;
+
     private const PREFIXES = [
         'stock.move' => 'SP/',
         'purchase.order' => 'P',
@@ -32,7 +38,16 @@ class FakeOdooGateway implements OdooGateway
         $this->contexts[] = $context;
         $rows = array_values(array_filter($this->records[$model] ?? [], function ($row) use ($domain) {
             foreach ($domain as [$field, $op, $value]) {
-                if ($op !== '=' || ($row[$field] ?? null) !== $value) {
+                $actual = $row[$field] ?? null;
+                $actual = is_array($actual) && array_is_list($actual) && is_int($actual[0] ?? null) ? $actual[0] : $actual;
+                $ok = match ($op) {
+                    '=' => $actual === $value,
+                    '!=' => $actual !== $value,
+                    'in' => in_array($actual, $value, true),
+                    'not in' => ! in_array($actual, $value, true),
+                    default => throw new OdooException("FakeOdooGateway does not support the domain operator {$op}"),
+                };
+                if (! $ok) {
                     return false;
                 }
             }
@@ -49,10 +64,10 @@ class FakeOdooGateway implements OdooGateway
     {
         $this->calls[] = "create {$model}";
         $this->contexts[] = $context;
-        $id = count($this->records[$model] ?? []) + 1;
+        $id = max([0, ...array_keys($this->records[$model] ?? [])]) + 1;
         $prefix = self::PREFIXES[$model] ?? strtoupper($model).'/';
         $name = $prefix.str_pad((string) $id, 5, '0', STR_PAD_LEFT);
-        $this->records[$model][$id] = ['id' => $id, 'name' => $name, 'reference' => $name, 'state' => 'draft'] + $values;
+        $this->records[$model][$id] = ['id' => $id] + $values + ['name' => $name, 'reference' => $name, 'state' => 'draft'];
 
         return $id;
     }
@@ -72,6 +87,21 @@ class FakeOdooGateway implements OdooGateway
             }
 
             return true;
+        }
+
+        if ($method === 'write') {
+            foreach ($ids as $id) {
+                $this->records[$model][$id] = [...$this->records[$model][$id] ?? ['id' => $id], ...$params['vals']];
+            }
+
+            return true;
+        }
+
+        if ($model === 'stock.picking' && $method === 'button_validate') {
+            $this->validateContexts[] = $params['context'] ?? [];
+            if ($this->validateWizard) {
+                return $this->validateWizard;
+            }
         }
 
         if (in_array($method, ['action_validate', 'button_validate', 'button_confirm'], true)) {

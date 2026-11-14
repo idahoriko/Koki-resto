@@ -11,7 +11,8 @@ class WriterRegistry
         return app(match ($type) {
             SubmissionType::Waste => WasteWriter::class,
             SubmissionType::PurchaseRequest => PurchaseRequestWriter::class,
-            SubmissionType::Receipt, SubmissionType::StockCount => NotYetSupportedWriter::class,
+            SubmissionType::Receipt => ReceiptWriter::class,
+            SubmissionType::StockCount => NotYetSupportedWriter::class,
         });
     }
 }

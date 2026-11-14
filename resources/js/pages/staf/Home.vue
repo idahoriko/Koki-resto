@@ -5,11 +5,11 @@ import { Head, Link } from '@inertiajs/vue3';
 defineProps<{
     device: { name: string; kind: 'phone' | 'tablet'; outlet: string };
     staff: { name: string; role: string | null };
+    receipts: { open: number; next: string | null };
     recent: { id: string; title: string; who: string | null; at: string; status: { key: string; label: string } }[];
 }>();
 
 const soon = [
-    { ic: 'T', title: 'Terima barang', sub: 'Cocokkan dengan PO dari supplier' },
     { ic: 'H', title: 'Hitung stok', sub: 'Opname mingguan' },
     { ic: 'M', title: 'Minta barang', sub: 'Ajukan ke purchasing' },
 ];
@@ -20,7 +20,15 @@ const soon = [
         <Head title="Beranda" />
 
         <div class="actions">
-            <Link :href="route('staf.waste.create')" class="bigbtn primary">
+            <Link :href="route('staf.receipts.index')" class="bigbtn" :class="{ primary: receipts.open }">
+                <i class="ic">IN</i>
+                <div>
+                    <b>Terima barang</b>
+                    <span>{{ receipts.open ? `${receipts.next ?? 'Kiriman'} ditunggu` : 'Cocokkan kiriman dengan pesanan' }}</span>
+                </div>
+                <em v-if="receipts.open" class="cnt">{{ receipts.open }}</em>
+            </Link>
+            <Link :href="route('staf.waste.create')" class="bigbtn" :class="{ primary: !receipts.open }">
                 <i class="ic">W</i>
                 <div><b>Catat waste</b><span>Daging, saus, kentang, sisa prep</span></div>
             </Link>
@@ -98,6 +106,18 @@ const soon = [
 }
 .bigbtn.soon {
     opacity: 0.55;
+}
+.bigbtn .cnt {
+    min-width: 28px;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--api);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    font-weight: 800;
 }
 .bigbtn em {
     font-size: 12px;

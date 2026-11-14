@@ -7,8 +7,8 @@ use App\Odoo\OdooException;
 use App\Odoo\OdooGateway;
 
 /**
- * Placeholder for receipt and stock count. Their Odoo calls differ between versions
- * (move quantities, inventory mode), so they are built in F0/F1 against the chosen version.
+ * Placeholder for stock count (stock.quant in inventory mode, applied after approval). The call is
+ * shown in `php artisan odoo:uji-f0`.
  */
 class NotYetSupportedWriter implements SubmissionWriter
 {
