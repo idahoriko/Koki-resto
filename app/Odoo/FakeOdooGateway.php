@@ -26,6 +26,9 @@ class FakeOdooGateway implements OdooGateway
     /** A window action for button_validate to answer with (a wizard) instead of validating. */
     public ?array $validateWizard = null;
 
+    /** Set to true to make stock.quant.action_apply_inventory answer with Odoo's conflict wizard. */
+    public bool $applyConflict = false;
+
     private const PREFIXES = [
         'stock.move' => 'SP/',
         'purchase.order' => 'P',
@@ -72,6 +75,23 @@ class FakeOdooGateway implements OdooGateway
         return $id;
     }
 
+    /** create() through call(): stock.quant in inventory mode reuses the quant of that product and location, as Odoo does. */
+    private function createRecord(string $model, array $vals, array $context): int
+    {
+        if ($model === 'stock.quant' && ($context['inventory_mode'] ?? false)) {
+            foreach ($this->records['stock.quant'] ?? [] as $id => $q) {
+                if ($q['product_id'] === $vals['product_id'] && $q['location_id'] === $vals['location_id']) {
+                    $this->records['stock.quant'][$id]['inventory_quantity'] = $vals['inventory_quantity'];
+
+                    return $id;
+                }
+            }
+            $vals += ['quantity' => 0];
+        }
+
+        return $this->create($model, $vals, $context);
+    }
+
     public function call(string $model, string $method, array $ids = [], array $params = []): mixed
     {
         $this->calls[] = "{$method} {$model}";
@@ -87,6 +107,27 @@ class FakeOdooGateway implements OdooGateway
             }
 
             return true;
+        }
+
+        if ($method === 'create') {
+            return array_map(fn ($vals) => $this->createRecord($model, $vals, $params['context'] ?? []), $params['vals_list']);
+        }
+
+        if ($model === 'stock.quant' && $method === 'action_apply_inventory') {
+            if ($this->applyConflict) {
+                return ['type' => 'ir.actions.act_window', 'res_model' => 'stock.inventory.conflict'];
+            }
+            foreach ($ids as $id) {
+                $quant = &$this->records['stock.quant'][$id];
+                $diff = $quant['inventory_quantity'] - ($quant['quantity'] ?? 0);
+                $name = $params['context']['inventory_name'] ?? 'Product Quantity Updated';
+                $this->create('stock.move', ['product_id' => $quant['product_id'], 'quantity' => abs($diff), 'is_inventory' => true,
+                    'inventory_name' => $name, 'reference' => $name, 'state' => 'done'], $params['context'] ?? []);
+                $quant['quantity'] = $quant['inventory_quantity'];
+                unset($quant['inventory_quantity'], $quant);
+            }
+
+            return null;
         }
 
         if ($method === 'write') {

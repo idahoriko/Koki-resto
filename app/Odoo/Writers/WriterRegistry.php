@@ -12,7 +12,7 @@ class WriterRegistry
             SubmissionType::Waste => WasteWriter::class,
             SubmissionType::PurchaseRequest => PurchaseRequestWriter::class,
             SubmissionType::Receipt => ReceiptWriter::class,
-            SubmissionType::StockCount => NotYetSupportedWriter::class,
+            SubmissionType::StockCount => StockCountWriter::class,
         });
     }
 }

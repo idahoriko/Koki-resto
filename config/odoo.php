@@ -22,4 +22,7 @@ return [
 
     // Waste above this value (IDR) is held for back office approval before it reaches Odoo.
     'waste_approval_threshold' => (int) env('WASTE_APPROVAL_THRESHOLD', 250000),
+
+    // A counted item differing more than this (percent of Odoo stock) is flagged for back office.
+    'count_flag_percent' => (float) env('COUNT_FLAG_PERCENT', 5),
 ];

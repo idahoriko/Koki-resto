@@ -8,6 +8,7 @@ use App\Models\StaffMember;
 use App\Models\Submission;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Submissions\StockCountDifferences;
 use App\Tenancy\CurrentTenant;
 use Illuminate\Support\Str;
 
@@ -93,4 +94,22 @@ function makeExpectedReceipt(array $t, array $attrs = [], ?Outlet $outlet = null
         'synced_at' => now(),
         ...$attrs,
     ]));
+}
+
+/**
+ * A held stock count at the outlet: Tenderloin counted 8 kg, Kentang beku 12,5 kg. With $system (Odoo quantity
+ * per Odoo product id) the payload also carries the stock Odoo had at count time, as SnapshotStockCount writes it.
+ */
+function makeStockCount(array $t, ?array $system = null, array $overrides = []): Submission
+{
+    $payload = ['lines' => [
+        ['product_id' => 1, 'odoo_product_id' => 42, 'product_name' => 'Tenderloin', 'uom' => 'kg', 'unit_cost' => 185000, 'counted' => 8],
+        ['product_id' => 2, 'odoo_product_id' => 43, 'product_name' => 'Kentang beku', 'uom' => 'kg', 'unit_cost' => 32000, 'counted' => 12.5],
+    ], 'note' => null];
+
+    if ($system !== null) {
+        $payload = StockCountDifferences::withSystem($payload, $system, now());
+    }
+
+    return makeSubmission($t, ['type' => 'stock_count', 'status' => 'held', 'payload' => $payload, ...$overrides]);
 }

@@ -9,6 +9,7 @@ use App\Submissions\SubmissionStatus;
 use App\Submissions\SubmissionType;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -85,7 +86,17 @@ class ApprovalController extends Controller
                     ['Waste outlet minggu ini', self::rupiah($outletWeekWaste)],
                 ],
             ],
-            SubmissionType::PurchaseRequest, SubmissionType::StockCount => [
+            SubmissionType::StockCount => [
+                $lines->count().' barang'.(isset($p['snapshot_at']) ? ' · '.$lines->where('difference', '!=', 0)->count().' selisih' : ''),
+                isset($p['snapshot_at']) ? (int) $p['total_value_difference'] : null,
+                isset($p['snapshot_at']) ? [
+                    ['Barang dihitung', (string) $lines->count()],
+                    ['Selisih di atas '.SubmissionSummary::qty(config('odoo.count_flag_percent')).'%', $p['flagged'].' barang'],
+                    ['Nilai selisih', self::rupiah((int) $p['total_value_difference'])],
+                    ['Stok Odoo dibaca', Carbon::parse($p['snapshot_at'])->timezone(config('app.display_timezone'))->translatedFormat('j M, H.i')],
+                ] : [['Barang dihitung', (string) $lines->count()], ['Stok Odoo', 'Sedang dibaca…']],
+            ],
+            SubmissionType::PurchaseRequest => [
                 $lines->count().' item',
                 null,
                 $lines->map(fn ($l) => [$l['product_name'] ?? "Produk #{$l['odoo_product_id']}", trim($qty($l['quantity']).' '.($l['uom'] ?? ''))])->all(),
@@ -111,6 +122,18 @@ class ApprovalController extends Controller
             'at' => $s->created_at->timezone(config('app.display_timezone'))->translatedFormat('j M, H.i'),
             'facts' => $facts,
             'needs_supplier' => $s->type === SubmissionType::PurchaseRequest,
+            // A count is approved against Odoo's stock at count time, read by SnapshotStockCount.
+            'ready' => $s->type !== SubmissionType::StockCount || isset($p['snapshot_at']),
+            'count_lines' => $s->type === SubmissionType::StockCount ? $lines->map(fn ($l) => [
+                'product' => $l['product_name'],
+                'uom' => $l['uom'],
+                'system' => $l['system_qty'] ?? null,
+                'counted' => $l['counted'],
+                'difference' => $l['difference'] ?? null,
+                'value' => $l['value_difference'] ?? null,
+                'percent' => $l['percent'] ?? null,
+                'flagged' => $l['flagged'] ?? false,
+            ])->sortByDesc(fn ($l) => abs($l['value'] ?? 0))->values()->all() : null,
         ];
     }
 
@@ -129,6 +152,6 @@ class ApprovalController extends Controller
 
     private static function rupiah(int $n): string
     {
-        return 'Rp '.number_format($n, 0, ',', '.');
+        return ($n < 0 ? '−Rp ' : 'Rp ').number_format(abs($n), 0, ',', '.');
     }
 }

@@ -6,6 +6,7 @@ use App\Http\Controllers\Staff\HomeController;
 use App\Http\Controllers\Staff\PairingController;
 use App\Http\Controllers\Staff\ReceiptController;
 use App\Http\Controllers\Staff\SessionController;
+use App\Http\Controllers\Staff\StockCountController;
 use App\Http\Controllers\Staff\WasteController;
 use App\Http\Controllers\SubmissionController;
 use App\Http\Middleware\EnsureStaffSignedIn;
@@ -50,6 +51,8 @@ Route::prefix('staf')->name('staf.')->group(function () {
             Route::get('beranda', HomeController::class)->name('home');
             Route::get('waste', [WasteController::class, 'create'])->name('waste.create');
             Route::post('waste', [WasteController::class, 'store'])->name('waste.store');
+            Route::get('hitung', [StockCountController::class, 'create'])->name('count.create');
+            Route::post('hitung', [StockCountController::class, 'store'])->name('count.store');
             Route::get('terima', [ReceiptController::class, 'index'])->name('receipts.index');
             Route::get('terima/{receipt}', [ReceiptController::class, 'show'])->whereNumber('receipt')->name('receipts.show');
             Route::post('terima/{receipt}', [ReceiptController::class, 'store'])->whereNumber('receipt')->name('receipts.store');

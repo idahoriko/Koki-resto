@@ -9,10 +9,7 @@ defineProps<{
     recent: { id: string; title: string; who: string | null; at: string; status: { key: string; label: string } }[];
 }>();
 
-const soon = [
-    { ic: 'H', title: 'Hitung stok', sub: 'Opname mingguan' },
-    { ic: 'M', title: 'Minta barang', sub: 'Ajukan ke purchasing' },
-];
+const soon = [{ ic: 'M', title: 'Minta barang', sub: 'Ajukan ke purchasing' }];
 </script>
 
 <template>
@@ -32,10 +29,15 @@ const soon = [
                 <i class="ic">W</i>
                 <div><b>Catat waste</b><span>Daging, saus, kentang, sisa prep</span></div>
             </Link>
+            <Link :href="route('staf.count.create')" class="bigbtn">
+                <i class="ic">#</i>
+                <div><b>Hitung stok</b><span>Hitung buta, diperiksa back office</span></div>
+            </Link>
             <div v-for="s in soon" :key="s.title" class="bigbtn soon" aria-disabled="true">
                 <i class="ic">{{ s.ic }}</i>
                 <div>
-                    <b>{{ s.title }}</b><span>{{ s.sub }}</span>
+                    <b>{{ s.title }}</b
+                    ><span>{{ s.sub }}</span>
                 </div>
                 <em>Segera</em>
             </div>

@@ -19,6 +19,11 @@ class DecideSubmission
         return DB::transaction(function () use ($submission, $by, $payloadChanges) {
             $fresh = $this->lockHeld($submission);
 
+            // The count is applied as differences against Odoo's stock at count time, so that stock must be known.
+            if ($fresh->type === SubmissionType::StockCount && ! isset($fresh->payload['snapshot_at'])) {
+                throw ValidationException::withMessages(['submission' => 'Stok Odoo saat hitung ini belum terbaca. Coba lagi beberapa menit lagi.']);
+            }
+
             $fresh->forceFill([
                 'status' => SubmissionStatus::Pending,
                 'payload' => [...$fresh->payload, ...$payloadChanges],

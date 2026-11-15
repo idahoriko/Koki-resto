@@ -23,6 +23,7 @@ export interface SharedData {
     flash: {
         notice: string | null;
         pairing: { device: string; code: string; minutes: number } | null;
+        saved?: string | null;
     };
     ziggy: {
         location: string;

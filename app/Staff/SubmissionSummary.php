@@ -17,7 +17,7 @@ class SubmissionSummary
             SubmissionType::Waste => 'Waste · '.($p['product_name'] ?? 'bahan').' '.self::qty($p['quantity'] ?? 0).' '.($p['uom'] ?? ''),
             SubmissionType::Receipt => 'Terima '.($p['origin'] ?? $p['picking_name'] ?? 'barang').' · '.count($p['lines'] ?? []).' barang'
                 .(! empty($p['differences']) ? " · {$p['differences']} selisih" : ''),
-            SubmissionType::StockCount => 'Hitung stok',
+            SubmissionType::StockCount => 'Hitung stok · '.count($p['lines'] ?? []).' barang',
             SubmissionType::PurchaseRequest => 'Minta barang',
         };
 

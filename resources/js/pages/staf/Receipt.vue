@@ -123,13 +123,20 @@ function save() {
             <label class="photo" :class="{ done: form.photo }" for="f-nota">
                 <input id="f-nota" type="file" accept="image/*" capture="environment" @change="choose" />
                 <img v-if="preview" :src="preview" alt="Foto surat jalan" />
-                <span>{{ preparing ? 'Menyiapkan foto…' : form.photo ? 'Foto surat jalan terlampir ✓ (ketuk untuk ganti)' : 'Foto surat jalan / nota (wajib)' }}</span>
+                <span>{{
+                    preparing
+                        ? 'Menyiapkan foto…'
+                        : form.photo
+                          ? 'Foto surat jalan terlampir ✓ (ketuk untuk ganti)'
+                          : 'Foto surat jalan / nota (wajib)'
+                }}</span>
             </label>
             <span v-if="photoError || form.errors.photo" class="err">{{ photoError ?? form.errors.photo }}</span>
         </section>
 
         <div v-if="differences" class="note warn">
-            <b>{{ differences }} barang berbeda dari pesanan.</b> Selisihnya dicatat di penerimaan untuk purchasing; kekurangan menjadi kiriman susulan.
+            <b>{{ differences }} barang berbeda dari pesanan.</b> Selisihnya dicatat di penerimaan untuk purchasing; kekurangan menjadi kiriman
+            susulan.
         </div>
 
         <section class="field">

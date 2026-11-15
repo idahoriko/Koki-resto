@@ -53,15 +53,16 @@ php artisan test
 - Waktu disimpan UTC; tampilan dan batas "hari ini"/"minggu ini" memakai `config('app.display_timezone')` (WIB).
 - `Product`: salinan lokal produk Odoo (id, satuan, biaya). Nilai waste dihitung di `RecordSubmission` dari biaya ini.
 - Terima barang (`/staf/terima`): `ExpectedReceipt` = salinan penerimaan Odoo yang masih terbuka per outlet (picking masuk dari PO terkonfirmasi), diisi `php artisan odoo:sinkron-penerimaan` (terjadwal tiap 5 menit, butuh `schedule:run`). Produk dan jumlah pesanan diambil dari salinan ini; dari perangkat hanya jumlah diterima dan foto surat jalan (wajib, disimpan privat di `config('staff.photo_disk')`). Satu kiriman hanya bisa dicatat sekali (`submission_id`, diklaim dalam transaksi). `ReceiptWriter` melampirkan foto, menulis catatan audit bertanda `APP:<uuid>` di Notes (bukan `origin`, yang berisi nomor PO), mengisi jumlah per baris, lalu `button_validate` dengan `skip_backorder`, sehingga kekurangan menjadi kiriman susulan.
+- Hitung stok (`/staf/hitung`): hitung buta, staf tidak melihat stok Odoo maupun biaya. Barang yang dikosongkan tidak diubah. Draf hitungan disimpan di `localStorage` perangkat (beserta `client_ref`) karena tablet terkunci setelah 3 menit, dan dihapus hanya bila flash `saved` sama dengan `client_ref`-nya. Input ditahan (`held`); job `SnapshotStockCount` membaca stok Odoo saat itu lewat `App\Odoo\Readers\OutletStock` dan `StockCountDifferences` menghitung selisih, nilai, dan tanda (> `config('odoo.count_flag_percent')`). Persetujuan ditolak sebelum stok terbaca. `StockCountWriter` menerapkan **selisih** di atas stok Odoo saat disetujui (bukan angka mutlak), sehingga penjualan setelah jam hitung tetap terhitung; gerakannya ber-`inventory_name` "Hitung stok APP:<uuid>" untuk idempotensi.
 - `public/brand/koki/`: logo resmi KOKI. Warna: arang `#1F1C1A`, api `#E04E1B`, bara `#F2B33D`, kertas `#FAFAF7`.
 
 ## Belum dibangun
 
-- Writer hitung stok (`stock.quant`). Panggilannya sudah dicontohkan di `odoo:uji-f0`.
 - Notifikasi selisih penerimaan ke purchasing (sekarang hanya tercatat di Notes penerimaan Odoo dan payload).
 - Sinkron produk dari Odoo ke tabel `products` (sekarang hanya dari seeder).
 - Mode offline (antrean di perangkat) dan foto waste (foto surat jalan sudah ada). `client_ref` sudah dibuat di perangkat, jadi kirim ulang aman.
-- Layar staf hitung stok dan minta barang.
+- Layar staf minta barang.
+- Daftar barang yang wajib dihitung per outlet (sekarang semua produk aktif tenant; hitung boleh sebagian).
 - Kelola staf dan PIN dari back office.
 - Daftar supplier tersinkron dari Odoo (persetujuan minta barang sementara memakai ID supplier manual).
 - Dashboard outlet back office (layout D).

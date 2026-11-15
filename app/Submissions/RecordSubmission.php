@@ -3,6 +3,7 @@
 namespace App\Submissions;
 
 use App\Jobs\PushSubmissionToOdoo;
+use App\Jobs\SnapshotStockCount;
 use App\Models\ExpectedReceipt;
 use App\Models\Product;
 use App\Models\Submission;
@@ -47,6 +48,11 @@ class RecordSubmission
             PushSubmissionToOdoo::dispatch($submission->id)->afterCommit();
         }
 
+        // A count is held for back office; first read what Odoo had at count time so they see the differences.
+        if ($type === SubmissionType::StockCount) {
+            SnapshotStockCount::dispatch($submission->id)->afterCommit();
+        }
+
         return [$submission, true];
     }
 
@@ -55,12 +61,14 @@ class RecordSubmission
      * Waste: the product is looked up in the tenant's catalog and priced from its Odoo cost.
      * Receipt: products and ordered quantities come from the copy of the Odoo receipt; only the
      * received quantity per line comes from the device.
+     * Stock count: products and costs come from the catalog; only the counted quantity comes from the device.
      */
     private function normalizePayload(SubmissionType $type, array $payload, ?int $outletId): array
     {
         return match ($type) {
             SubmissionType::Waste => $this->normalizeWaste($payload),
             SubmissionType::Receipt => $this->normalizeReceipt($payload, $outletId),
+            SubmissionType::StockCount => $this->normalizeStockCount($payload),
             default => $payload,
         };
     }
@@ -119,6 +127,42 @@ class RecordSubmission
             'lines' => $lines,
             'differences' => count(array_filter($lines, fn ($l) => $l['difference'] != 0)),
             'photo_path' => $payload['photo_path'] ?? null,
+            'note' => $payload['note'] ?? null,
+        ];
+    }
+
+    private function normalizeStockCount(array $payload): array
+    {
+        $counted = [];
+        foreach ($payload['lines'] ?? [] as $line) {
+            $id = (int) ($line['product_id'] ?? 0);
+            if (isset($counted[$id])) {
+                throw ValidationException::withMessages(['lines' => 'Setiap barang cukup dihitung sekali.']);
+            }
+            if (! is_numeric($line['counted'] ?? null) || $line['counted'] < 0) {
+                throw ValidationException::withMessages(['lines' => 'Jumlah hitung tidak valid.']);
+            }
+            $counted[$id] = Quantity::clean($line['counted']);
+        }
+
+        if (! $counted) {
+            throw ValidationException::withMessages(['lines' => 'Belum ada barang yang dihitung.']);
+        }
+
+        $products = Product::where('active', true)->whereIn('id', array_keys($counted))->get()->keyBy('id');
+        if ($products->count() !== count($counted)) {
+            throw ValidationException::withMessages(['lines' => 'Ada barang yang tidak ditemukan.']);
+        }
+
+        return [
+            'lines' => array_map(fn (int $id) => [
+                'product_id' => $id,
+                'odoo_product_id' => $products[$id]->odoo_product_id,
+                'product_name' => $products[$id]->name,
+                'uom' => $products[$id]->uom,
+                'unit_cost' => (float) $products[$id]->unit_cost,
+                'counted' => $counted[$id],
+            ], array_keys($counted)),
             'note' => $payload['note'] ?? null,
         ];
     }

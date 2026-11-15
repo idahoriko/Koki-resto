@@ -48,6 +48,8 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'notice' => fn () => $request->session()->get('notice'),
                 'pairing' => fn () => $request->session()->get('pairing'),
+                // client_ref of the input just saved, so a device can drop its local draft of exactly that input.
+                'saved' => fn () => $request->session()->get('saved'),
             ],
         ]);
     }

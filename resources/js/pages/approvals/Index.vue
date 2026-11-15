@@ -21,6 +21,19 @@ type Item = {
     at: string;
     facts: [string, string][];
     needs_supplier: boolean;
+    ready: boolean;
+    count_lines: CountLine[] | null;
+};
+
+type CountLine = {
+    product: string;
+    uom: string;
+    system: number | null;
+    counted: number;
+    difference: number | null;
+    value: number | null;
+    percent: number | null;
+    flagged: boolean;
 };
 
 const props = defineProps<{ items: Item[]; threshold: number }>();
@@ -41,7 +54,9 @@ watch(
     },
 );
 
-const rupiah = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
+const rupiah = (n: number) => (n < 0 ? '−Rp ' : 'Rp ') + Math.abs(n).toLocaleString('id-ID');
+const qty = (n: number) => n.toLocaleString('id-ID', { maximumFractionDigits: 3 });
+const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + qty(Math.abs(n));
 
 const form = useForm({ note: '', odoo_partner_id: '' as string | number });
 const errors = computed(() => page.props.errors as Record<string, string>);
@@ -77,7 +92,8 @@ function reject() {
             <div>
                 <h1 class="text-xl font-semibold">Kotak persetujuan</h1>
                 <p class="text-sm text-muted-foreground">
-                    Input outlet yang ditahan sistem. Waste di atas {{ rupiah(threshold) }}, hitung stok, dan permintaan barang menunggu keputusan di sini.
+                    Input outlet yang ditahan sistem. Waste di atas {{ rupiah(threshold) }}, hitung stok, dan permintaan barang menunggu keputusan di
+                    sini.
                 </p>
             </div>
             <p v-if="notice" class="rounded-lg bg-muted px-3 py-2 text-sm">{{ notice }}</p>
@@ -98,7 +114,8 @@ function reject() {
                             @click="pick(i)"
                         >
                             <span class="flex justify-between gap-2 text-xs text-muted-foreground">
-                                <span>{{ i.type_label }} · {{ i.outlet }}</span><span>{{ i.at }}</span>
+                                <span>{{ i.type_label }} · {{ i.outlet }}</span
+                                ><span>{{ i.at }}</span>
                             </span>
                             <span class="font-medium">
                                 {{ i.title }}<template v-if="i.value !== null"> · {{ rupiah(i.value) }}</template>
@@ -109,11 +126,17 @@ function reject() {
                 </ul>
 
                 <section v-if="selected" class="grid min-w-0 content-start gap-5 p-5" :class="{ 'hidden md:grid': !showDetailOnMobile }">
-                    <button type="button" class="text-left text-sm text-muted-foreground md:hidden" @click="showDetailOnMobile = false">← Daftar</button>
+                    <button type="button" class="text-left text-sm text-muted-foreground md:hidden" @click="showDetailOnMobile = false">
+                        ← Daftar
+                    </button>
                     <div class="grid gap-1">
                         <span
                             class="w-fit rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                            :class="selected.over_threshold ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300' : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300'"
+                            :class="
+                                selected.over_threshold
+                                    ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
+                                    : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300'
+                            "
                         >
                             {{ selected.over_threshold ? `Di atas batas ${rupiah(threshold)}` : 'Perlu persetujuan' }}
                         </span>
@@ -127,6 +150,42 @@ function reject() {
                             <dd class="font-semibold">{{ v }}</dd>
                         </div>
                     </dl>
+
+                    <div v-if="selected.count_lines" class="overflow-x-auto rounded-lg border">
+                        <table class="w-full text-sm">
+                            <thead class="bg-muted/60 text-left text-xs text-muted-foreground">
+                                <tr>
+                                    <th class="p-2 font-medium">Barang</th>
+                                    <th class="p-2 text-right font-medium">Stok Odoo</th>
+                                    <th class="p-2 text-right font-medium">Dihitung</th>
+                                    <th class="p-2 text-right font-medium">Selisih</th>
+                                    <th class="p-2 text-right font-medium">Nilai</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y">
+                                <tr v-for="l in selected.count_lines" :key="l.product" :class="{ 'bg-red-50 dark:bg-red-950/40': l.flagged }">
+                                    <td class="p-2">
+                                        {{ l.product }}
+                                        <span v-if="l.flagged" class="ml-1 text-xs font-semibold text-red-700 dark:text-red-300">periksa</span>
+                                    </td>
+                                    <td class="p-2 text-right tabular-nums">{{ l.system === null ? '…' : `${qty(l.system)} ${l.uom}` }}</td>
+                                    <td class="p-2 text-right tabular-nums">{{ qty(l.counted) }} {{ l.uom }}</td>
+                                    <td class="p-2 text-right font-semibold tabular-nums">
+                                        <template v-if="l.difference !== null">
+                                            {{ signed(l.difference) }} {{ l.uom
+                                            }}<span v-if="l.percent !== null" class="font-normal text-muted-foreground">
+                                                ({{ signed(l.percent) }}%)</span
+                                            >
+                                        </template>
+                                    </td>
+                                    <td class="p-2 text-right tabular-nums">{{ l.value === null ? '' : rupiah(l.value) }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p v-if="selected.count_lines" class="text-xs text-muted-foreground">
+                        Saat disetujui, selisih ini diterapkan ke stok Odoo saat ini, sehingga penjualan setelah jam hitung tetap terhitung.
+                    </p>
 
                     <p v-if="selected.note" class="rounded-lg border-l-4 border-[#F2B33D] bg-muted/40 p-3 text-sm">
                         Catatan staf: {{ selected.note }}
@@ -152,8 +211,11 @@ function reject() {
                         <InputError :message="form.errors.note" />
                     </div>
 
+                    <p v-if="!selected.ready" class="text-sm text-muted-foreground">
+                        Stok Odoo saat hitung ini sedang dibaca. Muat ulang halaman sebentar lagi untuk melihat selisihnya.
+                    </p>
                     <div class="flex flex-wrap gap-2">
-                        <Button :disabled="form.processing" class="bg-[#E04E1B] text-white hover:bg-[#c8431a]" @click="approve">
+                        <Button :disabled="form.processing || !selected.ready" class="bg-[#E04E1B] text-white hover:bg-[#c8431a]" @click="approve">
                             Setujui &amp; catat di Odoo
                         </Button>
                         <Button variant="outline" :disabled="form.processing || !form.note.trim()" @click="reject">Tolak</Button>
