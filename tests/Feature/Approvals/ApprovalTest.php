@@ -74,9 +74,8 @@ it('only lets back office decide', function () {
 });
 
 it('needs a supplier before approving a purchase request', function () {
-    $req = makeSubmission($this->t, ['type' => 'purchase_request', 'status' => 'held', 'payload' => [
-        'lines' => [['odoo_product_id' => 42, 'quantity' => 10, 'product_name' => 'Tenderloin', 'uom' => 'kg']],
-    ]]);
+    $req = makePurchaseRequest($this->t);
+    makeSupplier($this->t, 7, 'UJI F0 Supplier', [24]);
 
     $this->actingAs($this->t['user'])->post("/persetujuan/{$req->id}/setujui")->assertSessionHasErrors('odoo_partner_id');
 

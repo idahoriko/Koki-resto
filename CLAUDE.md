@@ -38,7 +38,7 @@ php artisan test
 ## Peta kode
 
 - `app/Tenancy/`: konteks tenant, scope, dan trait.
-- `app/Models/`: Tenant, Outlet, StaffMember, Device, Product, ExpectedReceipt, Submission, User.
+- `app/Models/`: Tenant, Outlet, StaffMember, Device, Product, ExpectedReceipt, Supplier, Submission, User.
 - `app/Submissions/`: tipe dan status input, serta `RecordSubmission` (simpan, tahan untuk persetujuan, atau antrekan).
 - `app/Odoo/`: gateway (`FakeOdooGateway` untuk lokal/tes, `Json2OdooGateway` untuk Odoo 20, `JsonRpcOdooGateway` lama untuk Odoo ≤18) dan writer per jenis dokumen. Target Odoo 20: lihat "Temuan F0" di dokumen rencana sebelum menulis writer (mis. `stock.scrap` sudah tidak ada).
 - `php artisan odoo:uji-f0`: uji empat panggilan inti ke Odoo staging.
@@ -54,6 +54,7 @@ php artisan test
 - `Product`: salinan lokal produk Odoo (id, satuan, biaya). Nilai waste dihitung di `RecordSubmission` dari biaya ini.
 - Terima barang (`/staf/terima`): `ExpectedReceipt` = salinan penerimaan Odoo yang masih terbuka per outlet (picking masuk dari PO terkonfirmasi), diisi `php artisan odoo:sinkron-penerimaan` (terjadwal tiap 5 menit, butuh `schedule:run`). Produk dan jumlah pesanan diambil dari salinan ini; dari perangkat hanya jumlah diterima dan foto surat jalan (wajib, disimpan privat di `config('staff.photo_disk')`). Satu kiriman hanya bisa dicatat sekali (`submission_id`, diklaim dalam transaksi). `ReceiptWriter` melampirkan foto, menulis catatan audit bertanda `APP:<uuid>` di Notes (bukan `origin`, yang berisi nomor PO), mengisi jumlah per baris, lalu `button_validate` dengan `skip_backorder`, sehingga kekurangan menjadi kiriman susulan.
 - Hitung stok (`/staf/hitung`): hitung buta, staf tidak melihat stok Odoo maupun biaya. Barang yang dikosongkan tidak diubah. Draf hitungan disimpan di `localStorage` perangkat (beserta `client_ref`) karena tablet terkunci setelah 3 menit, dan dihapus hanya bila flash `saved` sama dengan `client_ref`-nya. Input ditahan (`held`); job `SnapshotStockCount` membaca stok Odoo saat itu lewat `App\Odoo\Readers\OutletStock` dan `StockCountDifferences` menghitung selisih, nilai, dan tanda (> `config('odoo.count_flag_percent')`). Persetujuan ditolak sebelum stok terbaca. `StockCountWriter` menerapkan **selisih** di atas stok Odoo saat disetujui (bukan angka mutlak), sehingga penjualan setelah jam hitung tetap terhitung; gerakannya ber-`inventory_name` "Hitung stok APP:<uuid>" untuk idempotensi.
+- Minta barang (`/staf/minta`): staf memilih barang, jumlah (dalam satuan produk), dan tanggal dibutuhkan (hari ini sampai 30 hari, dihitung WIB di server). Draf disimpan di perangkat lewat `resources/js/lib/draft.ts` (sama dengan hitung stok). Input selalu ditahan; perkiraan nilai dihitung dari biaya produk. Saat menyetujui, purchasing memilih supplier dari tabel `suppliers` (salinan `res.partner` dengan `supplier_rank > 0`, diisi `php artisan odoo:sinkron-supplier`, terjadwal tiap jam). Sinkron membaca per perusahaan outlet sehingga aturan multi-perusahaan Odoo menentukan supplier mana yang boleh dipakai outlet mana (`odoo_company_ids`, `Supplier::forOutlet`). `PurchaseRequestWriter` membuat RFQ draft di perusahaan outlet dengan `date_planned` per baris (09.00 WIB) dan menulis siapa yang meminta/menyetujui serta catatan staf sebagai **catatan internal** di chatter (`message_post`, `mail.mt_note`), bukan di field `note` yang tercetak untuk supplier. Purchasing mengonfirmasi RFQ di Odoo; penerimaannya lalu muncul di Terima barang.
 - `public/brand/koki/`: logo resmi KOKI. Warna: arang `#1F1C1A`, api `#E04E1B`, bara `#F2B33D`, kertas `#FAFAF7`.
 
 ## Belum dibangun
@@ -61,10 +62,9 @@ php artisan test
 - Notifikasi selisih penerimaan ke purchasing (sekarang hanya tercatat di Notes penerimaan Odoo dan payload).
 - Sinkron produk dari Odoo ke tabel `products` (sekarang hanya dari seeder).
 - Mode offline (antrean di perangkat) dan foto waste (foto surat jalan sudah ada). `client_ref` sudah dibuat di perangkat, jadi kirim ulang aman.
-- Layar staf minta barang.
 - Daftar barang yang wajib dihitung per outlet (sekarang semua produk aktif tenant; hitung boleh sebagian).
 - Kelola staf dan PIN dari back office.
-- Daftar supplier tersinkron dari Odoo (persetujuan minta barang sementara memakai ID supplier manual).
+- Saran supplier per barang dari `product.supplierinfo` saat persetujuan minta barang; purchasing belum bisa mengubah jumlah di aplikasi (ubah di RFQ Odoo).
 - Dashboard outlet back office (layout D).
 - Impor data induk hasil ekspor Odoo 12 ke Odoo 20 (setelah dibersihkan bersama back office).
 - RLS PostgreSQL sebagai lapis kedua isolasi tenant.

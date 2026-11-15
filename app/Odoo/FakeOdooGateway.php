@@ -4,7 +4,9 @@ namespace App\Odoo;
 
 /**
  * In-memory stand-in for Odoo, for tests and for running the app before an Odoo
- * staging database exists. Domains: [field, op, value] with =, !=, in, not in (many2one compared by id).
+ * staging database exists. Domains: [field, op, value] with =, !=, in, not in, <, >, <=, >=, ilike
+ * (many2one compared by id). res.partner follows a simplified multi-company rule: a partner with a
+ * company_id is only seen when that company is in allowed_company_ids.
  */
 class FakeOdooGateway implements OdooGateway
 {
@@ -39,7 +41,11 @@ class FakeOdooGateway implements OdooGateway
     {
         $this->calls[] = "search_read {$model}";
         $this->contexts[] = $context;
-        $rows = array_values(array_filter($this->records[$model] ?? [], function ($row) use ($domain) {
+        $rows = array_values(array_filter($this->records[$model] ?? [], function ($row) use ($model, $domain, $context) {
+            if ($model === 'res.partner' && isset($context['allowed_company_ids']) && is_array($row['company_id'] ?? null)
+                && ! in_array($row['company_id'][0], $context['allowed_company_ids'], true)) {
+                return false;
+            }
             foreach ($domain as [$field, $op, $value]) {
                 $actual = $row[$field] ?? null;
                 $actual = is_array($actual) && array_is_list($actual) && is_int($actual[0] ?? null) ? $actual[0] : $actual;
@@ -48,6 +54,11 @@ class FakeOdooGateway implements OdooGateway
                     '!=' => $actual !== $value,
                     'in' => in_array($actual, $value, true),
                     'not in' => ! in_array($actual, $value, true),
+                    '>' => $actual > $value,
+                    '<' => $actual < $value,
+                    '>=' => $actual >= $value,
+                    '<=' => $actual <= $value,
+                    'ilike' => is_string($actual) && str_contains(mb_strtolower($actual), mb_strtolower($value)),
                     default => throw new OdooException("FakeOdooGateway does not support the domain operator {$op}"),
                 };
                 if (! $ok) {
@@ -107,6 +118,14 @@ class FakeOdooGateway implements OdooGateway
             }
 
             return true;
+        }
+
+        if ($method === 'message_post') {
+            foreach ((array) $ids as $id) {
+                $this->create('mail.message', ['model' => $model, 'res_id' => $id, ...array_diff_key($params, ['context' => true])], $params['context'] ?? []);
+            }
+
+            return count((array) $ids) === 1 ? max(array_keys($this->records['mail.message'])) : null;
         }
 
         if ($method === 'create') {

@@ -10,3 +10,6 @@ Artisan::command('inspire', function () {
 
 // Deliveries each outlet is waiting for. Needs the scheduler (cron: php artisan schedule:run every minute).
 Schedule::command('odoo:sinkron-penerimaan')->everyFiveMinutes()->withoutOverlapping();
+
+// Suppliers purchasing can choose when approving a request; they change rarely.
+Schedule::command('odoo:sinkron-supplier')->hourly()->withoutOverlapping();

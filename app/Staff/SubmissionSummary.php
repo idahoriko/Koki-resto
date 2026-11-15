@@ -5,6 +5,7 @@ namespace App\Staff;
 use App\Models\Submission;
 use App\Submissions\SubmissionStatus;
 use App\Submissions\SubmissionType;
+use Illuminate\Support\Carbon;
 
 /** Plain-language lines for staff screens. No Odoo terms. */
 class SubmissionSummary
@@ -18,7 +19,8 @@ class SubmissionSummary
             SubmissionType::Receipt => 'Terima '.($p['origin'] ?? $p['picking_name'] ?? 'barang').' · '.count($p['lines'] ?? []).' barang'
                 .(! empty($p['differences']) ? " · {$p['differences']} selisih" : ''),
             SubmissionType::StockCount => 'Hitung stok · '.count($p['lines'] ?? []).' barang',
-            SubmissionType::PurchaseRequest => 'Minta barang',
+            SubmissionType::PurchaseRequest => 'Minta barang · '.count($p['lines'] ?? []).' barang'
+                .(isset($p['needed_by']) ? ' · untuk '.self::day($p['needed_by'], 'j M') : ''),
         };
 
         return [
@@ -39,6 +41,12 @@ class SubmissionSummary
             SubmissionStatus::Failed => ['key' => 'bad', 'label' => 'Gagal, back office dicek'],
             SubmissionStatus::Rejected => ['key' => 'bad', 'label' => $note ? "Ditolak: {$note}" : 'Ditolak'],
         };
+    }
+
+    /** A Y-m-d date in Indonesian, e.g. "Senin, 16 Nov". */
+    public static function day(string $date, string $format = 'l, j M'): string
+    {
+        return Carbon::createFromFormat('!Y-m-d', $date)->locale('id')->translatedFormat($format);
     }
 
     public static function qty(float|int|string $q): string

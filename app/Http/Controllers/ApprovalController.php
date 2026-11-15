@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Submission;
+use App\Models\Supplier;
 use App\Staff\SubmissionSummary;
 use App\Submissions\DecideSubmission;
 use App\Submissions\SubmissionStatus;
@@ -12,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -22,15 +24,16 @@ class ApprovalController extends Controller
     {
         Gate::authorize('decide-submissions');
 
-        $held = Submission::with(['outlet:id,name', 'staffMember:id,name'])
+        $held = Submission::with(['outlet:id,name,odoo_company_id', 'staffMember:id,name'])
             ->where('status', SubmissionStatus::Held)
             ->oldest()
             ->get();
 
         $weekWaste = $this->weekWasteByOutlet($held->pluck('outlet_id')->unique());
+        $suppliers = $held->contains('type', SubmissionType::PurchaseRequest) ? Supplier::orderBy('name')->get() : collect();
 
         return Inertia::render('approvals/Index', [
-            'items' => $held->map(fn (Submission $s) => $this->present($s, $weekWaste[$s->outlet_id] ?? 0))->values(),
+            'items' => $held->map(fn (Submission $s) => $this->present($s, $weekWaste[$s->outlet_id] ?? 0, $suppliers))->values(),
             'threshold' => config('odoo.waste_approval_threshold'),
         ]);
     }
@@ -41,12 +44,8 @@ class ApprovalController extends Controller
 
         $changes = [];
         if ($submission->type === SubmissionType::PurchaseRequest) {
-            // TODO F2: choose from a synced supplier list and validate it per tenant instead of a raw Odoo id.
-            $changes = $request->validate(
-                ['odoo_partner_id' => ['required', 'integer', 'min:1']],
-                ['odoo_partner_id.required' => 'Pilih supplier sebelum menyetujui permintaan barang.'],
-            );
-            $changes['odoo_partner_id'] = (int) $changes['odoo_partner_id'];
+            $supplier = $this->supplierFor($request, $submission);
+            $changes = ['odoo_partner_id' => $supplier->odoo_partner_id, 'supplier_name' => $supplier->name];
         }
 
         $decide->approve($submission, $request->user(), $changes);
@@ -68,7 +67,23 @@ class ApprovalController extends Controller
         return back()->with('notice', 'Ditolak. Staf akan melihat alasannya.');
     }
 
-    private function present(Submission $s, int $outletWeekWaste): array
+    /** The chosen supplier, from this tenant's synced list and open to the outlet's Odoo company. */
+    private function supplierFor(Request $request, Submission $submission): Supplier
+    {
+        $id = $request->validate(
+            ['odoo_partner_id' => ['required', 'integer']],
+            ['odoo_partner_id.*' => 'Pilih supplier sebelum menyetujui permintaan barang.'],
+        )['odoo_partner_id'];
+
+        $supplier = Supplier::where('odoo_partner_id', $id)->first();
+        if (! $supplier?->availableTo($submission->outlet)) {
+            throw ValidationException::withMessages(['odoo_partner_id' => "Supplier ini tidak tersedia untuk {$submission->outlet->name} di Odoo."]);
+        }
+
+        return $supplier;
+    }
+
+    private function present(Submission $s, int $outletWeekWaste, Collection $suppliers): array
     {
         $p = $s->payload;
         $threshold = config('odoo.waste_approval_threshold');
@@ -97,9 +112,13 @@ class ApprovalController extends Controller
                 ] : [['Barang dihitung', (string) $lines->count()], ['Stok Odoo', 'Sedang dibaca…']],
             ],
             SubmissionType::PurchaseRequest => [
-                $lines->count().' item',
-                null,
-                $lines->map(fn ($l) => [$l['product_name'] ?? "Produk #{$l['odoo_product_id']}", trim($qty($l['quantity']).' '.($l['uom'] ?? ''))])->all(),
+                $lines->count().' barang'.(isset($p['needed_by']) ? ' · untuk '.SubmissionSummary::day($p['needed_by']) : ''),
+                isset($p['estimated_value']) ? (int) $p['estimated_value'] : null,
+                array_values(array_filter([
+                    isset($p['needed_by']) ? ['Dibutuhkan', SubmissionSummary::day($p['needed_by'], 'l, j F Y')] : null,
+                    ['Barang', (string) $lines->count()],
+                    isset($p['estimated_value']) ? ['Perkiraan nilai', self::rupiah((int) $p['estimated_value'])] : null,
+                ])),
             ],
             SubmissionType::Receipt => ['Terima barang', null, []],
         };
@@ -122,6 +141,15 @@ class ApprovalController extends Controller
             'at' => $s->created_at->timezone(config('app.display_timezone'))->translatedFormat('j M, H.i'),
             'facts' => $facts,
             'needs_supplier' => $s->type === SubmissionType::PurchaseRequest,
+            'suppliers' => $s->type === SubmissionType::PurchaseRequest
+                ? $suppliers->filter->availableTo($s->outlet)->map(fn (Supplier $x) => ['id' => $x->odoo_partner_id, 'name' => $x->name])->values()->all()
+                : null,
+            'request_lines' => $s->type === SubmissionType::PurchaseRequest ? $lines->map(fn ($l) => [
+                'product' => $l['product_name'],
+                'quantity' => $l['quantity'],
+                'uom' => $l['uom'],
+                'value' => $l['estimated_value'] ?? null,
+            ])->all() : null,
             // A count is approved against Odoo's stock at count time, read by SnapshotStockCount.
             'ready' => $s->type !== SubmissionType::StockCount || isset($p['snapshot_at']),
             'count_lines' => $s->type === SubmissionType::StockCount ? $lines->map(fn ($l) => [

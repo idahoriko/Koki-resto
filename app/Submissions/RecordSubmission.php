@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\Submission;
 use App\Support\Quantity;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -18,6 +19,9 @@ use Illuminate\Validation\ValidationException;
  */
 class RecordSubmission
 {
+    /** How far ahead staff may ask for goods. */
+    public const REQUEST_DAYS_AHEAD = 30;
+
     /** @return array{0: Submission, 1: bool} the submission and whether it was newly created */
     public function handle(array $data): array
     {
@@ -62,6 +66,7 @@ class RecordSubmission
      * Receipt: products and ordered quantities come from the copy of the Odoo receipt; only the
      * received quantity per line comes from the device.
      * Stock count: products and costs come from the catalog; only the counted quantity comes from the device.
+     * Purchase request: products and the estimate come from the catalog; the device sends quantities and a date.
      */
     private function normalizePayload(SubmissionType $type, array $payload, ?int $outletId): array
     {
@@ -69,7 +74,7 @@ class RecordSubmission
             SubmissionType::Waste => $this->normalizeWaste($payload),
             SubmissionType::Receipt => $this->normalizeReceipt($payload, $outletId),
             SubmissionType::StockCount => $this->normalizeStockCount($payload),
-            default => $payload,
+            SubmissionType::PurchaseRequest => $this->normalizePurchaseRequest($payload),
         };
     }
 
@@ -165,6 +170,65 @@ class RecordSubmission
             ], array_keys($counted)),
             'note' => $payload['note'] ?? null,
         ];
+    }
+
+    private function normalizePurchaseRequest(array $payload): array
+    {
+        $wanted = [];
+        foreach ($payload['lines'] ?? [] as $line) {
+            $id = (int) ($line['product_id'] ?? 0);
+            if (isset($wanted[$id])) {
+                throw ValidationException::withMessages(['lines' => 'Setiap barang cukup diminta sekali.']);
+            }
+            if (! is_numeric($line['quantity'] ?? null) || $line['quantity'] <= 0) {
+                throw ValidationException::withMessages(['lines' => 'Jumlah yang diminta harus lebih dari 0.']);
+            }
+            $wanted[$id] = Quantity::clean($line['quantity']);
+        }
+
+        if (! $wanted) {
+            throw ValidationException::withMessages(['lines' => 'Belum ada barang yang diminta.']);
+        }
+
+        $products = Product::where('active', true)->whereIn('id', array_keys($wanted))->get()->keyBy('id');
+        if ($products->count() !== count($wanted)) {
+            throw ValidationException::withMessages(['lines' => 'Ada barang yang tidak ditemukan.']);
+        }
+
+        $lines = array_map(fn (int $id) => [
+            'product_id' => $id,
+            'odoo_product_id' => $products[$id]->odoo_product_id,
+            'product_name' => $products[$id]->name,
+            'uom' => $products[$id]->uom,
+            'quantity' => $wanted[$id],
+            'unit_cost' => (float) $products[$id]->unit_cost,
+            'estimated_value' => (int) round($wanted[$id] * (float) $products[$id]->unit_cost),
+        ], array_keys($wanted));
+
+        return [
+            'lines' => $lines,
+            // An estimate from the last known cost; the supplier's price is set on the RFQ in Odoo.
+            'estimated_value' => array_sum(array_column($lines, 'estimated_value')),
+            'needed_by' => $this->neededBy($payload['needed_by'] ?? null),
+            'note' => $payload['note'] ?? null,
+        ];
+    }
+
+    /** A date at the outlet (display timezone) from today up to a month ahead. */
+    private function neededBy(mixed $value): string
+    {
+        $tz = config('app.display_timezone');
+        $date = is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) ? Carbon::createFromFormat('!Y-m-d', $value, $tz) : null;
+        $today = now($tz)->startOfDay();
+
+        if (! $date || $date->format('Y-m-d') !== $value) {
+            throw ValidationException::withMessages(['needed_by' => 'Pilih tanggal barang dibutuhkan.']);
+        }
+        if ($date->lt($today) || $date->gt($today->copy()->addDays(self::REQUEST_DAYS_AHEAD))) {
+            throw ValidationException::withMessages(['needed_by' => 'Pilih tanggal mulai hari ini sampai '.self::REQUEST_DAYS_AHEAD.' hari ke depan.']);
+        }
+
+        return $value;
     }
 
     /** Marks the delivery as recorded in the same transaction; a second device racing for it loses. */

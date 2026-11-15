@@ -18,7 +18,7 @@ Buka http://localhost:8000. Akun contoh ada di `database/seeders/DatabaseSeeder.
 
 Secara bawaan `ODOO_DRIVER=fake`, jadi aplikasi berjalan tanpa server Odoo. Untuk menyambung ke Odoo staging (Odoo 20, lihat `deploy/odoo-staging`), set `ODOO_DRIVER=json2` lalu isi `ODOO_URL`, `ODOO_DATABASE`, dan `ODOO_API_KEY` milik user integrasi khusus. Cek sambungan dengan `php artisan odoo:uji-f0`.
 
-Daftar kiriman yang ditunggu tiap outlet disalin dari Odoo dengan `php artisan odoo:sinkron-penerimaan`. Di server, jadwalkan `php artisan schedule:run` tiap menit (cron) agar daftar ini diperbarui tiap 5 menit.
+Daftar kiriman yang ditunggu tiap outlet disalin dari Odoo dengan `php artisan odoo:sinkron-penerimaan`, dan daftar supplier untuk persetujuan minta barang dengan `php artisan odoo:sinkron-supplier`. Di server, jadwalkan `php artisan schedule:run` tiap menit (cron) agar kiriman diperbarui tiap 5 menit dan supplier tiap jam.
 
 ## Data dari Odoo 12 lama
 

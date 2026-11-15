@@ -8,8 +8,6 @@ defineProps<{
     receipts: { open: number; next: string | null };
     recent: { id: string; title: string; who: string | null; at: string; status: { key: string; label: string } }[];
 }>();
-
-const soon = [{ ic: 'M', title: 'Minta barang', sub: 'Ajukan ke purchasing' }];
 </script>
 
 <template>
@@ -33,14 +31,10 @@ const soon = [{ ic: 'M', title: 'Minta barang', sub: 'Ajukan ke purchasing' }];
                 <i class="ic">#</i>
                 <div><b>Hitung stok</b><span>Hitung buta, diperiksa back office</span></div>
             </Link>
-            <div v-for="s in soon" :key="s.title" class="bigbtn soon" aria-disabled="true">
-                <i class="ic">{{ s.ic }}</i>
-                <div>
-                    <b>{{ s.title }}</b
-                    ><span>{{ s.sub }}</span>
-                </div>
-                <em>Segera</em>
-            </div>
+            <Link :href="route('staf.request.create')" class="bigbtn">
+                <i class="ic">M</i>
+                <div><b>Minta barang</b><span>Ajukan ke purchasing</span></div>
+            </Link>
         </div>
 
         <section class="card">
@@ -105,9 +99,6 @@ const soon = [{ ic: 'M', title: 'Minta barang', sub: 'Ajukan ke purchasing' }];
 .bigbtn.primary .ic {
     background: var(--api);
     color: #fff;
-}
-.bigbtn.soon {
-    opacity: 0.55;
 }
 .bigbtn .cnt {
     min-width: 28px;

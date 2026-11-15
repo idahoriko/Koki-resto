@@ -6,6 +6,7 @@ use App\Models\Outlet;
 use App\Models\Product;
 use App\Models\StaffMember;
 use App\Models\Submission;
+use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Submissions\StockCountDifferences;
@@ -112,4 +113,29 @@ function makeStockCount(array $t, ?array $system = null, array $overrides = []):
     }
 
     return makeSubmission($t, ['type' => 'stock_count', 'status' => 'held', 'payload' => $payload, ...$overrides]);
+}
+
+/** A held request from the outlet: Tenderloin 5 kg and Kentang beku 12,5 kg, needed on 16 Nov 2026. */
+function makePurchaseRequest(array $t, array $overrides = []): Submission
+{
+    return makeSubmission($t, ['type' => 'purchase_request', 'status' => 'held', 'payload' => [
+        'lines' => [
+            ['product_id' => 1, 'odoo_product_id' => 42, 'product_name' => 'Tenderloin', 'uom' => 'kg', 'quantity' => 5, 'unit_cost' => 185000, 'estimated_value' => 925000],
+            ['product_id' => 2, 'odoo_product_id' => 43, 'product_name' => 'Kentang beku', 'uom' => 'kg', 'quantity' => 12.5, 'unit_cost' => 32000, 'estimated_value' => 400000],
+        ],
+        'estimated_value' => 1325000,
+        'needed_by' => '2026-11-16',
+        'note' => 'Untuk acara Sabtu',
+    ], ...$overrides]);
+}
+
+/** A supplier copied from Odoo, visible to the given Odoo companies. */
+function makeSupplier(array $t, int $odooPartnerId, string $name, array $companyIds): Supplier
+{
+    return app(CurrentTenant::class)->run($t['tenant']->id, fn () => Supplier::create([
+        'odoo_partner_id' => $odooPartnerId,
+        'name' => $name,
+        'odoo_company_ids' => $companyIds,
+        'synced_at' => now(),
+    ]));
 }

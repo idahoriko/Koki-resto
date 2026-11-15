@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { newClientRef } from '@/lib/clientRef';
+import { clearDraft, loadDraft, saveDraft } from '@/lib/draft';
 import { type SharedData } from '@/types';
 import { Head, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
@@ -18,16 +19,7 @@ const props = defineProps<{
 type Draft = { client_ref: string; counts: Record<string, string>; note: string };
 const draftKey = `koki-hitung:${props.device.outlet}`;
 
-function loadDraft(): Draft | null {
-    try {
-        const raw = localStorage.getItem(draftKey);
-        return raw ? (JSON.parse(raw) as Draft) : null;
-    } catch {
-        return null;
-    }
-}
-
-const draft = loadDraft();
+const draft = loadDraft<Draft>(draftKey);
 const known = new Set(props.products.map((p) => String(p.id)));
 const counts = ref<Record<string, string>>(Object.fromEntries(Object.entries(draft?.counts ?? {}).filter(([id, v]) => known.has(id) && v !== '')));
 const restored = Object.keys(counts.value).length > 0;
@@ -38,17 +30,7 @@ const form = useForm({
     note: draft?.note ?? '',
 });
 
-watch(
-    [counts, () => form.note],
-    () => {
-        try {
-            localStorage.setItem(draftKey, JSON.stringify({ client_ref: form.client_ref, counts: counts.value, note: form.note }));
-        } catch {
-            // Private mode or storage full: counting still works, it just is not kept across a lock.
-        }
-    },
-    { deep: true },
-);
+watch([counts, () => form.note], () => saveDraft(draftKey, { client_ref: form.client_ref, counts: counts.value, note: form.note }), { deep: true });
 
 const parse = (v: string | undefined) => (v === undefined || v.trim() === '' ? null : Number(v.trim().replace(',', '.')));
 const filled = computed(() => props.products.filter((p) => parse(counts.value[p.id]) !== null));
@@ -80,13 +62,7 @@ function save() {
         onSuccess: (visit) => {
             // Only drop the draft when the server confirms this exact count was stored (not when the PIN lock
             // sent us to the login screen instead).
-            if ((visit.props as unknown as SharedData).flash?.saved === form.client_ref) {
-                try {
-                    localStorage.removeItem(draftKey);
-                } catch {
-                    /* nothing to clean up */
-                }
-            }
+            if ((visit.props as unknown as SharedData).flash?.saved === form.client_ref) clearDraft(draftKey);
         },
     });
 }

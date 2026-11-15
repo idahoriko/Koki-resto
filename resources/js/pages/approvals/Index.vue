@@ -21,6 +21,8 @@ type Item = {
     at: string;
     facts: [string, string][];
     needs_supplier: boolean;
+    suppliers: { id: number; name: string }[] | null;
+    request_lines: { product: string; quantity: number; uom: string; value: number | null }[] | null;
     ready: boolean;
     count_lines: CountLine[] | null;
 };
@@ -61,9 +63,18 @@ const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + qty(Math.abs(
 const form = useForm({ note: '', odoo_partner_id: '' as string | number });
 const errors = computed(() => page.props.errors as Record<string, string>);
 
+const supplierSearch = ref('');
+const supplierOptions = computed(() => {
+    const q = supplierSearch.value.trim().toLowerCase();
+    const all = selected.value?.suppliers ?? [];
+    // Keep the chosen one visible while searching for another.
+    return q ? all.filter((s) => s.name.toLowerCase().includes(q) || s.id === Number(form.odoo_partner_id)) : all;
+});
+
 function pick(i: Item) {
     selectedId.value = i.id;
     showDetailOnMobile.value = true;
+    supplierSearch.value = '';
     form.reset();
     form.clearErrors();
 }
@@ -191,10 +202,50 @@ function reject() {
                         Catatan staf: {{ selected.note }}
                     </p>
 
-                    <div v-if="selected.needs_supplier" class="grid max-w-xs gap-2">
-                        <Label for="partner">ID supplier di Odoo</Label>
-                        <Input id="partner" v-model="form.odoo_partner_id" inputmode="numeric" placeholder="mis. 7" />
-                        <p class="text-xs text-muted-foreground">Sementara diisi manual. Nanti dipilih dari daftar supplier.</p>
+                    <div v-if="selected.request_lines" class="overflow-x-auto rounded-lg border">
+                        <table class="w-full text-sm">
+                            <thead class="bg-muted/60 text-left text-xs text-muted-foreground">
+                                <tr>
+                                    <th class="p-2 font-medium">Barang</th>
+                                    <th class="p-2 text-right font-medium">Diminta</th>
+                                    <th class="p-2 text-right font-medium">Perkiraan</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y">
+                                <tr v-for="l in selected.request_lines" :key="l.product">
+                                    <td class="p-2">{{ l.product }}</td>
+                                    <td class="p-2 text-right font-semibold tabular-nums">{{ qty(l.quantity) }} {{ l.uom }}</td>
+                                    <td class="p-2 text-right tabular-nums">{{ l.value === null ? '' : rupiah(l.value) }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p v-if="selected.request_lines" class="text-xs text-muted-foreground">
+                        Perkiraan dari biaya terakhir di Odoo. Harga supplier diisi di RFQ Odoo saat memesan.
+                    </p>
+
+                    <div v-if="selected.needs_supplier" class="grid max-w-md gap-2">
+                        <Label for="partner">Supplier</Label>
+                        <template v-if="selected.suppliers?.length">
+                            <Input
+                                v-if="selected.suppliers.length > 8"
+                                v-model="supplierSearch"
+                                placeholder="Cari supplier…"
+                                autocomplete="off"
+                                aria-label="Cari supplier"
+                            />
+                            <select id="partner" v-model="form.odoo_partner_id" class="h-9 rounded-md border bg-transparent px-3 text-sm">
+                                <option value="" disabled>Pilih supplier</option>
+                                <option v-for="s in supplierOptions" :key="s.id" :value="s.id">{{ s.name }}</option>
+                            </select>
+                            <p class="text-xs text-muted-foreground">
+                                Setelah disetujui, RFQ draft dibuat di Odoo untuk {{ selected.outlet }}. Konfirmasi pesanannya di Odoo.
+                            </p>
+                        </template>
+                        <p v-else class="text-sm text-muted-foreground">
+                            Belum ada supplier untuk {{ selected.outlet }}. Daftar ini disalin dari Odoo tiap jam; pastikan supplier sudah ada di Odoo
+                            untuk perusahaan outlet ini.
+                        </p>
                         <InputError :message="form.errors.odoo_partner_id" />
                     </div>
 
@@ -215,7 +266,11 @@ function reject() {
                         Stok Odoo saat hitung ini sedang dibaca. Muat ulang halaman sebentar lagi untuk melihat selisihnya.
                     </p>
                     <div class="flex flex-wrap gap-2">
-                        <Button :disabled="form.processing || !selected.ready" class="bg-[#E04E1B] text-white hover:bg-[#c8431a]" @click="approve">
+                        <Button
+                            :disabled="form.processing || !selected.ready || (selected.needs_supplier && !form.odoo_partner_id)"
+                            class="bg-[#E04E1B] text-white hover:bg-[#c8431a]"
+                            @click="approve"
+                        >
                             Setujui &amp; catat di Odoo
                         </Button>
                         <Button variant="outline" :disabled="form.processing || !form.note.trim()" @click="reject">Tolak</Button>
