@@ -5,9 +5,11 @@ namespace App\Submissions;
 use App\Jobs\PushSubmissionToOdoo;
 use App\Jobs\SnapshotStockCount;
 use App\Models\ExpectedReceipt;
+use App\Models\Outlet;
 use App\Models\Product;
 use App\Models\Submission;
 use App\Support\Quantity;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +32,8 @@ class RecordSubmission
         }
 
         $type = SubmissionType::from($data['type']);
-        $data['payload'] = $this->normalizePayload($type, $data['payload'], $data['outlet_id'] ?? null);
+        $outlet = Outlet::findOrFail($data['outlet_id'] ?? null);
+        $data['payload'] = $this->normalizePayload($type, $data['payload'], $outlet);
         $status = $this->needsApproval($type, $data['payload']) ? SubmissionStatus::Held : SubmissionStatus::Pending;
 
         try {
@@ -68,20 +71,27 @@ class RecordSubmission
      * Stock count: products and costs come from the catalog; only the counted quantity comes from the device.
      * Purchase request: products and the estimate come from the catalog; the device sends quantities and a date.
      */
-    private function normalizePayload(SubmissionType $type, array $payload, ?int $outletId): array
+    private function normalizePayload(SubmissionType $type, array $payload, Outlet $outlet): array
     {
         return match ($type) {
-            SubmissionType::Waste => $this->normalizeWaste($payload),
-            SubmissionType::Receipt => $this->normalizeReceipt($payload, $outletId),
-            SubmissionType::StockCount => $this->normalizeStockCount($payload),
-            SubmissionType::PurchaseRequest => $this->normalizePurchaseRequest($payload),
+            SubmissionType::Waste => $this->normalizeWaste($payload, $outlet),
+            SubmissionType::Receipt => $this->normalizeReceipt($payload, $outlet->id),
+            SubmissionType::StockCount => $this->normalizeStockCount($payload, $outlet),
+            SubmissionType::PurchaseRequest => $this->normalizePurchaseRequest($payload, $outlet),
         };
     }
 
-    private function normalizeWaste(array $payload): array
+    /** Active products the outlet's Odoo company may use; costs are the outlet's own (Product::costFor). */
+    private function catalog(Outlet $outlet): Builder
     {
-        $product = Product::where('active', true)->findOrFail($payload['product_id'] ?? null);
+        return Product::where('active', true)->availableTo($outlet);
+    }
+
+    private function normalizeWaste(array $payload, Outlet $outlet): array
+    {
+        $product = $this->catalog($outlet)->findOrFail($payload['product_id'] ?? null);
         $quantity = round((float) $payload['quantity'], 3);
+        $cost = $product->costFor($outlet);
 
         return [
             'product_id' => $product->id,
@@ -89,8 +99,8 @@ class RecordSubmission
             'product_name' => $product->name,
             'uom' => $product->uom,
             'quantity' => $quantity,
-            'unit_cost' => (float) $product->unit_cost,
-            'estimated_value' => (int) round($quantity * (float) $product->unit_cost),
+            'unit_cost' => $cost,
+            'estimated_value' => (int) round($quantity * $cost),
             'reason' => $payload['reason'] ?? null,
             'note' => $payload['note'] ?? null,
         ];
@@ -136,7 +146,7 @@ class RecordSubmission
         ];
     }
 
-    private function normalizeStockCount(array $payload): array
+    private function normalizeStockCount(array $payload, Outlet $outlet): array
     {
         $counted = [];
         foreach ($payload['lines'] ?? [] as $line) {
@@ -154,7 +164,7 @@ class RecordSubmission
             throw ValidationException::withMessages(['lines' => 'Belum ada barang yang dihitung.']);
         }
 
-        $products = Product::where('active', true)->whereIn('id', array_keys($counted))->get()->keyBy('id');
+        $products = $this->catalog($outlet)->whereIn('id', array_keys($counted))->get()->keyBy('id');
         if ($products->count() !== count($counted)) {
             throw ValidationException::withMessages(['lines' => 'Ada barang yang tidak ditemukan.']);
         }
@@ -165,14 +175,14 @@ class RecordSubmission
                 'odoo_product_id' => $products[$id]->odoo_product_id,
                 'product_name' => $products[$id]->name,
                 'uom' => $products[$id]->uom,
-                'unit_cost' => (float) $products[$id]->unit_cost,
+                'unit_cost' => $products[$id]->costFor($outlet),
                 'counted' => $counted[$id],
             ], array_keys($counted)),
             'note' => $payload['note'] ?? null,
         ];
     }
 
-    private function normalizePurchaseRequest(array $payload): array
+    private function normalizePurchaseRequest(array $payload, Outlet $outlet): array
     {
         $wanted = [];
         foreach ($payload['lines'] ?? [] as $line) {
@@ -190,20 +200,24 @@ class RecordSubmission
             throw ValidationException::withMessages(['lines' => 'Belum ada barang yang diminta.']);
         }
 
-        $products = Product::where('active', true)->whereIn('id', array_keys($wanted))->get()->keyBy('id');
+        $products = $this->catalog($outlet)->where('purchasable', true)->whereIn('id', array_keys($wanted))->get()->keyBy('id');
         if ($products->count() !== count($wanted)) {
             throw ValidationException::withMessages(['lines' => 'Ada barang yang tidak ditemukan.']);
         }
 
-        $lines = array_map(fn (int $id) => [
-            'product_id' => $id,
-            'odoo_product_id' => $products[$id]->odoo_product_id,
-            'product_name' => $products[$id]->name,
-            'uom' => $products[$id]->uom,
-            'quantity' => $wanted[$id],
-            'unit_cost' => (float) $products[$id]->unit_cost,
-            'estimated_value' => (int) round($wanted[$id] * (float) $products[$id]->unit_cost),
-        ], array_keys($wanted));
+        $lines = array_map(function (int $id) use ($products, $wanted, $outlet) {
+            $cost = $products[$id]->costFor($outlet);
+
+            return [
+                'product_id' => $id,
+                'odoo_product_id' => $products[$id]->odoo_product_id,
+                'product_name' => $products[$id]->name,
+                'uom' => $products[$id]->uom,
+                'quantity' => $wanted[$id],
+                'unit_cost' => $cost,
+                'estimated_value' => (int) round($wanted[$id] * $cost),
+            ];
+        }, array_keys($wanted));
 
         return [
             'lines' => $lines,

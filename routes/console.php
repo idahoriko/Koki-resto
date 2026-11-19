@@ -13,3 +13,6 @@ Schedule::command('odoo:sinkron-penerimaan')->everyFiveMinutes()->withoutOverlap
 
 // Suppliers purchasing can choose when approving a request; they change rarely.
 Schedule::command('odoo:sinkron-supplier')->hourly()->withoutOverlapping();
+
+// Products, units and costs per outlet company for the staff screens.
+Schedule::command('odoo:sinkron-produk')->hourly()->withoutOverlapping();

@@ -22,8 +22,12 @@ class WasteController extends Controller
         return Inertia::render('staf/Waste', [
             'device' => ['name' => $device->name, 'kind' => $device->kind, 'outlet' => $device->outlet->name],
             'staff' => ['name' => $request->attributes->get('staff')->name],
-            // unit_cost is for the on-screen estimate only; the server prices the waste again on save.
-            'products' => Product::where('active', true)->orderBy('name')->get(['id', 'name', 'uom', 'unit_cost', 'category']),
+            // unit_cost (this outlet's) is for the on-screen estimate only; the server prices the waste again on save.
+            'products' => Product::where('active', true)->availableTo($device->outlet)->orderBy('name')->get()
+                ->map(fn (Product $p) => [
+                    'id' => $p->id, 'name' => $p->name, 'uom' => $p->uom, 'category' => $p->category,
+                    'unit_cost' => $p->costFor($device->outlet),
+                ]),
             'reasons' => config('staff.waste_reasons'),
             'approvalThreshold' => config('odoo.waste_approval_threshold'),
         ]);
@@ -36,8 +40,8 @@ class WasteController extends Controller
 
         $data = $request->validate([
             'client_ref' => ['required', 'string', 'max:64'],
-            'product_id' => ['required', 'integer', function ($attr, $value, $fail) {
-                if (! Product::whereKey($value)->where('active', true)->exists()) {
+            'product_id' => ['required', 'integer', function ($attr, $value, $fail) use ($device) {
+                if (! Product::whereKey($value)->where('active', true)->availableTo($device->outlet)->exists()) {
                     $fail('Bahan tidak ditemukan.');
                 }
             }],

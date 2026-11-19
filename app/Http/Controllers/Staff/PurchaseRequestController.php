@@ -22,7 +22,8 @@ class PurchaseRequestController extends Controller
         return Inertia::render('staf/PurchaseRequest', [
             'device' => ['name' => $device->name, 'kind' => $device->kind, 'outlet' => $device->outlet->name],
             'staff' => ['name' => $request->attributes->get('staff')->name],
-            'products' => Product::where('active', true)->orderBy('category')->orderBy('name')->get(['id', 'name', 'uom', 'category']),
+            'products' => Product::where('active', true)->where('purchasable', true)->availableTo($device->outlet)->orderBy('category')->orderBy('name')
+                ->get(['id', 'name', 'uom', 'category']),
             'dates' => [
                 'today' => $today->toDateString(),
                 'tomorrow' => $today->copy()->addDay()->toDateString(),
@@ -39,8 +40,8 @@ class PurchaseRequestController extends Controller
         $data = $request->validate([
             'client_ref' => ['required', 'string', 'max:64'],
             'lines' => ['required', 'array', 'max:200'],
-            'lines.*.product_id' => ['required', 'integer', 'distinct', function ($attr, $value, $fail) {
-                if (! Product::whereKey($value)->where('active', true)->exists()) {
+            'lines.*.product_id' => ['required', 'integer', 'distinct', function ($attr, $value, $fail) use ($device) {
+                if (! Product::whereKey($value)->where('active', true)->where('purchasable', true)->availableTo($device->outlet)->exists()) {
                     $fail('Barang tidak ditemukan.');
                 }
             }],

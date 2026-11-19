@@ -20,7 +20,8 @@ class StockCountController extends Controller
         return Inertia::render('staf/StockCount', [
             'device' => ['name' => $device->name, 'kind' => $device->kind, 'outlet' => $device->outlet->name],
             'staff' => ['name' => $request->attributes->get('staff')->name],
-            'products' => Product::where('active', true)->orderBy('category')->orderBy('name')->get(['id', 'name', 'uom', 'category']),
+            'products' => Product::where('active', true)->availableTo($device->outlet)->orderBy('category')->orderBy('name')
+                ->get(['id', 'name', 'uom', 'category']),
         ]);
     }
 
@@ -32,8 +33,8 @@ class StockCountController extends Controller
         $data = $request->validate([
             'client_ref' => ['required', 'string', 'max:64'],
             'lines' => ['required', 'array', 'max:1000'],
-            'lines.*.product_id' => ['required', 'integer', 'distinct', function ($attr, $value, $fail) {
-                if (! Product::whereKey($value)->where('active', true)->exists()) {
+            'lines.*.product_id' => ['required', 'integer', 'distinct', function ($attr, $value, $fail) use ($device) {
+                if (! Product::whereKey($value)->where('active', true)->availableTo($device->outlet)->exists()) {
                     $fail('Barang tidak ditemukan.');
                 }
             }],

@@ -4,7 +4,7 @@ import { newClientRef } from '@/lib/clientRef';
 import { Head, useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
-type Product = { id: number; name: string; uom: string; unit_cost: string; category: string | null };
+type Product = { id: number; name: string; uom: string; unit_cost: number; category: string | null };
 
 const props = defineProps<{
     device: { name: string; kind: 'phone' | 'tablet'; outlet: string };
@@ -31,7 +31,7 @@ const matches = computed(() => {
 });
 const qty = computed(() => Number(String(form.quantity).replace(',', '.')) || 0);
 // Display only. The server recalculates the value from the product cost when saving.
-const estimate = computed(() => (product.value ? Math.round(qty.value * Number(product.value.unit_cost)) : 0));
+const estimate = computed(() => (product.value ? Math.round(qty.value * product.value.unit_cost) : 0));
 const rupiah = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 const ready = computed(() => product.value && qty.value > 0 && form.reason);
 
@@ -66,7 +66,8 @@ function save() {
             <label class="flabel" for="w-search">Bahan apa?</label>
             <div v-if="product" class="card picked">
                 <div>
-                    <b>{{ product.name }}</b><small>{{ product.category }} · per {{ product.uom }}</small>
+                    <b>{{ product.name }}</b
+                    ><small>{{ [product.category, `per ${product.uom}`].filter(Boolean).join(' · ') }}</small>
                 </div>
                 <button type="button" class="chip" @click="form.product_id = null">Ganti</button>
             </div>
@@ -75,7 +76,7 @@ function save() {
                 <ul class="card list">
                     <li v-for="p in matches" :key="p.id">
                         <button type="button" @click="pick(p)">
-                            {{ p.name }}<small>{{ p.category }} · {{ p.uom }}</small>
+                            {{ p.name }}<small>{{ [p.category, p.uom].filter(Boolean).join(' · ') }}</small>
                         </button>
                     </li>
                     <li v-if="!matches.length" class="hint">Bahan tidak ditemukan.</li>

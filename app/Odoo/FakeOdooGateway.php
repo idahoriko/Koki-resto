@@ -5,8 +5,9 @@ namespace App\Odoo;
 /**
  * In-memory stand-in for Odoo, for tests and for running the app before an Odoo
  * staging database exists. Domains: [field, op, value] with =, !=, in, not in, <, >, <=, >=, ilike
- * (many2one compared by id). res.partner follows a simplified multi-company rule: a partner with a
- * company_id is only seen when that company is in allowed_company_ids.
+ * (many2one compared by id). res.partner and product.product follow a simplified multi-company rule: a
+ * record with a company_id is only seen when that company is in allowed_company_ids. A field made with
+ * perCompany() reads like Odoo's company-dependent fields (standard_price): the value of the first allowed company.
  */
 class FakeOdooGateway implements OdooGateway
 {
@@ -37,12 +38,20 @@ class FakeOdooGateway implements OdooGateway
         'stock.picking' => 'WH/IN/',
     ];
 
+    /** A company-dependent value, e.g. standard_price: [company id => value], 0 for other companies. */
+    public static function perCompany(array $values): array
+    {
+        return ['__per_company__' => $values];
+    }
+
+    private const COMPANY_RULE_MODELS = ['res.partner', 'product.product'];
+
     public function searchRead(string $model, array $domain, array $fields = ['id'], int $limit = 0, array $context = []): array
     {
         $this->calls[] = "search_read {$model}";
         $this->contexts[] = $context;
         $rows = array_values(array_filter($this->records[$model] ?? [], function ($row) use ($model, $domain, $context) {
-            if ($model === 'res.partner' && isset($context['allowed_company_ids']) && is_array($row['company_id'] ?? null)
+            if (in_array($model, self::COMPANY_RULE_MODELS, true) && isset($context['allowed_company_ids']) && is_array($row['company_id'] ?? null)
                 && ! in_array($row['company_id'][0], $context['allowed_company_ids'], true)) {
                 return false;
             }
@@ -69,7 +78,11 @@ class FakeOdooGateway implements OdooGateway
             return true;
         }));
 
-        $rows = array_map(fn ($row) => array_intersect_key($row, array_flip([...$fields, 'id'])), $rows);
+        $company = $context['allowed_company_ids'][0] ?? null;
+        $rows = array_map(fn ($row) => array_map(
+            fn ($v) => is_array($v) && array_key_exists('__per_company__', $v) ? ($v['__per_company__'][$company] ?? 0) : $v,
+            array_intersect_key($row, array_flip([...$fields, 'id'])),
+        ), $rows);
 
         return $limit ? array_slice($rows, 0, $limit) : $rows;
     }
