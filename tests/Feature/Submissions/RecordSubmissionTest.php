@@ -36,17 +36,26 @@ it('queues small waste straight to Odoo', function () {
 });
 
 it('holds waste above the approval threshold instead of sending it', function () {
+    // This API takes no photo upload; the photo rule is covered in StaffWasteTest.
+    config(['odoo.waste_photo_threshold' => 1_000_000]);
     postWaste($this, 'r-2', 2.5)->assertCreated()->assertJsonPath('status', 'held');
 
     Queue::assertNothingPushed();
 });
 
 it('prices waste on the server and ignores a value sent by the client', function () {
+    config(['odoo.waste_photo_threshold' => 1_000_000]);
     postWaste($this, 'r-3', 2.5, ['estimated_value' => 1000, 'odoo_product_id' => 999])
         ->assertCreated()
         ->assertJsonPath('status', 'held')
         ->assertJsonPath('payload.estimated_value', 462500)
         ->assertJsonPath('payload.odoo_product_id', $this->product->odoo_product_id);
+});
+
+it('asks for a photo of waste above the photo threshold here too', function () {
+    postWaste($this, 'r-5', 1)->assertUnprocessable()->assertJsonValidationErrors('photo');
+
+    expect(Submission::withoutTenancy()->count())->toBe(0);
 });
 
 it('rejects waste without a known product', function () {

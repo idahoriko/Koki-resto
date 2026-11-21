@@ -65,7 +65,8 @@ class RecordSubmission
 
     /**
      * Rebuilds the payload from server data so values never come from the client.
-     * Waste: the product is looked up in the tenant's catalog and priced from its Odoo cost.
+     * Waste: the product is looked up in the tenant's catalog and priced from its Odoo cost; above the photo
+     * threshold it needs the photo the controller stored (photo_path).
      * Receipt: products and ordered quantities come from the copy of the Odoo receipt; only the
      * received quantity per line comes from the device.
      * Stock count: products and costs come from the catalog; only the counted quantity comes from the device.
@@ -75,7 +76,7 @@ class RecordSubmission
     {
         return match ($type) {
             SubmissionType::Waste => $this->normalizeWaste($payload, $outlet),
-            SubmissionType::Receipt => $this->normalizeReceipt($payload, $outlet->id),
+            SubmissionType::Receipt => $this->normalizeReceipt($payload, $outlet),
             SubmissionType::StockCount => $this->normalizeStockCount($payload, $outlet),
             SubmissionType::PurchaseRequest => $this->normalizePurchaseRequest($payload, $outlet),
         };
@@ -92,6 +93,16 @@ class RecordSubmission
         $product = $this->catalog($outlet)->findOrFail($payload['product_id'] ?? null);
         $quantity = round((float) $payload['quantity'], 3);
         $cost = $product->costFor($outlet);
+        $value = (int) round($quantity * $cost);
+
+        // Judged on the server's value, so a device cannot skip the photo by sending a lower estimate.
+        $threshold = config('odoo.waste_photo_threshold');
+        $photo = $this->photoPath($payload, $outlet);
+        if ($value > $threshold && ! $photo) {
+            throw ValidationException::withMessages([
+                'photo' => 'Waste di atas Rp '.number_format($threshold, 0, ',', '.').' wajib difoto. Foto bahannya sebelum dibuang.',
+            ]);
+        }
 
         return [
             'product_id' => $product->id,
@@ -100,15 +111,33 @@ class RecordSubmission
             'uom' => $product->uom,
             'quantity' => $quantity,
             'unit_cost' => $cost,
-            'estimated_value' => (int) round($quantity * $cost),
+            'estimated_value' => $value,
             'reason' => $payload['reason'] ?? null,
             'note' => $payload['note'] ?? null,
+            'photo_path' => $photo,
         ];
     }
 
-    private function normalizeReceipt(array $payload, ?int $outletId): array
+    /**
+     * The photo a staff controller stored for this input. Only a file in the outlet's own tenant folder is taken:
+     * the writer sends it to Odoo and back office opens it, so a path from elsewhere must never get in.
+     */
+    private function photoPath(array $payload, Outlet $outlet): ?string
     {
-        $receipt = ExpectedReceipt::where('outlet_id', $outletId)->findOrFail($payload['expected_receipt_id'] ?? null);
+        $path = $payload['photo_path'] ?? null;
+        if ($path === null) {
+            return null;
+        }
+        if (! is_string($path) || ! str_starts_with($path, "tenants/{$outlet->tenant_id}/") || str_contains($path, '..')) {
+            throw ValidationException::withMessages(['photo' => 'Foto tidak valid. Foto ulang lalu simpan lagi.']);
+        }
+
+        return $path;
+    }
+
+    private function normalizeReceipt(array $payload, Outlet $outlet): array
+    {
+        $receipt = ExpectedReceipt::where('outlet_id', $outlet->id)->findOrFail($payload['expected_receipt_id'] ?? null);
 
         if ($receipt->submission_id) {
             throw ValidationException::withMessages(['receipt' => 'Kiriman ini sudah dicatat oleh orang lain.']);
@@ -141,7 +170,7 @@ class RecordSubmission
             'supplier' => $receipt->supplier,
             'lines' => $lines,
             'differences' => count(array_filter($lines, fn ($l) => $l['difference'] != 0)),
-            'photo_path' => $payload['photo_path'] ?? null,
+            'photo_path' => $this->photoPath($payload, $outlet),
             'note' => $payload['note'] ?? null,
         ];
     }

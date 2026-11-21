@@ -4,6 +4,7 @@ use App\Jobs\PushSubmissionToOdoo;
 use App\Models\Submission;
 use App\Models\User;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     Queue::fake();
@@ -94,4 +95,31 @@ it('shows staff that an input was rejected', function () {
     $this->withCookie($cookie, $token)->post('/staf/masuk', ['staff_member_id' => $staff->id, 'pin' => '2468']);
     $this->withCookie($cookie, $token)->get('/staf/beranda')
         ->assertInertia(fn ($page) => $page->where('recent.0.status.label', 'Ditolak: Catat ulang'));
+});
+
+it('shows back office the photo of held waste', function () {
+    Storage::fake('local');
+    Storage::disk('local')->put('tenants/1/waste/abc.jpg', 'jpeg-bytes');
+    $s = makeSubmission($this->t, ['status' => 'held', 'payload' => [...$this->held->payload, 'photo_path' => 'tenants/1/waste/abc.jpg']]);
+
+    $this->actingAs($this->t['user'])->get('/persetujuan')
+        ->assertInertia(fn ($page) => $page->where('items.0.photo_url', null)
+            ->where('items.1.photo_url', route('approvals.photo', $s->id)));
+
+    $response = $this->actingAs($this->t['user'])->get(route('approvals.photo', $s->id))->assertOk();
+    expect($response->streamedContent())->toBe('jpeg-bytes')
+        ->and($response->headers->get('Cache-Control'))->toContain('private');
+});
+
+it('has no photo to show for an input without one', function () {
+    $this->actingAs($this->t['user'])->get(route('approvals.photo', $this->held->id))->assertNotFound();
+});
+
+it('shows waste photos only to people who decide', function () {
+    Storage::fake('local');
+    Storage::disk('local')->put('tenants/1/waste/abc.jpg', 'jpeg-bytes');
+    $s = makeSubmission($this->t, ['status' => 'held', 'payload' => [...$this->held->payload, 'photo_path' => 'tenants/1/waste/abc.jpg']]);
+    $viewer = User::factory()->create(['tenant_id' => $this->t['tenant']->id, 'role' => 'viewer']);
+
+    $this->actingAs($viewer)->get(route('approvals.photo', $s->id))->assertForbidden();
 });

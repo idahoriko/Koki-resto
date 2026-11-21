@@ -1,5 +1,5 @@
 /**
- * Shrinks a camera photo to at most `max` px on its long side as JPEG, so a delivery note photo is a few
+ * Shrinks a camera photo to at most `max` px on its long side as JPEG, so a delivery note or waste photo is a few
  * hundred KB instead of several MB on the outlet's mobile data. Falls back to the original file when the
  * browser cannot decode it (the server still checks it is an image).
  */
@@ -16,7 +16,7 @@ export async function shrinkPhoto(file: File, max = 1600, quality = 0.8): Promis
         bitmap.close();
 
         const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
-        return blob ? new File([blob], 'surat-jalan.jpg', { type: 'image/jpeg' }) : file;
+        return blob ? new File([blob], 'foto.jpg', { type: 'image/jpeg' }) : file;
     } catch {
         return file;
     }

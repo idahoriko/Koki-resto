@@ -6,7 +6,6 @@ use App\Models\Submission;
 use App\Odoo\OdooException;
 use App\Odoo\OdooGateway;
 use App\Staff\SubmissionSummary;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Terima barang -> validates the existing Odoo receipt (incoming stock.picking of a confirmed PO).
@@ -60,7 +59,7 @@ class ReceiptWriter implements SubmissionWriter
             throw new OdooException("Isi penerimaan {$picking['name']} berubah di Odoo sejak dicatat (baris ".implode(', ', $missing).'). Cek dengan purchasing.');
         }
 
-        $this->attachPhoto($odoo, $submission, $pickingId, $ctx);
+        $this->attachPhoto($odoo, $submission, self::MODEL, $pickingId, 'surat jalan', null, $ctx);
 
         if (! $ours) {
             $odoo->call(self::MODEL, 'write', [$pickingId], ['vals' => ['note' => $note.$this->auditNote($submission)], 'context' => $ctx]);
@@ -86,36 +85,6 @@ class ReceiptWriter implements SubmissionWriter
         }
 
         return new OdooResult(self::MODEL, $pickingId, $picking['name']);
-    }
-
-    private function attachPhoto(OdooGateway $odoo, Submission $submission, int $pickingId, array $ctx): void
-    {
-        $path = $submission->payload['photo_path'] ?? null;
-        if (! $path) {
-            return;
-        }
-
-        $disk = Storage::disk(config('staff.photo_disk'));
-        if (! $disk->exists($path)) {
-            throw new OdooException("Foto surat jalan untuk {$submission->payload['picking_name']} tidak ditemukan di server.");
-        }
-
-        $name = 'Surat jalan '.$this->ref($submission).'.'.pathinfo($path, PATHINFO_EXTENSION);
-        $exists = $odoo->searchRead('ir.attachment', [
-            ['res_model', '=', self::MODEL], ['res_id', '=', $pickingId], ['name', '=', $name],
-        ], ['id'], 1, $ctx);
-
-        if (! $exists) {
-            $odoo->create('ir.attachment', [
-                'name' => $name,
-                'type' => 'binary',
-                // Odoo 20 dropped ir.attachment.datas; "raw" takes the content, base64-encoded over JSON.
-                'raw' => base64_encode($disk->get($path)),
-                'mimetype' => $disk->mimeType($path) ?: 'image/jpeg',
-                'res_model' => self::MODEL,
-                'res_id' => $pickingId,
-            ], $ctx);
-        }
     }
 
     /** Who received what, for purchasing reading the receipt in Odoo. */

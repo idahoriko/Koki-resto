@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import PhotoField from '@/components/staf/PhotoField.vue';
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { newClientRef } from '@/lib/clientRef';
-import { shrinkPhoto } from '@/lib/photo';
 import { Head, useForm } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, ref } from 'vue';
 
 type Line = { move_id: number; product: string; uom: string; ordered: number };
 
@@ -43,34 +43,6 @@ function step(l: Line, delta: number) {
     const v = parse(received.value[l.move_id]);
     received.value[l.move_id] = fmt(Math.max(0, Math.round(((Number.isNaN(v) ? 0 : v) + delta) * 1000) / 1000));
 }
-
-const preview = ref<string | null>(null);
-const preparing = ref(false);
-const photoError = ref<string | null>(null);
-
-async function choose(event: Event) {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-
-    preparing.value = true;
-    photoError.value = null;
-    const small = await shrinkPhoto(file);
-    preparing.value = false;
-
-    if (small.size > props.photoMaxKb * 1024) {
-        photoError.value = 'Foto terlalu besar. Coba foto ulang.';
-        return;
-    }
-    if (preview.value) URL.revokeObjectURL(preview.value);
-    preview.value = URL.createObjectURL(small);
-    form.photo = small;
-}
-
-onBeforeUnmount(() => {
-    if (preview.value) URL.revokeObjectURL(preview.value);
-});
 
 const lineError = (i: number) => (form.errors as Record<string, string>)[`lines.${i}.received`];
 
@@ -120,18 +92,14 @@ function save() {
         <span v-if="form.errors.receipt" class="err">{{ form.errors.receipt }}</span>
 
         <section class="field">
-            <label class="photo" :class="{ done: form.photo }" for="f-nota">
-                <input id="f-nota" type="file" accept="image/*" capture="environment" @change="choose" />
-                <img v-if="preview" :src="preview" alt="Foto surat jalan" />
-                <span>{{
-                    preparing
-                        ? 'Menyiapkan foto…'
-                        : form.photo
-                          ? 'Foto surat jalan terlampir ✓ (ketuk untuk ganti)'
-                          : 'Foto surat jalan / nota (wajib)'
-                }}</span>
-            </label>
-            <span v-if="photoError || form.errors.photo" class="err">{{ photoError ?? form.errors.photo }}</span>
+            <PhotoField
+                id="f-nota"
+                v-model="form.photo"
+                label="Foto surat jalan / nota (wajib)"
+                done-label="Foto surat jalan terlampir"
+                :max-kb="photoMaxKb"
+                :error="form.errors.photo"
+            />
         </section>
 
         <div v-if="differences" class="note warn">
@@ -229,33 +197,5 @@ function save() {
     font-size: 18px;
     font-weight: 700;
     padding: 8px 4px;
-}
-.photo {
-    display: grid;
-    justify-items: center;
-    gap: 8px;
-    border: 2px dashed var(--line);
-    border-radius: 14px;
-    padding: 18px 12px;
-    text-align: center;
-    font-weight: 700;
-    color: var(--muted);
-    background: var(--surface);
-    cursor: pointer;
-}
-.photo.done {
-    border-style: solid;
-    border-color: var(--ok);
-    color: var(--ok);
-}
-.photo input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    opacity: 0;
-}
-.photo img {
-    max-height: 160px;
-    border-radius: 8px;
 }
 </style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PhotoField from '@/components/staf/PhotoField.vue';
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { newClientRef } from '@/lib/clientRef';
 import { Head, useForm } from '@inertiajs/vue3';
@@ -12,6 +13,8 @@ const props = defineProps<{
     products: Product[];
     reasons: string[];
     approvalThreshold: number;
+    photoThreshold: number;
+    photoMaxKb: number;
 }>();
 
 const search = ref('');
@@ -21,6 +24,7 @@ const form = useForm({
     quantity: '' as string,
     reason: null as string | null,
     note: '',
+    photo: null as File | null,
 });
 
 const product = computed(() => props.products.find((p) => p.id === form.product_id));
@@ -33,7 +37,9 @@ const qty = computed(() => Number(String(form.quantity).replace(',', '.')) || 0)
 // Display only. The server recalculates the value from the product cost when saving.
 const estimate = computed(() => (product.value ? Math.round(qty.value * product.value.unit_cost) : 0));
 const rupiah = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
-const ready = computed(() => product.value && qty.value > 0 && form.reason);
+// The server checks the photo rule again on its own value.
+const needsPhoto = computed(() => estimate.value > props.photoThreshold);
+const ready = computed(() => product.value && qty.value > 0 && form.reason && (!needsPhoto.value || form.photo));
 
 function step(delta: number) {
     const next = Math.max(0, Math.round((qty.value + delta) * 1000) / 1000);
@@ -97,6 +103,17 @@ function save() {
                 Perkiraan nilai <b>{{ rupiah(estimate) }}</b>
                 <template v-if="estimate > approvalThreshold"> · di atas batas, perlu persetujuan back office</template>
             </p>
+        </section>
+
+        <section v-if="product" class="field">
+            <PhotoField
+                id="w-photo"
+                v-model="form.photo"
+                :label="needsPhoto ? `Foto bahan (wajib di atas ${rupiah(photoThreshold)})` : 'Foto bahan (opsional)'"
+                done-label="Foto bahan terlampir"
+                :max-kb="photoMaxKb"
+                :error="form.errors.photo"
+            />
         </section>
 
         <section class="field">

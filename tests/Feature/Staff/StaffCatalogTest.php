@@ -1,7 +1,9 @@
 <?php
 
 use App\Models\Submission;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 
 // The device's outlet is OBONK SOLO (company 24). Products carry the Odoo companies that may use them
 // and their cost per company, as SyncProducts copies them.
@@ -48,7 +50,9 @@ it('estimates waste on screen with the outlet\'s own cost', function () {
 });
 
 it('prices waste from the outlet company\'s cost, or the shared cost when it has none', function () {
-    staffPost($this, '/staf/waste', ['client_ref' => 'w-1', 'product_id' => $this->tenderloin->id, 'quantity' => 2, 'reason' => 'Basi / busuk']);
+    Storage::fake('local');
+    staffPost($this, '/staf/waste', ['client_ref' => 'w-1', 'product_id' => $this->tenderloin->id, 'quantity' => 2, 'reason' => 'Basi / busuk',
+        'photo' => UploadedFile::fake()->image('waste.jpg')]);
     staffPost($this, '/staf/waste', ['client_ref' => 'w-2', 'product_id' => $this->kentang->id, 'quantity' => 2, 'reason' => 'Basi / busuk']);
 
     $value = fn (string $ref) => Submission::withoutTenancy()->where('client_ref', $ref)->sole()->payload;

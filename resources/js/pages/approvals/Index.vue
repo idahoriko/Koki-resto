@@ -16,6 +16,7 @@ type Item = {
     value: number | null;
     over_threshold: boolean;
     note: string | null;
+    photo_url: string | null;
     outlet: string | null;
     who: string;
     at: string;
@@ -163,6 +164,17 @@ function reject() {
                             <dd class="font-semibold">{{ v }}</dd>
                         </div>
                     </dl>
+
+                    <figure v-if="selected.photo_url" class="space-y-1">
+                        <a :href="selected.photo_url" target="_blank" rel="noopener" class="block w-fit">
+                            <img
+                                :src="selected.photo_url"
+                                :alt="`Foto ${selected.type_label.toLowerCase()} ${selected.title}`"
+                                class="max-h-72 rounded-lg border bg-muted/40 object-contain"
+                            />
+                        </a>
+                        <figcaption class="text-xs text-muted-foreground">Foto dari staf · klik untuk ukuran penuh</figcaption>
+                    </figure>
 
                     <div v-if="selected.count_lines" class="overflow-x-auto rounded-lg border">
                         <table class="w-full text-sm">

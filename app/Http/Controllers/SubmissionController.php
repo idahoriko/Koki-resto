@@ -9,6 +9,7 @@ use App\Submissions\RecordSubmission;
 use App\Submissions\SubmissionType;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 
 class SubmissionController extends Controller
@@ -40,6 +41,9 @@ class SubmissionController extends Controller
             }],
             'payload.quantity' => ['exclude_unless:type,waste', 'required', 'numeric', 'gt:0', 'max:10000'],
         ]);
+
+        // Photos come only through the staff screens, which store the file themselves; a path sent here is ignored.
+        $data['payload'] = Arr::except($data['payload'], ['photo_path']);
 
         [$submission, $created] = $record->handle([...$data, 'user_id' => $request->user()->id]);
 

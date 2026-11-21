@@ -14,9 +14,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Back office approval inbox (layout E). */
 class ApprovalController extends Controller
@@ -68,6 +70,18 @@ class ApprovalController extends Controller
         $decide->reject($submission, $request->user(), $data['note']);
 
         return back()->with('notice', 'Ditolak. Staf akan melihat alasannya.');
+    }
+
+    /** The photo staff took for an input (waste), from private storage. Route binding keeps it to this tenant. */
+    public function photo(Submission $submission): StreamedResponse
+    {
+        Gate::authorize('decide-submissions');
+
+        $path = $submission->payload['photo_path'] ?? null;
+        $disk = Storage::disk(config('staff.photo_disk'));
+        abort_unless($path && $disk->exists($path), 404);
+
+        return $disk->response($path, null, ['Cache-Control' => 'private, max-age=3600']);
     }
 
     /** The chosen supplier, from this tenant's synced list and open to the outlet's Odoo company. */
@@ -145,6 +159,7 @@ class ApprovalController extends Controller
             'value' => $value,
             'over_threshold' => $s->type === SubmissionType::Waste && $value > $threshold,
             'note' => $p['note'] ?? null,
+            'photo_url' => isset($p['photo_path']) ? route('approvals.photo', $s->id) : null,
             'outlet' => $s->outlet?->name,
             'who' => $s->staffMember?->name ?? 'Back office',
             'at' => $s->created_at->timezone(config('app.display_timezone'))->translatedFormat('j M, H.i'),

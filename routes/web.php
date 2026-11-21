@@ -66,4 +66,5 @@ Route::middleware(['auth'])->group(function () {
     Route::get('persetujuan', [ApprovalController::class, 'index'])->name('approvals.index');
     Route::post('persetujuan/{submission}/setujui', [ApprovalController::class, 'approve'])->name('approvals.approve');
     Route::post('persetujuan/{submission}/tolak', [ApprovalController::class, 'reject'])->name('approvals.reject');
+    Route::get('persetujuan/{submission}/foto', [ApprovalController::class, 'photo'])->name('approvals.photo');
 });
