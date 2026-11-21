@@ -1,31 +1,20 @@
 <?php
 
-namespace Tests\Feature\Auth;
+use App\Models\User;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
+// The app is reachable from the internet: accounts are made with `php artisan koki:siapkan`, never by sign-up.
+it('has no public sign-up page', function () {
+    $this->get('/register')->assertNotFound();
+});
 
-class RegistrationTest extends TestCase
-{
-    use RefreshDatabase;
+it('does not create an account from a sign-up form post', function () {
+    $this->post('/register', [
+        'name' => 'Orang Asing',
+        'email' => 'asing@example.com',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+    ])->assertNotFound();
 
-    public function test_registration_screen_can_be_rendered()
-    {
-        $response = $this->get('/register');
-
-        $response->assertStatus(200);
-    }
-
-    public function test_new_users_can_register()
-    {
-        $response = $this->post('/register', [
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-            'password' => 'password',
-            'password_confirmation' => 'password',
-        ]);
-
-        $this->assertAuthenticated();
-        $response->assertRedirect(route('dashboard', absolute: false));
-    }
-}
+    expect(User::where('email', 'asing@example.com')->exists())->toBeFalse();
+    $this->assertGuest();
+});

@@ -1,0 +1,106 @@
+# KOKI Resto staging, Docker project "koki-app" on the same VPS as Odoo staging, behind the Traefik of
+# project "n8n" (as deploy/odoo-staging). Deployed with deploy.sh; explained in README.md.
+# Every value, including passwords, comes from .env next to this file (a link to /opt/koki-resto/.env).
+name: koki-app
+
+x-env: &env
+  DB_CONNECTION: pgsql
+  DB_HOST: koki-app-db
+  DB_PORT: "5432"
+  LOG_CHANNEL: stderr
+  PHP_OPCACHE_ENABLE: "1"
+
+x-app: &app
+  build:
+    context: ../..
+    dockerfile: deploy/app-staging/Dockerfile
+  image: koki-resto:staging
+  restart: always
+  env_file: .env
+  volumes: ["koki_app_storage:/var/www/html/storage"]
+  networks: [internal]
+
+services:
+  koki-app-db:
+    image: postgres:16
+    container_name: koki-app-db
+    restart: always
+    mem_limit: 256m
+    environment:
+      POSTGRES_DB: ${DB_DATABASE}
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes: ["koki_app_db:/var/lib/postgresql/data"]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Web: runs migrations and Laravel caches on start (AUTORUN), then serves on 8080 for Traefik.
+  koki-app:
+    <<: *app
+    container_name: koki-app
+    mem_limit: 384m
+    depends_on: { koki-app-db: { condition: service_healthy } }
+    environment:
+      <<: *env
+      AUTORUN_ENABLED: "true"
+      HEALTHCHECK_PATH: /up
+      # Delivery note photos are shrunk on the device; the server accepts up to config('staff.photo_max_kb').
+      PHP_UPLOAD_MAX_FILE_SIZE: 12M
+      PHP_POST_MAX_SIZE: 16M
+      NGINX_CLIENT_MAX_BODY_SIZE: 16M
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=n8n_default
+      - traefik.http.routers.kokiapp.rule=Host(`${APP_HOST}`)
+      - traefik.http.routers.kokiapp.tls=true
+      - traefik.http.routers.kokiapp.entrypoints=web,websecure
+      - traefik.http.routers.kokiapp.tls.certresolver=mytlschallenge
+      - traefik.http.routers.kokiapp.middlewares=kokiapp@docker
+      - traefik.http.services.kokiapp.loadbalancer.server.port=8080
+      - traefik.http.middlewares.kokiapp.headers.SSLRedirect=true
+      - traefik.http.middlewares.kokiapp.headers.STSSeconds=31536000
+      - traefik.http.middlewares.kokiapp.headers.contentTypeNosniff=true
+      - traefik.http.middlewares.kokiapp.headers.forceSTSHeader=true
+      - traefik.http.middlewares.kokiapp.headers.customFrameOptionsValue=SAMEORIGIN
+    networks: [internal, web]
+
+  # Sends inputs to Odoo. Odoo calls can be slow, so a job may run up to 4 minutes; DB_QUEUE_RETRY_AFTER
+  # in .env must stay above --timeout or a running job is handed out a second time.
+  koki-app-queue:
+    <<: *app
+    container_name: koki-app-queue
+    mem_limit: 256m
+    depends_on: { koki-app: { condition: service_healthy } }
+    environment: *env
+    command: ["php", "artisan", "queue:work", "--sleep=3", "--timeout=240", "--max-time=3600"]
+    stop_signal: SIGTERM
+    stop_grace_period: 250s
+    healthcheck:
+      test: ["CMD", "healthcheck-queue"]
+      start_period: 10s
+
+  # Syncs from Odoo: receipts every 5 minutes, products and suppliers hourly (routes/console.php). One only.
+  koki-app-scheduler:
+    <<: *app
+    container_name: koki-app-scheduler
+    mem_limit: 192m
+    depends_on: { koki-app: { condition: service_healthy } }
+    environment: *env
+    command: ["php", "artisan", "schedule:work"]
+    stop_signal: SIGTERM
+    healthcheck:
+      test: ["CMD", "healthcheck-schedule"]
+      start_period: 10s
+
+networks:
+  internal:
+  web: { external: true, name: n8n_default }
+
+volumes:
+  koki_app_db:
+  # Private delivery note photos and Laravel's working files; shared because the queue attaches photos to Odoo.
+  koki_app_storage:

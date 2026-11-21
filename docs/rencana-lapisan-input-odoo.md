@@ -92,6 +92,10 @@ Setelah F4, lanjut ke QR order + KDS di atas fondasi yang sama.
 - User integrasi tidak diberi hak membuat produk/kontak (Odoo 20 punya grup "Products / Create"). Master data dibuat di Odoo oleh back office.
 - Sisa F0 di luar kode: rapikan master data sungguhan (produk, satuan, supplier, BoM) dan buat gudang serta lokasi scrap per outlet.
 
+## Deploy aplikasi staging (21 Nov 2026)
+
+Aplikasi disiapkan sebagai project Docker `koki-app` di VPS yang sama dengan Odoo staging (`deploy/app-staging`): web, worker antrean, penjadwal, dan PostgreSQL sendiri, di belakang Traefik project n8n. Kode dikirim per commit lewat SSH dan di-build di VPS, tanpa registry atau GitHub. Sebelum dibuka ke internet: pendaftaran akun lewat web ditutup (user baru dulu otomatis berperan `back_office`), akun dan staf dibuat lewat perintah dengan password dan PIN acak, dan header proxy hanya dipercaya dari jaringan privat. Seluruh tes lulus di PostgreSQL 16. Menunggu: record DNS `resto-staging`, akses SSH ke VPS, dan `.env` server.
+
 ## Keputusan struktur perusahaan Odoo 20 (14 Nov 2026)
 
 Sumber: ekspor hanya-baca Odoo 12 (`php artisan odoo12:ekspor`), 15 perusahaan di bawah PT KOKI.

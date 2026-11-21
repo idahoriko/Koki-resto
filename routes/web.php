@@ -15,9 +15,8 @@ use App\Http\Middleware\ResolveStaffDevice;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::get('/', function () {
-    return Inertia::render('Welcome');
-})->name('home');
+// Back office starts at the approval inbox; staff devices open /staf.
+Route::redirect('/', '/persetujuan')->name('home');
 
 Route::get('dashboard', function () {
     return Inertia::render('Dashboard');

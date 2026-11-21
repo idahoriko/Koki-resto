@@ -1,18 +1,10 @@
 <?php
 
-namespace Tests\Feature;
+it('sends the root page to the back office inbox, which asks guests to log in', function () {
+    $this->get('/')->assertRedirect('/persetujuan');
+    $this->get('/persetujuan')->assertRedirect('/login');
+});
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
-
-class ExampleTest extends TestCase
-{
-    use RefreshDatabase;
-
-    public function test_returns_a_successful_response()
-    {
-        $response = $this->get('/');
-
-        $response->assertStatus(200);
-    }
-}
+it('answers the health check used by the container', function () {
+    $this->get('/up')->assertOk();
+});

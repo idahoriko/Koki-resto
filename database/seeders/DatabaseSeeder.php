@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Console\Commands\KokiSiapkan;
 use App\Models\Outlet;
 use App\Models\Product;
 use App\Models\StaffMember;
@@ -13,7 +14,8 @@ use Illuminate\Database\Seeder;
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Local development data only. Outlet and Odoo ids are examples.
+     * Local development data only: example Odoo ids and well-known passwords and PINs.
+     * Never run on a server; use `php artisan koki:siapkan` and `koki:staf` there.
      */
     public function run(): void
     {
@@ -24,11 +26,7 @@ class DatabaseSeeder extends Seeder
             // `php artisan odoo:sinkron-outlet` can link them. With the fake Odoo driver,
             // example Odoo ids are filled in so the local flow works without a server.
             $fake = config('odoo.driver') === 'fake';
-            $outlets = collect([
-                ['Obonk Solo', 'Obonk'], ['Obonk Bali', 'Obonk'], ['Obonk Buaran', 'Obonk'], ['Obonk Jatiwaringin', 'Obonk'],
-                ['Bebek H. Slamet Jatiwaringin', 'Bebek H. Slamet'], ['Bebek H. Slamet Buaran', 'Bebek H. Slamet'],
-                ['Bebek H. Slamet Kartini', 'Bebek H. Slamet'],
-            ])->map(fn ($o, $i) => Outlet::firstOrCreate(['name' => $o[0]], ['brand' => $o[1]] + ($fake ? [
+            $outlets = collect(KokiSiapkan::OUTLETS)->map(fn ($o, $i) => Outlet::firstOrCreate(['name' => $o[0]], ['brand' => $o[1]] + ($fake ? [
                 'odoo_company_id' => 2 + $i, 'odoo_stock_location_id' => 8 + $i, 'odoo_scrap_location_id' => 16,
             ] : [])));
 
