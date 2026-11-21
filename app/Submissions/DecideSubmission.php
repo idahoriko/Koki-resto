@@ -14,14 +14,23 @@ use Illuminate\Validation\ValidationException;
  */
 class DecideSubmission
 {
+    public function __construct(private StockCountBaseline $baseline) {}
+
     public function approve(Submission $submission, User $by, array $payloadChanges = []): Submission
     {
         return DB::transaction(function () use ($submission, $by, $payloadChanges) {
             $fresh = $this->lockHeld($submission);
 
-            // The count is applied as differences against Odoo's stock at count time, so that stock must be known.
-            if ($fresh->type === SubmissionType::StockCount && ! isset($fresh->payload['snapshot_at'])) {
-                throw ValidationException::withMessages(['submission' => 'Stok Odoo saat hitung ini belum terbaca. Coba lagi beberapa menit lagi.']);
+            // The count is applied as differences against Odoo's stock at count time, so that stock must be known,
+            // every stock input recorded before it must be settled, and the difference is worked out on that basis.
+            if ($fresh->type === SubmissionType::StockCount) {
+                if (! isset($fresh->payload['snapshot_at'])) {
+                    throw ValidationException::withMessages(['submission' => 'Stok Odoo saat hitung ini belum terbaca. Coba lagi beberapa menit lagi.']);
+                }
+                if ($blockers = $this->baseline->blockerLabels($fresh)) {
+                    throw ValidationException::withMessages(['submission' => 'Putuskan dulu input yang dicatat sebelum hitung ini: '.implode('; ', $blockers).'.']);
+                }
+                $payloadChanges = [...$this->baseline->rebased($fresh), ...$payloadChanges];
             }
 
             $fresh->forceFill([

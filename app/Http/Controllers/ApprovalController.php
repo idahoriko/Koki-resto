@@ -6,6 +6,7 @@ use App\Models\Submission;
 use App\Models\Supplier;
 use App\Staff\SubmissionSummary;
 use App\Submissions\DecideSubmission;
+use App\Submissions\StockCountBaseline;
 use App\Submissions\SubmissionStatus;
 use App\Submissions\SubmissionType;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +21,8 @@ use Inertia\Response;
 /** Back office approval inbox (layout E). */
 class ApprovalController extends Controller
 {
+    public function __construct(private StockCountBaseline $baseline) {}
+
     public function index(): Response
     {
         Gate::authorize('decide-submissions');
@@ -86,6 +89,12 @@ class ApprovalController extends Controller
     private function present(Submission $s, int $outletWeekWaste, Collection $suppliers): array
     {
         $p = $s->payload;
+        // A count is shown as it will be applied: on Odoo with every input recorded before it (StockCountBaseline).
+        $blockedBy = [];
+        if ($s->type === SubmissionType::StockCount && isset($p['snapshot_at'])) {
+            $blockedBy = $this->baseline->blockerLabels($s);
+            $p = $this->baseline->rebased($s);
+        }
         $threshold = config('odoo.waste_approval_threshold');
         $qty = fn ($v) => SubmissionSummary::qty($v ?? 0);
         $lines = collect($p['lines'] ?? []);
@@ -150,8 +159,11 @@ class ApprovalController extends Controller
                 'uom' => $l['uom'],
                 'value' => $l['estimated_value'] ?? null,
             ])->all() : null,
-            // A count is approved against Odoo's stock at count time, read by SnapshotStockCount.
-            'ready' => $s->type !== SubmissionType::StockCount || isset($p['snapshot_at']),
+            // A count is approved against Odoo's stock at count time, read by SnapshotStockCount, once every input
+            // recorded before it is settled.
+            'ready' => $s->type !== SubmissionType::StockCount || (isset($p['snapshot_at']) && ! $blockedBy),
+            'blocked_by' => $blockedBy,
+            'count_adjustments' => $p['adjustments'] ?? [],
             'count_lines' => $s->type === SubmissionType::StockCount ? $lines->map(fn ($l) => [
                 'product' => $l['product_name'],
                 'uom' => $l['uom'],

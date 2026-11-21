@@ -96,6 +96,10 @@ Setelah F4, lanjut ke QR order + KDS di atas fondasi yang sama.
 
 Aplikasi disiapkan sebagai project Docker `koki-app` di VPS yang sama dengan Odoo staging (`deploy/app-staging`): web, worker antrean, penjadwal, dan PostgreSQL sendiri, di belakang Traefik project n8n. Kode dikirim per commit lewat SSH dan di-build di VPS, tanpa registry atau GitHub. Sebelum dibuka ke internet: pendaftaran akun lewat web ditutup (user baru dulu otomatis berperan `back_office`), akun dan staf dibuat lewat perintah dengan password dan PIN acak, dan header proxy hanya dipercaya dari jaringan privat. Seluruh tes lulus di PostgreSQL 16. Menunggu: record DNS `resto-staging`, akses SSH ke VPS, dan `.env` server.
 
+## Temuan pilot Obonk Solo (21 Nov 2026)
+
+Uji coba pertama di staging dengan satu HP dan staf uji: terima barang, waste, hitung stok, dan minta barang masuk ke Odoo tanpa error. Satu bug ditemukan dan diperbaiki: waste 1,4 kg dicatat dan **ditahan** sebelum hitung stok, lalu keduanya disetujui. Hitung stok membandingkan dengan stok Odoo yang belum dipotong waste itu, sehingga waste terpotong dua kali (stok −0,4 kg, seharusnya 1 kg). Hal yang sama berlaku untuk terima barang yang tertunda dan hitung stok yang berurutan. Sekarang hitung stok hanya bisa disetujui setelah input yang dicatat sebelum jam hitung diputuskan, dan selisihnya dihitung ulang terhadap stok Odoo yang memuat input-input itu. Bila waste ditolak, kekurangannya tetap muncul sebagai selisih hitung.
+
 ## Keputusan struktur perusahaan Odoo 20 (14 Nov 2026)
 
 Sumber: ekspor hanya-baca Odoo 12 (`php artisan odoo12:ekspor`), 15 perusahaan di bawah PT KOKI.

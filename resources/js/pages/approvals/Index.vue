@@ -24,6 +24,8 @@ type Item = {
     suppliers: { id: number; name: string }[] | null;
     request_lines: { product: string; quantity: number; uom: string; value: number | null }[] | null;
     ready: boolean;
+    blocked_by: string[];
+    count_adjustments: string[];
     count_lines: CountLine[] | null;
 };
 
@@ -197,6 +199,24 @@ function reject() {
                     <p v-if="selected.count_lines" class="text-xs text-muted-foreground">
                         Saat disetujui, selisih ini diterapkan ke stok Odoo saat ini, sehingga penjualan setelah jam hitung tetap terhitung.
                     </p>
+                    <div v-if="selected.count_adjustments.length" class="rounded-lg bg-muted/40 p-3 text-xs">
+                        <p class="font-medium">Stok Odoo di tabel sudah disesuaikan dengan input yang dicatat sebelum hitung:</p>
+                        <ul class="mt-1 list-disc pl-4 text-muted-foreground">
+                            <li v-for="a in selected.count_adjustments" :key="a">{{ a }}</li>
+                        </ul>
+                    </div>
+                    <div
+                        v-if="selected.blocked_by.length"
+                        class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/40"
+                    >
+                        <p class="font-medium">Putuskan dulu input yang dicatat sebelum hitung ini:</p>
+                        <ul class="mt-1 list-disc pl-5">
+                            <li v-for="b in selected.blocked_by" :key="b">{{ b }}</li>
+                        </ul>
+                        <p class="mt-1 text-xs text-muted-foreground">
+                            Selisih hitung baru bisa dihitung dengan benar setelah semuanya masuk Odoo atau ditolak.
+                        </p>
+                    </div>
 
                     <p v-if="selected.note" class="rounded-lg border-l-4 border-[#F2B33D] bg-muted/40 p-3 text-sm">
                         Catatan staf: {{ selected.note }}
@@ -262,7 +282,7 @@ function reject() {
                         <InputError :message="form.errors.note" />
                     </div>
 
-                    <p v-if="!selected.ready" class="text-sm text-muted-foreground">
+                    <p v-if="!selected.ready && !selected.blocked_by.length" class="text-sm text-muted-foreground">
                         Stok Odoo saat hitung ini sedang dibaca. Muat ulang halaman sebentar lagi untuk melihat selisihnya.
                     </p>
                     <div class="flex flex-wrap gap-2">

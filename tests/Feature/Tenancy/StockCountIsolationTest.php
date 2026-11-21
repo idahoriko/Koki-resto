@@ -1,6 +1,9 @@
 <?php
 
+use App\Models\Outlet;
 use App\Models\Submission;
+use App\Tenancy\CurrentTenant;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -36,4 +39,22 @@ it('does not show or decide another tenant\'s count', function () {
     $this->actingAs($this->a['user'])->post("/persetujuan/{$foreign->id}/setujui")->assertNotFound();
 
     expect(Submission::withoutTenancy()->find($foreign->id)->status->value)->toBe('held');
+});
+
+it('is not held back or shifted by inputs of another outlet or another tenant', function () {
+    $otherOutlet = app(CurrentTenant::class)->run($this->a['tenant']->id, fn () => Outlet::factory()->create(['tenant_id' => $this->a['tenant']->id]));
+    $waste = ['product_id' => 1, 'odoo_product_id' => 42, 'product_name' => 'Tenderloin', 'uom' => 'kg', 'quantity' => 1.4, 'unit_cost' => 185000, 'estimated_value' => 259000];
+    $earlier = Carbon::now()->subMinutes(5);
+    foreach ([
+        makeSubmission($this->a, ['type' => 'waste', 'status' => 'held', 'outlet_id' => $otherOutlet->id, 'payload' => $waste]),
+        makeSubmission($this->b, ['type' => 'waste', 'status' => 'held', 'payload' => $waste]),
+        makeSubmission($this->b, ['type' => 'waste', 'status' => 'sent', 'payload' => $waste]),
+    ] as $s) {
+        $s->forceFill(['created_at' => $earlier, 'sent_at' => $s->status->value === 'sent' ? now() : null])->save();
+    }
+    $count = makeStockCount($this->a, [42 => 10, 43 => 0]);
+
+    $this->actingAs($this->a['user'])->post("/persetujuan/{$count->id}/setujui")->assertSessionHasNoErrors();
+
+    expect(Submission::withoutTenancy()->find($count->id)->payload['lines'][0])->toMatchArray(['system_qty' => 10, 'difference' => -2]);
 });
