@@ -30,7 +30,7 @@ function stockInput(array $t, string $type, string $created, string $status, ?st
             'lines' => [['move_id' => 70, 'product_id' => 42, 'product' => 'Tenderloin', 'uom' => 'kg', 'ordered' => 2, 'received' => 2, 'difference' => 0]]],
     };
     $s = makeSubmission($t, ['type' => $type, 'status' => $status, 'payload' => $payload, ...$attrs]);
-    $s->forceFill(['created_at' => Carbon::parse($created, 'UTC'), 'sent_at' => $sent ? Carbon::parse($sent, 'UTC') : null])->save();
+    $s->forceFill(['created_at' => Carbon::parse($created, 'UTC'), 'recorded_at' => Carbon::parse($created, 'UTC'), 'sent_at' => $sent ? Carbon::parse($sent, 'UTC') : null])->save();
 
     return $s;
 }

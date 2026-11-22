@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Staff\Concerns\AnswersSave;
 use App\Models\ExpectedReceipt;
 use App\Odoo\Sync\SyncExpectedReceipts;
 use App\Submissions\RecordSubmission;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -15,6 +17,8 @@ use Inertia\Response;
 
 class ReceiptController extends Controller
 {
+    use AnswersSave;
+
     public function index(Request $request): Response
     {
         $device = $request->attributes->get('device');
@@ -58,7 +62,7 @@ class ReceiptController extends Controller
         ]);
     }
 
-    public function store(Request $request, int $receipt, RecordSubmission $record): RedirectResponse
+    public function store(Request $request, int $receipt, RecordSubmission $record): JsonResponse|RedirectResponse
     {
         $device = $request->attributes->get('device');
         $staff = $request->attributes->get('staff');
@@ -77,6 +81,8 @@ class ReceiptController extends Controller
             'photo.required' => 'Foto surat jalan atau nota wajib dilampirkan.',
         ], ['photo' => 'foto surat jalan', 'lines.*.received' => 'jumlah diterima']);
 
+        $recordedAt = $this->recordedAt($request);
+
         // Named after the client_ref, so a retried upload replaces the same file instead of adding one.
         $file = $request->file('photo');
         $path = $file->storeAs(
@@ -86,9 +92,10 @@ class ReceiptController extends Controller
         );
 
         try {
-            [$submission] = $record->handle([
+            [$submission, $created] = $record->handle([
                 'client_ref' => $data['client_ref'],
                 'type' => 'receipt',
+                'recorded_at' => $recordedAt,
                 'outlet_id' => $device->outlet_id,
                 'staff_member_id' => $staff->id,
                 'payload' => [
@@ -112,14 +119,11 @@ class ReceiptController extends Controller
         if (array_filter($p['lines'], fn ($l) => $l['received'] < $l['ordered'])) {
             $notice .= ' Kekurangannya menjadi kiriman susulan.';
         }
-
-        if ($device->isTablet()) {
-            $request->session()->forget('staff');
-
-            return redirect()->route('staf.login')->with('notice', $notice);
+        if (isset($p['before_count'])) {
+            $notice .= ' Dicatat sebelum hitung stok yang sudah disetujui, jadi diperiksa back office dulu.';
         }
 
-        return redirect()->route('staf.home')->with('notice', $notice);
+        return $this->saved($request, $submission, $created, $notice);
     }
 
     private function frame(Request $request): array

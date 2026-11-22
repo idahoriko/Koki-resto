@@ -97,6 +97,17 @@ Setelah F4, lanjut ke QR order + KDS di atas fondasi yang sama.
 
 Aplikasi disiapkan sebagai project Docker `koki-app` di VPS yang sama dengan Odoo staging (`deploy/app-staging`): web, worker antrean, penjadwal, dan PostgreSQL sendiri, di belakang Traefik project n8n. Kode dikirim per commit lewat SSH dan di-build di VPS, tanpa registry atau GitHub. Sebelum dibuka ke internet: pendaftaran akun lewat web ditutup (user baru dulu otomatis berperan `back_office`), akun dan staf dibuat lewat perintah dengan password dan PIN acak, dan header proxy hanya dipercaya dari jaringan privat. Seluruh tes lulus di PostgreSQL 16. Menunggu: record DNS `resto-staging`, akses SSH ke VPS, dan `.env` server.
 
+## Mode offline, fase 1 (23 Nov 2026)
+
+Catat waste dan Terima barang kini tersimpan di HP/tablet bila sinyal hilang saat menyimpan, lalu terkirim otomatis begitu ada sinyal, tanpa dobel (`client_ref`). Keputusan:
+
+- **Lingkup.** Hanya waste dan terima barang. Hitung stok dan Minta barang tetap memakai draf di perangkat dan butuh sinyal saat dikirim, karena hitung stok dibandingkan dengan stok Odoo saat dikirim.
+- **Belum ada cache halaman.** Form harus sudah terbuka sebelum masuk area tanpa sinyal. Cache halaman (service worker) menjadi fase 2 bila pilot menunjukkan perlu; di tablet bersama, halaman yang di-cache bisa memuat sesi staf sebelumnya.
+- **Kartu staf.** Setiap input yang tertahan membawa "kartu staf" dari saat PIN dimasukkan (bertanda tangan, terikat ke satu perangkat, berlaku 72 jam). Input tercatat atas nama pencatatnya walau terkirim setelah tablet dipakai orang lain. Kartu gugur bila perangkat dicabut, staf nonaktif atau pindah outlet, atau PIN diganti.
+- **Waktu dicatat.** Disimpan terpisah dari waktu masuk server (`recorded_at`), dihitung dari umur input menurut jam perangkat, sehingga jam HP yang salah tidak berpengaruh. Persetujuan menampilkan keduanya bila berbeda.
+- **Urutan hitung stok** memakai waktu dicatat. Input terlambat yang dicatat sebelum hitung stok yang masih ditahan menjadi penghalang dan ikut dihitung ulang. Yang dicatat sebelum hitung stok yang **sudah disetujui** ditahan untuk back office dengan peringatan, karena stok fisiknya sudah terhitung. Untuk waste, biasanya ditolak. Untuk terima barang, disetujui (PO tetap diterima di Odoo) lalu barangnya dihitung ulang. Penerimaan yang ditolak kembali ke daftar kiriman.
+- **Tablet bersama** yang menyimpan tanpa sinyal langsung menutup layar sampai staf keluar, supaya orang berikutnya masuk dengan PIN sendiri.
+
 ## Temuan pilot Obonk Solo (21 Nov 2026)
 
 Uji coba pertama di staging dengan satu HP dan staf uji: terima barang, waste, hitung stok, dan minta barang masuk ke Odoo tanpa error. Satu bug ditemukan dan diperbaiki: waste 1,4 kg dicatat dan **ditahan** sebelum hitung stok, lalu keduanya disetujui. Hitung stok membandingkan dengan stok Odoo yang belum dipotong waste itu, sehingga waste terpotong dua kali (stok −0,4 kg, seharusnya 1 kg). Hal yang sama berlaku untuk terima barang yang tertunda dan hitung stok yang berurutan. Sekarang hitung stok hanya bisa disetujui setelah input yang dicatat sebelum jam hitung diputuskan, dan selisihnya dihitung ulang terhadap stok Odoo yang memuat input-input itu. Bila waste ditolak, kekurangannya tetap muncul sebagai selisih hitung.

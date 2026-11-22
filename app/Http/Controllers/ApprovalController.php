@@ -143,7 +143,16 @@ class ApprovalController extends Controller
                     isset($p['estimated_value']) ? ['Perkiraan nilai', self::rupiah((int) $p['estimated_value'])] : null,
                 ])),
             ],
-            SubmissionType::Receipt => ['Terima barang', null, []],
+            // Held only when recorded before an approved count (RecordSubmission).
+            SubmissionType::Receipt => [
+                'Penerimaan '.($p['origin'] ?? $p['picking_name'] ?? ''),
+                null,
+                array_values(array_filter([
+                    ['Supplier', $p['supplier'] ?? '-'],
+                    ['Barang', (string) $lines->count()],
+                    ! empty($p['differences']) ? ['Beda dari pesanan', $p['differences'].' barang'] : null,
+                ])),
+            ],
         };
 
         return [
@@ -162,7 +171,12 @@ class ApprovalController extends Controller
             'photo_url' => isset($p['photo_path']) ? route('approvals.photo', $s->id) : null,
             'outlet' => $s->outlet?->name,
             'who' => $s->staffMember?->name ?? 'Back office',
-            'at' => $s->created_at->timezone(config('app.display_timezone'))->translatedFormat('j M, H.i'),
+            // When staff recorded it, and when it arrived if it waited on the device without signal.
+            'at' => $s->recorded_at->timezone(config('app.display_timezone'))->translatedFormat('j M, H.i'),
+            'arrived' => $s->created_at->diffInMinutes($s->recorded_at, true) > 5
+                ? $s->created_at->timezone(config('app.display_timezone'))->translatedFormat('j M, H.i')
+                : null,
+            'before_count' => $p['before_count'] ?? null,
             'facts' => $facts,
             'needs_supplier' => $s->type === SubmissionType::PurchaseRequest,
             'suppliers' => $s->type === SubmissionType::PurchaseRequest

@@ -15,6 +15,10 @@ return [
 
     'device_cookie' => 'koki_device',
 
+    // How long the staff pass from a PIN sign-in stays good for inputs kept on the device without signal
+    // (App\Staff\StaffPass). An input older than this cannot be sent and shows as failed on the device.
+    'pass_hours' => (int) env('STAFF_PASS_HOURS', 72),
+
     // Delivery note and waste photos. Stored privately, then attached to the Odoo document by the push job.
     'photo_disk' => env('STAFF_PHOTO_DISK', 'local'),
     'photo_max_kb' => 8192,

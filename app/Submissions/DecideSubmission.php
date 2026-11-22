@@ -3,6 +3,7 @@
 namespace App\Submissions;
 
 use App\Jobs\PushSubmissionToOdoo;
+use App\Models\ExpectedReceipt;
 use App\Models\Submission;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +59,12 @@ class DecideSubmission
                 'decided_at' => now(),
                 'decision_note' => $note,
             ])->save();
+
+            // A held delivery (recorded before an approved count) goes back to the open list, so it can be
+            // recorded again once back office has sorted it out.
+            if ($fresh->type === SubmissionType::Receipt) {
+                ExpectedReceipt::where('submission_id', $fresh->id)->update(['submission_id' => null]);
+            }
 
             return $fresh;
         });

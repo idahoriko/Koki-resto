@@ -33,8 +33,19 @@ class RecordSubmission
 
         $type = SubmissionType::from($data['type']);
         $outlet = Outlet::findOrFail($data['outlet_id'] ?? null);
+        $data['recorded_at'] ??= now();
         $data['payload'] = $this->normalizePayload($type, $data['payload'], $outlet);
-        $status = $this->needsApproval($type, $data['payload']) ? SubmissionStatus::Held : SubmissionStatus::Pending;
+
+        // Kept on a device without signal and recorded before a count that is already approved: the count saw the
+        // physical stock with this input, so applying it as well would count it twice. Back office decides.
+        if (in_array($type, [SubmissionType::Waste, SubmissionType::Receipt], true)
+            && ($count = $this->approvedCountAfter($outlet->id, $data['recorded_at']))) {
+            $data['payload']['before_count'] = StockCountBaseline::describe($count);
+        }
+
+        $status = isset($data['payload']['before_count']) || $this->needsApproval($type, $data['payload'])
+            ? SubmissionStatus::Held
+            : SubmissionStatus::Pending;
 
         try {
             $submission = DB::transaction(function () use ($data, $type, $status) {
@@ -272,6 +283,17 @@ class RecordSubmission
         }
 
         return $value;
+    }
+
+    /** The latest stock count of the outlet, approved (or already in Odoo), that was recorded after $recordedAt. */
+    private function approvedCountAfter(int $outletId, Carbon $recordedAt): ?Submission
+    {
+        return Submission::where('outlet_id', $outletId)
+            ->where('type', SubmissionType::StockCount)
+            ->whereIn('status', [SubmissionStatus::Pending, SubmissionStatus::Sending, SubmissionStatus::Sent, SubmissionStatus::Failed])
+            ->where('recorded_at', '>', $recordedAt)
+            ->latest('recorded_at')
+            ->first();
     }
 
     /** Marks the delivery as recorded in the same transaction; a second device racing for it loses. */

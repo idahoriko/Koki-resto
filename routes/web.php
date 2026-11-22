@@ -41,6 +41,8 @@ Route::middleware(['auth'])->group(function () {
 Route::prefix('staf')->name('staf.')->group(function () {
     Route::get('pasang', [PairingController::class, 'show'])->name('pair');
     Route::post('pasang', [PairingController::class, 'store'])->middleware('throttle:5,1')->name('pair.store');
+    // A device that kept inputs without signal past the session lifetime gets a fresh session and CSRF token here.
+    Route::get('sinyal', fn () => response()->noContent())->name('signal');
 
     Route::middleware(ResolveStaffDevice::class)->group(function () {
         Route::get('/', [SessionController::class, 'create'])->name('login');

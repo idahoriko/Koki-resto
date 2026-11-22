@@ -33,6 +33,7 @@ composer install && npm install
 php artisan migrate:fresh --seed   # data contoh PT Koki, dua outlet Obonk
 composer run dev                   # server, queue worker, dan Vite
 php artisan test
+npm run test:js                    # tes unit front-end (vitest), mis. antrean perangkat
 ```
 
 ## Peta kode
@@ -49,6 +50,7 @@ php artisan test
 - `deploy/app-staging/`: aplikasi ini di VPS yang sama (project Docker `koki-app`: web, worker antrean, penjadwal, PostgreSQL), di belakang Traefik project n8n. `deploy.sh user@host [commit]` mengirim `git archive` satu commit lalu build di VPS; `.env` server ada di `/opt/koki-resto/.env`. Aplikasi mempercayai header proxy hanya dari alamat privat (`bootstrap/app.php`). Tidak ada pendaftaran akun lewat web: akun dibuat `php artisan koki:siapkan` (PT Koki, 7 outlet, akun back office dengan password acak sekali tampil) dan staf lewat `php artisan koki:staf` (PIN acak). **Seeder hanya untuk lokal**: berisi password dan PIN contoh.
 - `app/Jobs/PushSubmissionToOdoo.php`: pengiriman dengan retry dan backoff.
 - Layar staf (`/staf`, `app/Http/Controllers/Staff`, `resources/js/pages/staf`): perangkat dikenali dari cookie `koki_device` hasil kode pemasangan (`ResolveStaffDevice`), staf masuk dengan PIN (`EnsureStaffSignedIn`). Tablet bersama terkunci lagi setelah setiap input. Tenant dan outlet selalu diambil dari perangkat, tidak pernah dari browser.
+- Mode offline fase 1 (Catat waste, Terima barang): simpan selalu lewat antrean perangkat `resources/js/lib/outbox.ts` (IndexedDB, foto sebagai Blob), dikirim lagi oleh `useOutbox` di `StaffLayout` (saat halaman dibuka, event `online`, tiap 30 detik), berurutan dan berhenti di item pertama yang tanpa sinyal. Item membawa **kartu staf** (`App\Staff\StaffPass`, HMAC: perangkat, staf, waktu masuk, sidik `pin_hash`; berlaku `config('staff.pass_hours')`) di header `X-Staff-Pass`: `EnsureStaffSignedIn` memakai kartu saja untuk POST itu (sesi diabaikan), jadi input terlambat tercatat atas nama pencatatnya walau tablet sudah dipakai orang lain. `age_seconds` dari jam perangkat → `submissions.recorded_at` (tidak sebelum staf masuk). JSON: `{client_ref, status, notice, locked}`; tablet hanya dikunci bila staf di sesi = pencatat (`Concerns\AnswersSave`). 419 → `GET /staf/sinyal` lalu kirim ulang. Tablet yang menyimpan tanpa sinyal menutup layar (`lib/staffLock.ts`) sampai staf keluar. Hitung stok dan Minta barang tetap memakai draf dan butuh sinyal saat dikirim. Urutan hitung stok (`StockCountBaseline`) memakai `recorded_at`; input waste/terima yang dicatat sebelum hitung stok yang **sudah disetujui** ditahan dengan `before_count` (`RecordSubmission`), dan penerimaan yang ditolak dikembalikan ke daftar (`DecideSubmission`). Belum ada cache halaman (service worker): form harus sudah terbuka sebelum sinyal hilang.
 - Back office `/perangkat`: daftarkan HP/tablet, buat kode pemasangan, cabut akses.
 - Back office `/persetujuan` (layout E): input `held` disetujui (→ `pending`, job dikirim) atau ditolak dengan alasan (→ `rejected`) lewat `App\Submissions\DecideSubmission`, dengan baris dikunci agar tidak diputuskan dua kali. Hak akses lewat gate `decide-submissions` (role `back_office`/`admin`). Keputusan tercatat di `decided_by`, `decided_at`, `decision_note`.
 - Waktu disimpan UTC; tampilan dan batas "hari ini"/"minggu ini" memakai `config('app.display_timezone')` (WIB).
@@ -62,7 +64,7 @@ php artisan test
 ## Belum dibangun
 
 - Notifikasi selisih penerimaan ke purchasing (sekarang hanya tercatat di Notes penerimaan Odoo dan payload).
-- Mode offline (antrean di perangkat). `client_ref` sudah dibuat di perangkat, jadi kirim ulang aman.
+- Mode offline fase 2: membuka halaman staf tanpa sinyal (cache halaman/service worker), dengan memperhatikan sesi tablet bersama.
 - Daftar barang yang wajib dihitung per outlet (sekarang semua produk aktif tenant; hitung boleh sebagian).
 - Kelola staf dan PIN dari back office.
 - Saran supplier per barang dari `product.supplierinfo` saat persetujuan minta barang; purchasing belum bisa mengubah jumlah di aplikasi (ubah di RFQ Odoo).

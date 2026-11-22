@@ -28,7 +28,9 @@ class ResolveStaffDevice
         if (! $device) {
             $request->session()->forget('staff');
 
-            return redirect()->route('staf.pair');
+            return $request->expectsJson()
+                ? response()->json(['message' => 'HP atau tablet ini belum terdaftar atau aksesnya dicabut. Hubungi back office.'], 401)
+                : redirect()->route('staf.pair');
         }
 
         $this->tenant->set($device->tenant_id);

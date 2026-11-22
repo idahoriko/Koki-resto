@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Staff\Concerns\AnswersSave;
 use App\Models\Product;
 use App\Staff\SubmissionSummary;
 use App\Submissions\RecordSubmission;
 use App\Submissions\SubmissionStatus;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -17,6 +19,8 @@ use Inertia\Response;
 
 class WasteController extends Controller
 {
+    use AnswersSave;
+
     public function create(Request $request): Response
     {
         $device = $request->attributes->get('device');
@@ -38,7 +42,7 @@ class WasteController extends Controller
         ]);
     }
 
-    public function store(Request $request, RecordSubmission $record): RedirectResponse
+    public function store(Request $request, RecordSubmission $record): JsonResponse|RedirectResponse
     {
         $device = $request->attributes->get('device');
         $staff = $request->attributes->get('staff');
@@ -57,6 +61,8 @@ class WasteController extends Controller
             'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.config('staff.photo_max_kb')],
         ], [], ['product_id' => 'bahan', 'quantity' => 'jumlah', 'reason' => 'alasan', 'photo' => 'foto']);
 
+        $recordedAt = $this->recordedAt($request);
+
         // Named after the client_ref, so a retried upload replaces the same file instead of adding one.
         $path = null;
         if ($file = $request->file('photo')) {
@@ -68,9 +74,10 @@ class WasteController extends Controller
         }
 
         try {
-            [$submission] = $record->handle([
+            [$submission, $created] = $record->handle([
                 'client_ref' => $data['client_ref'],
                 'type' => 'waste',
+                'recorded_at' => $recordedAt,
                 'outlet_id' => $device->outlet_id,
                 'staff_member_id' => $staff->id,
                 'payload' => [
@@ -91,17 +98,12 @@ class WasteController extends Controller
 
         $p = $submission->payload;
         $notice = "Waste {$p['product_name']} ".SubmissionSummary::qty($p['quantity'])." {$p['uom']} tercatat.";
-        if ($submission->status === SubmissionStatus::Held) {
+        if (isset($p['before_count'])) {
+            $notice .= ' Dicatat sebelum hitung stok yang sudah disetujui, jadi diperiksa back office dulu.';
+        } elseif ($submission->status === SubmissionStatus::Held) {
             $notice .= ' Nilainya di atas batas, jadi menunggu persetujuan back office.';
         }
 
-        // A shared tablet locks after every input so the next person enters their own PIN.
-        if ($device->isTablet()) {
-            $request->session()->forget('staff');
-
-            return redirect()->route('staf.login')->with('notice', $notice);
-        }
-
-        return redirect()->route('staf.home')->with('notice', $notice);
+        return $this->saved($request, $submission, $created, $notice);
     }
 }

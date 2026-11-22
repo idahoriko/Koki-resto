@@ -20,6 +20,9 @@ use Illuminate\Support\Collection;
  * So: every stock input of the outlet recorded before the count must be settled (in Odoo, or rejected) before the
  * count is approved; then the snapshot is moved to "Odoo with every input before the count and none after it".
  * Which inputs the snapshot already held is recorded by SnapshotStockCount (snapshot_sent_ids).
+ *
+ * "Before the count" goes by recorded_at: an input kept on a device without signal reaches the server late but
+ * happened when staff recorded it. One that arrives after the count was approved is held instead (RecordSubmission).
  */
 class StockCountBaseline
 {
@@ -54,8 +57,8 @@ class StockCountBaseline
             ->whereIn('type', self::STOCK_TYPES)
             ->whereIn('status', self::UNSETTLED)
             ->whereKeyNot($count->id)
-            ->where('created_at', '<=', $count->created_at)
-            ->orderBy('created_at')
+            ->where('recorded_at', '<=', $count->recorded_at)
+            ->orderBy('recorded_at')
             ->get()
             ->filter(fn (Submission $x) => self::before($x, $count))
             ->values();
@@ -64,7 +67,7 @@ class StockCountBaseline
     /** @return list<string> the blockers in plain words for back office */
     public function blockerLabels(Submission $count): array
     {
-        return $this->blockers($count)->map(fn (Submission $x) => self::label($x).' ('.match ($x->status) {
+        return $this->blockers($count)->map(fn (Submission $x) => self::describe($x).' ('.match ($x->status) {
             SubmissionStatus::Held => 'menunggu persetujuan',
             SubmissionStatus::Failed => 'gagal terkirim ke Odoo',
             default => 'sedang dikirim ke Odoo',
@@ -97,7 +100,7 @@ class StockCountBaseline
                     continue;
                 }
                 $shift[$product] = ($shift[$product] ?? 0) + $sign * $qty;
-                $adjustments[] = self::label($x).': '.self::signed($sign * $qty).' '.$uoms[$product]
+                $adjustments[] = self::describe($x).': '.self::signed($sign * $qty).' '.$uoms[$product]
                     .($sign > 0 ? ' (masuk Odoo setelah stok dibaca)' : ' (dicatat setelah hitung, sudah ada di stok yang dibaca)');
             }
         }
@@ -121,16 +124,16 @@ class StockCountBaseline
             ->where('status', SubmissionStatus::Sent)
             ->whereKeyNot($count->id)
             ->where(fn ($q) => $q->where('sent_at', '>=', $snapshotAt->copy()->subSeconds($margin))
-                ->orWhere('created_at', '>=', $count->created_at->copy()->subSeconds($margin)))
-            ->orderBy('created_at')
+                ->orWhere('recorded_at', '>=', $count->recorded_at->copy()->subSeconds($margin)))
+            ->orderBy('recorded_at')
             ->get();
     }
 
     /** Recorded before the count. Ids are time-ordered (UUIDv7), which settles inputs made in the same second. */
     private static function before(Submission $x, Submission $count): bool
     {
-        return $x->created_at->lt($count->created_at)
-            || ($x->created_at->eq($count->created_at) && strcmp($x->id, $count->id) < 0);
+        return $x->recorded_at->lt($count->recorded_at)
+            || ($x->recorded_at->eq($count->recorded_at) && strcmp($x->id, $count->id) < 0);
     }
 
     /** @return array<int, float> what the input does to the Odoo stock, per Odoo product id */
@@ -153,7 +156,8 @@ class StockCountBaseline
         return $out;
     }
 
-    private static function label(Submission $x): string
+    /** An input in plain words for back office, e.g. "Waste Tenderloin 1,4 kg, dicatat 21/11 12.53". */
+    public static function describe(Submission $x): string
     {
         $p = $x->payload;
         $what = match ($x->type) {
@@ -163,7 +167,7 @@ class StockCountBaseline
             default => $x->type->value,
         };
 
-        return $what.', dicatat '.$x->created_at->timezone(config('app.display_timezone'))->format('j/n H.i');
+        return $what.', dicatat '.$x->recorded_at->timezone(config('app.display_timezone'))->format('j/n H.i');
     }
 
     private static function signed(float $qty): string

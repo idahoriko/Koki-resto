@@ -50,7 +50,7 @@ it('is not held back or shifted by inputs of another outlet or another tenant', 
         makeSubmission($this->b, ['type' => 'waste', 'status' => 'held', 'payload' => $waste]),
         makeSubmission($this->b, ['type' => 'waste', 'status' => 'sent', 'payload' => $waste]),
     ] as $s) {
-        $s->forceFill(['created_at' => $earlier, 'sent_at' => $s->status->value === 'sent' ? now() : null])->save();
+        $s->forceFill(['created_at' => $earlier, 'recorded_at' => $earlier, 'sent_at' => $s->status->value === 'sent' ? now() : null])->save();
     }
     $count = makeStockCount($this->a, [42 => 10, 43 => 0]);
 

@@ -18,6 +18,8 @@ export interface NavItem {
 
 export interface SharedData {
     name: string;
+    /** On staff pages: proof of the PIN sign-in, carried by inputs kept on the device (lib/outbox.ts). */
+    staffPass?: string | null;
     quote: { message: string; author: string };
     auth: Auth;
     flash: {

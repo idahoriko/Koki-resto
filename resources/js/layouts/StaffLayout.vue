@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { useOutbox } from '@/composables/useOutbox';
+import { offlineLock } from '@/lib/staffLock';
 import { type SharedData } from '@/types';
-import { Link, usePage } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import { ref, watch } from 'vue';
 
 const props = defineProps<{
@@ -24,6 +26,23 @@ watch(
     },
     { immediate: true },
 );
+
+// Inputs kept on this device are sent from every staff page, the sign-in screen included.
+const { waiting, failed, sending } = useOutbox({ send: true });
+
+const unlockHint = ref<string | null>(null);
+async function unlock() {
+    unlockHint.value = null;
+    try {
+        const res = await fetch('/staf/sinyal', { credentials: 'same-origin' });
+        if (!res.ok) throw new Error();
+    } catch {
+        unlockHint.value = 'Belum ada sinyal. Coba lagi sebentar lagi.';
+        return;
+    }
+    offlineLock.value = null;
+    router.post(route('staf.logout'));
+}
 </script>
 
 <template>
@@ -35,10 +54,13 @@ watch(
                 <strong>{{ props.title ?? props.outlet ?? 'KOKI Resto' }}</strong>
                 <small v-if="props.title && props.outlet">{{ props.outlet }}</small>
             </div>
-            <Link v-if="props.staffName" :href="route('staf.logout')" method="post" as="button" class="who">
-                {{ props.staffName }} · Keluar
-            </Link>
+            <Link v-if="props.staffName" :href="route('staf.logout')" method="post" as="button" class="who"> {{ props.staffName }} · Keluar </Link>
         </header>
+
+        <Link v-if="waiting || failed" :href="route('staf.home')" class="queue-band" :class="{ bad: failed && !waiting }" role="status">
+            <template v-if="waiting">{{ waiting }} input belum terkirim · {{ sending ? 'mengirim…' : 'menunggu sinyal' }}</template>
+            <template v-else>{{ failed }} input gagal terkirim · lihat di Beranda</template>
+        </Link>
 
         <main class="body">
             <slot />
@@ -49,6 +71,16 @@ watch(
         </div>
 
         <div v-if="notice" class="toast" role="status" @click="notice = null">{{ notice }}</div>
+
+        <div v-if="offlineLock" class="lock" role="alertdialog" aria-labelledby="lock-title">
+            <div class="lock-card">
+                <p id="lock-title" class="lock-title">Tersimpan di tablet</p>
+                <p>{{ offlineLock }}</p>
+                <p class="hint">Tablet terkunci supaya orang berikutnya masuk dengan PIN sendiri. Input dikirim otomatis saat ada sinyal.</p>
+                <button type="button" class="btn" @click="unlock">Masuk</button>
+                <p v-if="unlockHint" class="err">{{ unlockHint }}</p>
+            </div>
+        </div>
     </div>
 </template>
 
@@ -240,6 +272,57 @@ watch(
 .staff-app .pill.bad {
     background: var(--bad-soft);
     color: var(--bad);
+}
+.staff-app .note-kept,
+.staff-app .note-fail {
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 14px;
+    font-weight: 600;
+}
+.staff-app .note-kept {
+    background: var(--wait-soft);
+    color: var(--wait);
+}
+.staff-app .note-fail {
+    background: var(--bad-soft);
+    color: var(--bad);
+}
+.staff-app .queue-band {
+    display: block;
+    padding: 8px 16px;
+    background: var(--wait-soft);
+    color: var(--wait);
+    font-size: 13.5px;
+    font-weight: 700;
+    text-align: center;
+}
+.staff-app .queue-band.bad {
+    background: var(--bad-soft);
+    color: var(--bad);
+}
+.staff-app .lock {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: var(--arang);
+}
+.staff-app .lock-card {
+    width: 100%;
+    max-width: 420px;
+    display: grid;
+    gap: 12px;
+    background: var(--surface);
+    border-radius: 16px;
+    padding: 20px;
+    text-align: center;
+}
+.staff-app .lock-title {
+    font-size: 20px;
+    font-weight: 800;
 }
 .staff-app .toast {
     position: fixed;

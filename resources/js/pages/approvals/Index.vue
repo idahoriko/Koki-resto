@@ -19,7 +19,12 @@ type Item = {
     photo_url: string | null;
     outlet: string | null;
     who: string;
+    /** When staff recorded it. */
     at: string;
+    /** When it reached the server, if it waited on the device without signal. */
+    arrived: string | null;
+    /** Recorded before this approved count (an input that arrived late). */
+    before_count: string | null;
     facts: [string, string][];
     needs_supplier: boolean;
     suppliers: { id: number; name: string }[] | null;
@@ -155,7 +160,22 @@ function reject() {
                             {{ selected.over_threshold ? `Di atas batas ${rupiah(threshold)}` : 'Perlu persetujuan' }}
                         </span>
                         <h2 class="text-2xl font-bold">{{ selected.type_label }} · {{ selected.title }}</h2>
-                        <p class="text-sm text-muted-foreground">{{ selected.outlet }} · dicatat {{ selected.who }}, {{ selected.at }}</p>
+                        <p class="text-sm text-muted-foreground">
+                            {{ selected.outlet }} · dicatat {{ selected.who }}, {{ selected.at }}
+                            <template v-if="selected.arrived"> · masuk {{ selected.arrived }} (tertahan di perangkat tanpa sinyal)</template>
+                        </p>
+                    </div>
+
+                    <div
+                        v-if="selected.before_count"
+                        class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+                        role="alert"
+                    >
+                        <p class="font-semibold">Dicatat sebelum hitung stok yang sudah disetujui: {{ selected.before_count }}.</p>
+                        <p class="mt-1">
+                            Stok fisiknya sudah ikut terhitung, jadi menyetujui akan mengubah stok Odoo sekali lagi. Waste: biasanya ditolak. Terima
+                            barang: setujui (PO tetap perlu diterima di Odoo), lalu hitung ulang barangnya.
+                        </p>
                     </div>
 
                     <dl class="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">

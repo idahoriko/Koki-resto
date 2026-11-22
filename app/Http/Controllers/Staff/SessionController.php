@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Models\StaffMember;
+use App\Staff\StaffPass;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -59,7 +60,10 @@ class SessionController extends Controller
         $request->session()->put('staff', [
             'device_id' => $device->id,
             'member_id' => $staff->id,
+            'signed_in_at' => now()->timestamp,
             'last_activity' => now()->timestamp,
+            // Carried by inputs kept on the device without signal (App\Staff\StaffPass).
+            'pass' => StaffPass::issue($device, $staff),
         ]);
 
         return redirect()->route('staf.home')->with('notice', "Masuk sebagai {$staff->name}.");

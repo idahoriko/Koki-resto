@@ -3,7 +3,7 @@ import StaffLayout from '@/layouts/StaffLayout.vue';
 import { newClientRef } from '@/lib/clientRef';
 import { clearDraft, loadDraft, saveDraft } from '@/lib/draft';
 import { type SharedData } from '@/types';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 
 type Product = { id: number; name: string; uom: string; category: string | null };
@@ -55,10 +55,19 @@ const lineErrors = computed(() => [
     ),
 ]);
 
+const offline = ref<string | null>(null);
+
 function save() {
+    offline.value = null;
+    // Without signal Inertia raises an exception instead of a response; the draft stays on the device.
+    const stop = router.on('exception', (event) => {
+        offline.value = 'Belum terkirim karena sinyal putus. Hitungan tetap tersimpan di HP; tekan Kirim lagi saat ada sinyal.';
+        event.preventDefault();
+    });
     const lines = filled.value.map((p) => ({ product_id: p.id, counted: Number(parse(counts.value[p.id])) }));
     form.transform((d) => ({ ...d, lines })).post(route('staf.count.store'), {
         preserveScroll: true,
+        onFinish: () => stop(),
         onSuccess: (visit) => {
             // Only drop the draft when the server confirms this exact count was stored (not when the PIN lock
             // sent us to the login screen instead).
@@ -71,6 +80,8 @@ function save() {
 <template>
     <StaffLayout title="Hitung stok" :outlet="device.outlet" :staff-name="staff.name" :back="route('staf.home')">
         <Head title="Hitung stok" />
+
+        <div v-if="offline" class="note-fail" role="alert">{{ offline }}</div>
 
         <div class="note"><b>Hitung buta.</b> Stok di sistem sengaja disembunyikan. Selisihnya diperiksa back office.</div>
         <p v-if="restored" class="hint">Melanjutkan hitungan yang belum terkirim di perangkat ini.</p>

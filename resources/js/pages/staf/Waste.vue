@@ -2,7 +2,10 @@
 import PhotoField from '@/components/staf/PhotoField.vue';
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { newClientRef } from '@/lib/clientRef';
-import { Head, useForm } from '@inertiajs/vue3';
+import { submit } from '@/lib/outbox';
+import { offlineLock } from '@/lib/staffLock';
+import { type SharedData } from '@/types';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
 type Product = { id: number; name: string; uom: string; unit_cost: number; category: string | null };
@@ -52,21 +55,66 @@ function pick(p: Product) {
     if (!form.quantity) form.quantity = '1';
 }
 
-function save() {
-    form.transform((d) => ({ ...d, quantity: qty.value })).post(route('staf.waste.store'), {
-        preserveScroll: true,
-        // Keep the same client_ref on failure so a retry cannot create a second record.
-        onSuccess: () => {
-            form.reset();
-            form.client_ref = newClientRef();
-        },
+const page = usePage<SharedData>();
+const saving = ref(false);
+const kept = ref<string | null>(null);
+const failure = ref<string | null>(null);
+const fmtQty = (n: number) => n.toLocaleString('id-ID', { maximumFractionDigits: 3 });
+
+/**
+ * Saved through the device queue (lib/outbox.ts): kept on the device first, then sent. Without signal it stays and
+ * goes later; the same client_ref makes sending again safe.
+ */
+async function save() {
+    if (!product.value || saving.value) return;
+    saving.value = true;
+    kept.value = failure.value = null;
+    form.clearErrors();
+
+    const label = `Waste ${product.value.name} ${fmtQty(qty.value)} ${product.value.uom}`;
+    const { result, kept: stored } = await submit({
+        client_ref: form.client_ref,
+        kind: 'waste',
+        url: route('staf.waste.store'),
+        fields: { client_ref: form.client_ref, product_id: form.product_id, quantity: qty.value, reason: form.reason, note: form.note || null },
+        photo: form.photo,
+        pass: page.props.staffPass ?? '',
+        saved_at: Date.now(),
+        label,
+        staff: props.staff.name,
+        state: 'waiting',
+        error: null,
+        attempts: 0,
     });
+    saving.value = false;
+
+    if (result.kind === 'saved') {
+        // The server put the notice in the session; the tablet is locked when it says so.
+        router.visit(result.body.locked ? route('staf.login') : route('staf.home'));
+    } else if (result.kind === 'invalid') {
+        // Same client_ref on purpose: fixing and saving again cannot make a second record.
+        // Field names as the server sends them (also lines.0.received); the form shows the ones it knows.
+        form.setError(result.errors as never);
+        failure.value = result.message;
+    } else if (result.kind === 'refused') {
+        failure.value = result.message;
+    } else if (stored) {
+        kept.value = `${label} tersimpan di HP. Dikirim otomatis saat ada sinyal.`;
+        form.reset();
+        form.client_ref = newClientRef();
+        if (props.device.kind === 'tablet') offlineLock.value = `${label}.`;
+    } else {
+        failure.value = 'Belum ada sinyal, dan perangkat ini tidak bisa menyimpan antrean. Coba lagi saat ada sinyal.';
+    }
 }
 </script>
 
 <template>
     <StaffLayout title="Catat waste" :outlet="device.outlet" :staff-name="staff.name" :back="route('staf.home')">
         <Head title="Catat waste" />
+
+        <div v-if="kept" class="note-kept" role="status">{{ kept }}</div>
+        <div v-if="failure" class="note-fail" role="alert">{{ failure }}</div>
 
         <section class="field">
             <label class="flabel" for="w-search">Bahan apa?</label>
@@ -132,8 +180,8 @@ function save() {
         </section>
 
         <template #foot>
-            <button class="btn" :disabled="!ready || form.processing" @click="save">
-                {{ form.processing ? 'Menyimpan…' : 'Simpan waste' }}
+            <button class="btn" :disabled="!ready || saving" @click="save">
+                {{ saving ? 'Menyimpan…' : 'Simpan waste' }}
             </button>
         </template>
     </StaffLayout>

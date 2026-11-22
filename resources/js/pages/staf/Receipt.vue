@@ -2,7 +2,10 @@
 import PhotoField from '@/components/staf/PhotoField.vue';
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { newClientRef } from '@/lib/clientRef';
-import { Head, useForm } from '@inertiajs/vue3';
+import { submit } from '@/lib/outbox';
+import { offlineLock } from '@/lib/staffLock';
+import { type SharedData } from '@/types';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
 type Line = { move_id: number; product: string; uom: string; ordered: number };
@@ -46,14 +49,50 @@ function step(l: Line, delta: number) {
 
 const lineError = (i: number) => (form.errors as Record<string, string>)[`lines.${i}.received`];
 
-function save() {
-    form.transform((d) => ({
-        ...d,
-        lines: props.receipt.lines.map((l) => ({ move_id: l.move_id, received: parse(received.value[l.move_id]) })),
-    })).post(route('staf.receipts.store', props.receipt.id), {
-        preserveScroll: true,
-        // On failure the same client_ref is kept, so a retry cannot record the delivery twice.
+const page = usePage<SharedData>();
+const saving = ref(false);
+const kept = ref<string | null>(null);
+const failure = ref<string | null>(null);
+
+/** Saved through the device queue (lib/outbox.ts), like Catat waste: kept on the device first, then sent. */
+async function save() {
+    if (saving.value || kept.value) return;
+    saving.value = true;
+    failure.value = null;
+    form.clearErrors();
+
+    const lines = props.receipt.lines.map((l) => ({ move_id: l.move_id, received: parse(received.value[l.move_id]) }));
+    const { result, kept: stored } = await submit({
+        client_ref: form.client_ref,
+        kind: 'receipt',
+        url: route('staf.receipts.store', props.receipt.id),
+        fields: { client_ref: form.client_ref, lines, note: form.note || null },
+        photo: form.photo,
+        pass: page.props.staffPass ?? '',
+        saved_at: Date.now(),
+        label: `Terima ${props.receipt.origin} (${props.receipt.supplier})`,
+        staff: props.staff.name,
+        state: 'waiting',
+        error: null,
+        attempts: 0,
     });
+    saving.value = false;
+
+    if (result.kind === 'saved') {
+        router.visit(result.body.locked ? route('staf.login') : route('staf.home'));
+    } else if (result.kind === 'invalid') {
+        // On failure the same client_ref is kept, so a retry cannot record the delivery twice.
+        // Field names as the server sends them (also lines.0.received); the form shows the ones it knows.
+        form.setError(result.errors as never);
+        failure.value = result.message;
+    } else if (result.kind === 'refused') {
+        failure.value = result.message;
+    } else if (stored) {
+        kept.value = `Penerimaan ${props.receipt.origin} tersimpan di HP. Dikirim otomatis saat ada sinyal.`;
+        if (props.device.kind === 'tablet') offlineLock.value = `Penerimaan ${props.receipt.origin}.`;
+    } else {
+        failure.value = 'Belum ada sinyal, dan perangkat ini tidak bisa menyimpan antrean. Coba lagi saat ada sinyal.';
+    }
 }
 </script>
 
@@ -61,6 +100,8 @@ function save() {
     <StaffLayout :title="receipt.supplier" :outlet="`Penerimaan ${receipt.origin}`" :staff-name="staff.name" :back="route('staf.receipts.index')">
         <Head :title="`Terima ${receipt.origin}`" />
 
+        <div v-if="kept" class="note kept" role="status">{{ kept }}</div>
+        <div v-if="failure" class="note fail" role="alert">{{ failure }}</div>
         <div class="note">Isi jumlah yang <b>benar-benar diterima</b>. Timbang daging sebelum masuk chiller.</div>
 
         <div class="card list">
@@ -113,8 +154,8 @@ function save() {
         </section>
 
         <template #foot>
-            <button class="btn" :disabled="!ready || preparing || form.processing" @click="save">
-                {{ form.processing ? 'Menyimpan…' : 'Simpan penerimaan' }}
+            <button class="btn" :disabled="!ready || saving || kept !== null" @click="save">
+                {{ kept ? 'Tersimpan di HP' : saving ? 'Menyimpan…' : 'Simpan penerimaan' }}
             </button>
         </template>
     </StaffLayout>
@@ -131,6 +172,18 @@ function save() {
 }
 .note.warn {
     border-left-color: var(--api);
+}
+.note.kept {
+    background: var(--wait-soft);
+    color: var(--wait);
+    border-color: var(--wait);
+    font-weight: 600;
+}
+.note.fail {
+    background: var(--bad-soft);
+    color: var(--bad);
+    border-color: var(--bad);
+    font-weight: 600;
 }
 .list {
     padding: 4px 12px;

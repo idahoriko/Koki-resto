@@ -3,7 +3,7 @@ import StaffLayout from '@/layouts/StaffLayout.vue';
 import { newClientRef } from '@/lib/clientRef';
 import { clearDraft, loadDraft, saveDraft } from '@/lib/draft';
 import { type SharedData } from '@/types';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 
 type Product = { id: number; name: string; uom: string; category: string | null };
@@ -81,10 +81,19 @@ const errors = computed(() => [
     ),
 ]);
 
+const offline = ref<string | null>(null);
+
 function save() {
+    offline.value = null;
+    // Without signal Inertia raises an exception instead of a response; the draft stays on the device.
+    const stop = router.on('exception', (event) => {
+        offline.value = 'Belum terkirim karena sinyal putus. Permintaan tetap tersimpan di HP; tekan Kirim lagi saat ada sinyal.';
+        event.preventDefault();
+    });
     const lines = chosen.value.map((p) => ({ product_id: p.id, quantity: Number(parse(quantities.value[p.id])) }));
     form.transform((d) => ({ ...d, lines })).post(route('staf.request.store'), {
         preserveScroll: true,
+        onFinish: () => stop(),
         onSuccess: (visit) => {
             // Only drop the draft when the server confirms this exact request was stored (not when the PIN lock
             // sent us to the login screen instead).
@@ -97,6 +106,8 @@ function save() {
 <template>
     <StaffLayout title="Minta barang" :outlet="device.outlet" :staff-name="staff.name" :back="route('staf.home')">
         <Head title="Minta barang" />
+
+        <div v-if="offline" class="note-fail" role="alert">{{ offline }}</div>
 
         <p class="hint">Isi barang dan jumlah yang dibutuhkan. Purchasing memilih supplier dan memesannya.</p>
         <p v-if="restored" class="hint">Melanjutkan permintaan yang belum terkirim di perangkat ini.</p>

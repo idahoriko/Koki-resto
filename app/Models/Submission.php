@@ -15,8 +15,14 @@ class Submission extends Model
 
     protected $fillable = [
         'tenant_id', 'outlet_id', 'staff_member_id', 'user_id',
-        'type', 'payload', 'status', 'client_ref',
+        'type', 'payload', 'status', 'client_ref', 'recorded_at',
     ];
+
+    protected static function booted(): void
+    {
+        // Inputs saved straight away were recorded when they arrived; queued ones bring their own time.
+        static::creating(fn (Submission $s) => $s->recorded_at ??= now());
+    }
 
     protected function casts(): array
     {
@@ -24,6 +30,7 @@ class Submission extends Model
             'payload' => 'array',
             'type' => SubmissionType::class,
             'status' => SubmissionStatus::class,
+            'recorded_at' => 'datetime',
             'sent_at' => 'datetime',
             'decided_at' => 'datetime',
         ];

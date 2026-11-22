@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { useOutbox } from '@/composables/useOutbox';
 import StaffLayout from '@/layouts/StaffLayout.vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { type OutboxItem } from '@/lib/outbox';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { watch } from 'vue';
 
 defineProps<{
     device: { name: string; kind: 'phone' | 'tablet'; outlet: string };
@@ -8,6 +11,23 @@ defineProps<{
     receipts: { open: number; next: string | null };
     recent: { id: string; title: string; who: string | null; at: string; status: { key: string; label: string } }[];
 }>();
+
+// Inputs still on this device (lib/outbox.ts); StaffLayout sends them.
+const outbox = useOutbox();
+// Once some have reached the server, show them in today's list.
+watch(
+    () => outbox.items.value.length,
+    (now, before) => {
+        if (now < before) router.reload({ only: ['recent'] });
+    },
+);
+const time = (ms: number) => new Date(ms).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace(':', '.');
+
+function drop(item: OutboxItem) {
+    if (confirm(`Hapus "${item.label}" dari HP ini? Input ini belum sampai ke server dan tidak bisa dikembalikan.`)) {
+        void outbox.remove(item.client_ref);
+    }
+}
 </script>
 
 <template>
@@ -36,6 +56,25 @@ defineProps<{
                 <div><b>Minta barang</b><span>Ajukan ke purchasing</span></div>
             </Link>
         </div>
+
+        <section v-if="outbox.items.value.length" class="card">
+            <div class="queue-head">
+                <p class="flabel">Belum terkirim (tersimpan di perangkat ini)</p>
+                <button v-if="outbox.waiting.value" type="button" class="chip" :disabled="outbox.sending.value" @click="outbox.sendNow">
+                    {{ outbox.sending.value ? 'Mengirim…' : 'Kirim sekarang' }}
+                </button>
+            </div>
+            <ul class="log">
+                <li v-for="i in outbox.items.value" :key="i.client_ref">
+                    <div>
+                        {{ i.label }}<small>{{ i.staff }} · dicatat {{ time(i.saved_at) }}</small>
+                        <small v-if="i.error" class="fail">{{ i.error }}</small>
+                    </div>
+                    <span v-if="i.state === 'waiting'" class="pill wait">Menunggu sinyal</span>
+                    <button v-else type="button" class="pill bad" @click="drop(i)">Gagal · Hapus</button>
+                </li>
+            </ul>
+        </section>
 
         <section class="card">
             <p class="flabel">Hari ini di outlet</p>
@@ -132,6 +171,15 @@ defineProps<{
 }
 .log li:first-child {
     border-top: 0;
+}
+.queue-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+.log small.fail {
+    color: var(--bad);
 }
 .log small {
     display: block;
