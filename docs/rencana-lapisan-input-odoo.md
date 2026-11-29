@@ -108,6 +108,17 @@ Catat waste dan Terima barang kini tersimpan di HP/tablet bila sinyal hilang saa
 - **Urutan hitung stok** memakai waktu dicatat. Input terlambat yang dicatat sebelum hitung stok yang masih ditahan menjadi penghalang dan ikut dihitung ulang. Yang dicatat sebelum hitung stok yang **sudah disetujui** ditahan untuk back office dengan peringatan, karena stok fisiknya sudah terhitung. Untuk waste, biasanya ditolak. Untuk terima barang, disetujui (PO tetap diterima di Odoo) lalu barangnya dihitung ulang. Penerimaan yang ditolak kembali ke daftar kiriman.
 - **Tablet bersama** yang menyimpan tanpa sinyal langsung menutup layar sampai staf keluar, supaya orang berikutnya masuk dengan PIN sendiri.
 
+## Beranda back office, layout D (29 Nov 2026)
+
+Halaman `/dashboard` ("Hari ini") menggantikan halaman bawaan template dan menjadi halaman pertama back office. Isinya satu kartu per outlet: waste hari ini dan minggu ini, status hitung stok minggu ini (dengan selisih terbesar dari hitung yang sudah disetujui), kiriman hari ini dan yang terlambat, serta input yang gagal ke Odoo. Di bawahnya ada daftar "Perlu perhatian".
+
+Keputusan:
+
+- **Input yang gagal ke Odoo** kini terlihat dan bisa **dikirim ulang** dari beranda. Sebelumnya hanya staf yang melihat "Gagal, back office dicek". Kirim ulang aman karena setiap writer mencari dokumen `APP:<uuid>` yang sudah ada.
+- **Selisih penerimaan** (kurang atau lebih dari pesanan) tampil di daftar selama 7 hari sebagai pemberitahuan untuk purchasing. Kekurangan yang sudah terkirim menjadi kiriman susulan di Odoo, yang perlu dibatalkan bila supplier tidak mengirim sisanya. Pemberitahuan ke luar aplikasi (aktivitas Odoo atau email) belum dibuat.
+- **Food cost** belum dihitung, karena butuh BoM dan penjualan POS di Odoo 20 (F3).
+- Hari dan minggu dihitung dengan WIB, menurut waktu dicatat staf. Input yang tertahan di HP terhitung pada hari dicatat.
+
 ## Temuan pilot Obonk Solo (21 Nov 2026)
 
 Uji coba pertama di staging dengan satu HP dan staf uji: terima barang, waste, hitung stok, dan minta barang masuk ke Odoo tanpa error. Satu bug ditemukan dan diperbaiki: waste 1,4 kg dicatat dan **ditahan** sebelum hitung stok, lalu keduanya disetujui. Hitung stok membandingkan dengan stok Odoo yang belum dipotong waste itu, sehingga waste terpotong dua kali (stok −0,4 kg, seharusnya 1 kg). Hal yang sama berlaku untuk terima barang yang tertunda dan hitung stok yang berurutan. Sekarang hitung stok hanya bisa disetujui setelah input yang dicatat sebelum jam hitung diputuskan, dan selisihnya dihitung ulang terhadap stok Odoo yang memuat input-input itu. Bila waste ditolak, kekurangannya tetap muncul sebagai selisih hitung.

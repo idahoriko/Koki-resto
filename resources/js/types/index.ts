@@ -14,12 +14,16 @@ export interface NavItem {
     href: string;
     icon?: LucideIcon;
     isActive?: boolean;
+    /** A count next to the menu item, e.g. inputs waiting for a decision. */
+    badge?: number;
 }
 
 export interface SharedData {
     name: string;
     /** On staff pages: proof of the PIN sign-in, carried by inputs kept on the device (lib/outbox.ts). */
     staffPass?: string | null;
+    /** Back office: inputs waiting for a decision; null for roles that do not decide. */
+    heldCount?: number | null;
     quote: { message: string; author: string };
     auth: Auth;
     flash: {

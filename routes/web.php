@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ApprovalController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\Staff\HomeController;
 use App\Http\Controllers\Staff\PairingController;
@@ -13,14 +14,14 @@ use App\Http\Controllers\SubmissionController;
 use App\Http\Middleware\EnsureStaffSignedIn;
 use App\Http\Middleware\ResolveStaffDevice;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
-// Back office starts at the approval inbox; staff devices open /staf.
-Route::redirect('/', '/persetujuan')->name('home');
+// Back office starts at today's overview of every outlet (layout D); staff devices open /staf.
+Route::redirect('/', '/dashboard')->name('home');
 
-Route::get('dashboard', function () {
-    return Inertia::render('Dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::post('input/{submission}/kirim-ulang', [DashboardController::class, 'retry'])->name('submissions.retry');
+});
 
 require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';

@@ -52,9 +52,11 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Persetujuan', href: '/persetuju
 const page = usePage<SharedData>();
 const notice = computed(() => page.props.flash?.notice);
 
-const selectedId = ref<string | null>(props.items[0]?.id ?? null);
+// The back office home links here with ?pilih=<id> to open one input straight away.
+const wanted = props.items.find((i) => i.id === new URLSearchParams(window.location.search).get('pilih'));
+const selectedId = ref<string | null>(wanted?.id ?? props.items[0]?.id ?? null);
 const selected = computed(() => props.items.find((i) => i.id === selectedId.value) ?? props.items[0] ?? null);
-const showDetailOnMobile = ref(false);
+const showDetailOnMobile = ref(Boolean(wanted));
 
 // After a decision the item leaves the list; move to the next one.
 watch(

@@ -2,8 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Submission;
+use App\Submissions\SubmissionStatus;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -51,6 +54,10 @@ class HandleInertiaRequests extends Middleware
                 // client_ref of the input just saved, so a device can drop its local draft of exactly that input.
                 'saved' => fn () => $request->session()->get('saved'),
             ],
+            // Inputs waiting for a decision, next to the approvals menu. Only for roles that decide; scoped to the tenant.
+            'heldCount' => fn () => $request->user() && Gate::forUser($request->user())->allows('decide-submissions')
+                ? Submission::where('status', SubmissionStatus::Held)->count()
+                : null,
         ]);
     }
 }

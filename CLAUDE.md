@@ -51,6 +51,19 @@ npm run test:js                    # tes unit front-end (vitest), mis. antrean p
 - `app/Jobs/PushSubmissionToOdoo.php`: pengiriman dengan retry dan backoff.
 - Layar staf (`/staf`, `app/Http/Controllers/Staff`, `resources/js/pages/staf`): perangkat dikenali dari cookie `koki_device` hasil kode pemasangan (`ResolveStaffDevice`), staf masuk dengan PIN (`EnsureStaffSignedIn`). Tablet bersama terkunci lagi setelah setiap input. Tenant dan outlet selalu diambil dari perangkat, tidak pernah dari browser.
 - Mode offline fase 1 (Catat waste, Terima barang): simpan selalu lewat antrean perangkat `resources/js/lib/outbox.ts` (IndexedDB, foto sebagai Blob), dikirim lagi oleh `useOutbox` di `StaffLayout` (saat halaman dibuka, event `online`, tiap 30 detik), berurutan dan berhenti di item pertama yang tanpa sinyal. Item membawa **kartu staf** (`App\Staff\StaffPass`, HMAC: perangkat, staf, waktu masuk, sidik `pin_hash`; berlaku `config('staff.pass_hours')`) di header `X-Staff-Pass`: `EnsureStaffSignedIn` memakai kartu saja untuk POST itu (sesi diabaikan), jadi input terlambat tercatat atas nama pencatatnya walau tablet sudah dipakai orang lain. `age_seconds` dari jam perangkat → `submissions.recorded_at` (tidak sebelum staf masuk). JSON: `{client_ref, status, notice, locked}`; tablet hanya dikunci bila staf di sesi = pencatat (`Concerns\AnswersSave`). 419 → `GET /staf/sinyal` lalu kirim ulang. Tablet yang menyimpan tanpa sinyal menutup layar (`lib/staffLock.ts`) sampai staf keluar. Hitung stok dan Minta barang tetap memakai draf dan butuh sinyal saat dikirim. Urutan hitung stok (`StockCountBaseline`) memakai `recorded_at`; input waste/terima yang dicatat sebelum hitung stok yang **sudah disetujui** ditahan dengan `before_count` (`RecordSubmission`), dan penerimaan yang ditolak dikembalikan ke daftar (`DecideSubmission`). Belum ada cache halaman (service worker): form harus sudah terbuka sebelum sinyal hilang.
+- Back office `/dashboard` "Hari ini" (layout D, `App\BackOffice\OutletOverview`; `/` diarahkan ke sini). Kartu per outlet memuat:
+  - waste hari ini dan minggu ini, menurut `recorded_at` dengan batas hari WIB;
+  - status hitung stok minggu ini, beserta selisih bertanda terbesar dari hitung yang **sudah disetujui** (payload hitung yang ditahan belum digeser oleh `StockCountBaseline`);
+  - kiriman hari ini dan yang terlambat (`ExpectedReceipt` terbuka);
+  - input gagal.
+
+  Di bawah kartu ada daftar "Perlu perhatian":
+  - input `failed`: **Kirim ulang** lewat `App\Submissions\RetrySubmission`, `POST /input/{id}/kirim-ulang`, gate `decide-submissions`;
+  - input `held`: **Buka** → `/persetujuan?pilih=<id>`;
+  - kiriman terlambat;
+  - kiriman beda dari pesanan selama 7 hari terakhir (pemberitahuan selisih untuk purchasing).
+
+  Food cost belum ada. Menu Persetujuan menampilkan jumlah input yang ditahan (shared prop `heldCount`).
 - Back office `/perangkat`: daftarkan HP/tablet, buat kode pemasangan, cabut akses.
 - Back office `/persetujuan` (layout E): input `held` disetujui (→ `pending`, job dikirim) atau ditolak dengan alasan (→ `rejected`) lewat `App\Submissions\DecideSubmission`, dengan baris dikunci agar tidak diputuskan dua kali. Hak akses lewat gate `decide-submissions` (role `back_office`/`admin`). Keputusan tercatat di `decided_by`, `decided_at`, `decision_note`.
 - Waktu disimpan UTC; tampilan dan batas "hari ini"/"minggu ini" memakai `config('app.display_timezone')` (WIB).
@@ -63,12 +76,12 @@ npm run test:js                    # tes unit front-end (vitest), mis. antrean p
 
 ## Belum dibangun
 
-- Notifikasi selisih penerimaan ke purchasing (sekarang hanya tercatat di Notes penerimaan Odoo dan payload).
+- Pemberitahuan selisih penerimaan ke purchasing di luar aplikasi (aktivitas Odoo atau email). Di dalam aplikasi sudah tampil di beranda back office.
 - Mode offline fase 2: membuka halaman staf tanpa sinyal (cache halaman/service worker), dengan memperhatikan sesi tablet bersama.
 - Daftar barang yang wajib dihitung per outlet (sekarang semua produk aktif tenant; hitung boleh sebagian).
 - Kelola staf dan PIN dari back office.
 - Saran supplier per barang dari `product.supplierinfo` saat persetujuan minta barang; purchasing belum bisa mengubah jumlah di aplikasi (ubah di RFQ Odoo).
-- Dashboard outlet back office (layout D).
+- Food cost di beranda back office (butuh BoM dan penjualan POS di Odoo 20, F3).
 - Impor data induk hasil ekspor Odoo 12 ke Odoo 20 (setelah dibersihkan bersama back office).
 - RLS PostgreSQL sebagai lapis kedua isolasi tenant.
 - Warna dan logo resmi Obonk.

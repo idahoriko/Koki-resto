@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\BackOffice\OutletOverview;
 use App\Models\Submission;
 use App\Models\Supplier;
 use App\Staff\SubmissionSummary;
@@ -25,7 +26,7 @@ class ApprovalController extends Controller
 {
     public function __construct(private StockCountBaseline $baseline) {}
 
-    public function index(): Response
+    public function index(OutletOverview $overview): Response
     {
         Gate::authorize('decide-submissions');
 
@@ -34,7 +35,8 @@ class ApprovalController extends Controller
             ->oldest()
             ->get();
 
-        $weekWaste = $this->weekWasteByOutlet($held->pluck('outlet_id')->unique());
+        // Waste recorded since Monday (WIB), the same figure as on the back office home.
+        $weekWaste = $overview->wasteSince($held->pluck('outlet_id')->unique(), $overview->startOfWeek());
         $suppliers = $held->contains('type', SubmissionType::PurchaseRequest) ? Supplier::orderBy('name')->get() : collect();
 
         return Inertia::render('approvals/Index', [
@@ -204,19 +206,6 @@ class ApprovalController extends Controller
                 'flagged' => $l['flagged'] ?? false,
             ])->sortByDesc(fn ($l) => abs($l['value'] ?? 0))->values()->all() : null,
         ];
-    }
-
-    /** Waste value per outlet since Monday, excluding rejected inputs. Computed on the server from stored values. */
-    private function weekWasteByOutlet(Collection $outletIds): array
-    {
-        return Submission::where('type', SubmissionType::Waste)
-            ->whereIn('outlet_id', $outletIds)
-            ->where('status', '!=', SubmissionStatus::Rejected)
-            ->where('created_at', '>=', now(config('app.display_timezone'))->startOfWeek()->utc())
-            ->get(['outlet_id', 'payload'])
-            ->groupBy('outlet_id')
-            ->map(fn ($rows) => (int) $rows->sum(fn ($r) => $r->payload['estimated_value'] ?? 0))
-            ->all();
     }
 
     private static function rupiah(int $n): string
