@@ -14,6 +14,10 @@ return [
     'api_key' => env('ODOO_API_KEY'),
     'timeout' => (int) env('ODOO_TIMEOUT', 20),
 
+    // API key of an Odoo administrator, only for the one-off master data import (php artisan odoo:impor-data-induk).
+    // Make it for one day, keep it in the local .env only, and revoke it in Odoo after the import. The app never uses it.
+    'admin_api_key' => env('ODOO_ADMIN_API_KEY'),
+
     // Field used to find a document we already created, so a retried job never duplicates it.
     // "origin" exists on stock.scrap and purchase.order in standard Odoo; switch to a custom
     // field (e.g. x_app_ref) once the resto_bridge module or Studio field exists.

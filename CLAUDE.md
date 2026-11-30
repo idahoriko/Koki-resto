@@ -46,6 +46,15 @@ npm run test:js                    # tes unit front-end (vitest), mis. antrean p
 - Multi-perusahaan Odoo 20 (pola Odoo 12): outlet menyimpan `odoo_company_id`, `odoo_pos_company_id`, gudang, lokasi stok, dan lokasi "Scrap". Isi lewat `php artisan odoo:sinkron-outlet` (dicocokkan lewat nama). Setiap writer wajib memakai `companyContext()` (`allowed_company_ids`); outlet tanpa perusahaan ditolak.
 - `app/Odoo/Legacy/`: pembaca **Odoo 12 lama** (sumber migrasi data induk, bukan Odoo target), hanya-baca: method selain baca ditolak di kode. Satu-satunya pengecualian aturan 3. `php artisan odoo12:ekspor --cek` mengecek hak baca, `php artisan odoo12:ekspor` menyimpan CSV ke `storage/app/private/odoo12/` (diabaikan git; berisi data bisnis, jangan di-commit).
 - `tools/odoo12/buat_rekomendasi.py <folder ekspor>` (Python 3 + openpyxl): membuat Excel rekomendasi pembersihan data untuk back office di folder ekspor yang sama.
+- Impor data induk ke Odoo 20, dua langkah:
+  1. `tools/odoo12/rencana_impor.py <folder ekspor>` (aturan bersama di `tools/odoo12/aturan.py`) membuat `<folder>/impor-odoo20/` (CSV + `laporan.md`) dari Excel rekomendasi. Keputusan back office dipakai bila diisi; selain itu rekomendasi.
+  2. `php artisan odoo:impor-data-induk <folder> [--jalankan]` (`App\Odoo\Import\MasterDataImport`) menulis satuan, kategori (di bawah "Bahan"), bahan distok, biaya per perusahaan, supplier, dan harga supplier.
+
+  Cara kerja perintah impor:
+  - Memakai method `load` Odoo dengan external ID `__import__.koki12_*`. Menjalankan ulang berarti memperbarui, dan satuan produk yang sudah ada tidak diubah.
+  - Biaya dan harga Odoo 12 (per PCS) dibagi `factor` (isi satuan baru per PCS).
+  - Menulis butuh `ODOO_ADMIN_API_KEY` (key admin sementara, binding `odoo.admin`); tanpa key itu hanya uji kering.
+  - Tahap ini tanpa menu, BoM, perlengkapan, dan stok awal. Stok awal diambil dari hitung stok pertama lewat aplikasi.
 - `deploy/odoo-staging/`: Odoo 20 staging di VPS (project Docker `koki-odoo`).
 - `deploy/app-staging/`: aplikasi ini di VPS yang sama (project Docker `koki-app`: web, worker antrean, penjadwal, PostgreSQL), di belakang Traefik project n8n. `deploy.sh user@host [commit]` mengirim `git archive` satu commit lalu build di VPS; `.env` server ada di `/opt/koki-resto/.env`. Aplikasi mempercayai header proxy hanya dari alamat privat (`bootstrap/app.php`). Tidak ada pendaftaran akun lewat web: akun dibuat `php artisan koki:siapkan` (PT Koki, 7 outlet, akun back office dengan password acak sekali tampil) dan staf lewat `php artisan koki:staf` (PIN acak). **Seeder hanya untuk lokal**: berisi password dan PIN contoh.
 - `app/Jobs/PushSubmissionToOdoo.php`: pengiriman dengan retry dan backoff.
@@ -78,10 +87,10 @@ npm run test:js                    # tes unit front-end (vitest), mis. antrean p
 
 - Pemberitahuan selisih penerimaan ke purchasing di luar aplikasi (aktivitas Odoo atau email). Di dalam aplikasi sudah tampil di beranda back office.
 - Mode offline fase 2: membuka halaman staf tanpa sinyal (cache halaman/service worker), dengan memperhatikan sesi tablet bersama.
-- Daftar barang yang wajib dihitung per outlet (sekarang semua produk aktif tenant; hitung boleh sebagian).
+- Daftar barang per outlet untuk layar staf: setelah impor data induk, semua ±740 bahan tampil di setiap outlet (hitung boleh sebagian).
 - Kelola staf dan PIN dari back office.
 - Saran supplier per barang dari `product.supplierinfo` saat persetujuan minta barang; purchasing belum bisa mengubah jumlah di aplikasi (ubah di RFQ Odoo).
 - Food cost di beranda back office (butuh BoM dan penjualan POS di Odoo 20, F3).
-- Impor data induk hasil ekspor Odoo 12 ke Odoo 20 (setelah dibersihkan bersama back office).
+- Impor menu kasir, resep (BoM kit), perlengkapan, dan biaya/jasa ke Odoo 20 (F3). Impor bahan untuk produksi diulang dengan keputusan final back office di Excel.
 - RLS PostgreSQL sebagai lapis kedua isolasi tenant.
 - Warna dan logo resmi Obonk.

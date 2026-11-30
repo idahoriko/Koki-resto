@@ -25,6 +25,13 @@ class AppServiceProvider extends ServiceProvider
             'jsonrpc' => new JsonRpcOdooGateway(config('odoo')),
             default => new FakeOdooGateway,
         });
+
+        // An Odoo administrator, only for the one-off master data import (odoo:impor-data-induk). The integration user
+        // the app runs as may not create products; this key exists for the import and is revoked afterwards.
+        $this->app->singleton('odoo.admin', fn () => match (config('odoo.driver')) {
+            'json2' => new Json2OdooGateway([...config('odoo'), 'api_key' => config('odoo.admin_api_key')]),
+            default => $this->app->make(OdooGateway::class),
+        });
     }
 
     /**

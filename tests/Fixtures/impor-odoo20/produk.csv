@@ -1,0 +1,5 @@
+odoo12_id,name,category_key,uom,factor,confidence
+101,PICANHA 160 gr,daging,pcs,1,Tinggi
+102,KEJU MOZZARELLA PACK 1 KG,groceries-kitchen,kg,1,Tinggi
+103,SAUS TOMAT 340 ML,groceries-kitchen,L,0.34,Sedang
+104,KENTANG GORENG PACK 2.5 KG,groceries-kitchen,kg,2.5,Tinggi

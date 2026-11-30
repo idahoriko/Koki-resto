@@ -119,6 +119,37 @@ Keputusan:
 - **Food cost** belum dihitung, karena butuh BoM dan penjualan POS di Odoo 20 (F3).
 - Hari dan minggu dihitung dengan WIB, menurut waktu dicatat staf. Input yang tertahan di HP terhitung pada hari dicatat.
 
+## Impor data induk ke Odoo 20 staging (30 Nov 2026)
+
+Tujuannya supaya pilot Obonk Solo bisa memakai bahan sungguhan.
+
+**Keputusan:**
+- **Impor percobaan memakai rekomendasi otomatis**, karena keputusan back office di Excel masih kosong. Back office meninjau hasilnya di Odoo staging dan di aplikasi. Untuk produksi, impor diulang dengan keputusan final.
+- **Data ditulis oleh perintah aplikasi dengan API key admin sementara.** User integrasi tetap tanpa hak membuat produk, dan key admin dicabut setelah impor.
+
+**Isi tahap ini:**
+- satuan `pcs`, `porsi`, dan `ekor` (Odoo 20 sudah punya kg, g, L, ml);
+- kategori di bawah induk "Bahan";
+- 740 bahan distok, dipakai bersama semua perusahaan;
+- biaya per perusahaan outlet;
+- 538 supplier: yang tercatat di beberapa outlet digabung dan dipakai bersama, yang hanya ada di satu outlet tetap milik perusahaan outlet itu;
+- 286 harga supplier untuk bahan dan supplier tersebut.
+
+**Belum diimpor:** menu kasir, resep, perlengkapan, dan biaya/jasa (F3). Stok awal juga tidak diimpor: stok Odoo 12 sudah basi, jadi stok awal diambil dari hitung stok pertama lewat aplikasi.
+
+**Konversi satuan.** Hampir semua bahan Odoo 12 bersatuan PCS dengan ukuran di nama produk. Biaya, harga supplier, dan jumlah minimum beli dikonversi ke satuan baru lewat "isi per PCS". Contoh: Rp85.000 per pack 2,5 kg menjadi Rp34.000 per kg.
+
+**Hasil di staging (30 Nov):**
+- Impor selesai dalam ±50 detik, dan pengecekan ulang cocok dengan rencana.
+- Menjalankan ulang tidak menambah satu record pun.
+- Setelah sinkron, aplikasi staging menampilkan 741 bahan untuk Obonk Solo, termasuk 1 produk uji lama. 274 di antaranya punya biaya khusus Solo; sisanya memakai biaya rata-rata outlet. Ada 266 supplier untuk Solo.
+- Key admin sudah dihapus dari `.env` lokal dan perlu dicabut di Odoo.
+
+**Temuan:**
+- Excel rekomendasi lama menandai 10 supplier bersama Odoo 12 (yang tidak terikat ke perusahaan) sebagai "hanya Batam". Aturannya sudah diperbaiki, dan `rencana_impor.py` tetap mengimpor supplier tersebut walau dari Excel lama. Bila back office sudah mulai mengisi Excel lama, baris supplier itu perlu dicek ulang.
+- Odoo 20 tidak punya lagi satuan beli terpisah (`uom_po_id`); kemasan beli menjadi `uom_ids` ("Packagings"). Harga supplier dicatat per satuan produk.
+- User integrasi tidak boleh membaca external ID (`ir.model.data`), jadi uji kering tanpa key admin tidak bisa melihat data yang sudah diimpor sebelumnya.
+
 ## Temuan pilot Obonk Solo (21 Nov 2026)
 
 Uji coba pertama di staging dengan satu HP dan staf uji: terima barang, waste, hitung stok, dan minta barang masuk ke Odoo tanpa error. Satu bug ditemukan dan diperbaiki: waste 1,4 kg dicatat dan **ditahan** sebelum hitung stok, lalu keduanya disetujui. Hitung stok membandingkan dengan stok Odoo yang belum dipotong waste itu, sehingga waste terpotong dua kali (stok −0,4 kg, seharusnya 1 kg). Hal yang sama berlaku untuk terima barang yang tertunda dan hitung stok yang berurutan. Sekarang hitung stok hanya bisa disetujui setelah input yang dicatat sebelum jam hitung diputuskan, dan selisihnya dihitung ulang terhadap stok Odoo yang memuat input-input itu. Bila waste ditolak, kekurangannya tetap muncul sebagai selisih hitung.

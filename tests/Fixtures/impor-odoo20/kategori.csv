@@ -1,0 +1,4 @@
+key,name,parent_key
+bahan,Bahan,
+daging,Daging,bahan
+groceries-kitchen,Groceries Kitchen,bahan

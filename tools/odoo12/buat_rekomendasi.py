@@ -17,18 +17,14 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from aturan import (OBONK, BEBEK, OUTLETS, SHORT, kelompok, brand_menu, usulan_satuan, norm_nama,
+                    kunci_supplier, usul_kategori)
+
 if len(sys.argv) != 2:
     sys.exit("Pakai: python3 tools/odoo12/buat_rekomendasi.py <folder hasil odoo12:ekspor>")
 D = sys.argv[1].rstrip("/")
 OUT = f"{D}/rekomendasi-pembersihan-data-odoo12.xlsx"
 R = lambda n: list(csv.DictReader(open(f"{D}/{n}.csv", encoding="utf-8")))
-
-OBONK = ["OBONK SOLO", "OBONK BALI", "OBONK BUARAN", "OBONK JATIWARINGIN"]
-BEBEK = ["BEBEK H.SLAMET JATIWARINGIN", "BEBEK H.SLAMET BUARAN", "BEBEK H.SLAMET KARTINI"]
-OUTLETS = OBONK + BEBEK
-SHORT = {"OBONK SOLO": "Obonk Solo", "OBONK BALI": "Obonk Bali", "OBONK BUARAN": "Obonk Buaran",
-         "OBONK JATIWARINGIN": "Obonk Jatiwaringin", "BEBEK H.SLAMET JATIWARINGIN": "Bebek Jatiwaringin",
-         "BEBEK H.SLAMET BUARAN": "Bebek Buaran", "BEBEK H.SLAMET KARTINI": "Bebek Kartini"}
 
 produk_all = R("produk")
 produk = [r for r in produk_all if r["active"] == "1"]
@@ -37,73 +33,6 @@ stok = R("stok")
 stok_sum = C.defaultdict(float)
 for s in stok:
     stok_sum[(s["product_id"], s["company_id_nama"])] += float(s["quantity"] or 0)
-
-BIAYA = {"TRANSPORTASI", "GAJI", "LISTRIK", "PDAM", "WIFI", "TELEPON", "ADMINISTRASI BANK", "MANAJEMEN FEE",
-         "BONUS KARYAWAN", "THR KARYAWAN", "PENGEMBANGAN KARYAWAN", "PERJALANAN DINAS",
-         "RENOVASI, PERBAIKAN, DAN PEMELIHARAAN", "PEMELIHARAAN", "KEAMANAN", "SOSIAL", "MARKETING",
-         "FASILITAS KARYAWAN", "DANA TAKTIS DAN MAKAN KARYAWAN", "PULSA", "PENGIRIMAN BAHAN BAKU",
-         "PENGIRIMAN PAKET", "ATK DAPUR PUSAT", "OTHERS", "LAIN-LAIN", "ASURANSI", "OTHER INCOME"}
-BAHAN_KATA = ["GROCERIES", "PERISHABLE", "SEASONING", "FROZEN", "BEEF", "CHICKEN", "FISH", "SALMON", "DAGING",
-              "FRUIT", "BEBEK", "MIXED MEAT", "MENU STORABLE"]
-DAGING_KATA = ["BEEF", "CHICKEN", "FISH", "SALMON", "DAGING", "MIXED MEAT", "BEBEK"]
-
-
-def kelompok(cat, typ, pos):
-    if cat.startswith("PAJAK") or cat in BIAYA:
-        return "Biaya / jasa"
-    if cat.startswith("MENU STORABLE"):
-        return "Bahan distok"
-    if cat.startswith("MENU") or cat in {"PROMO", "EVENT SAMARA"} or (pos and typ != "product"):
-        return "Menu dijual"
-    if cat.startswith(("PERLENGKAPAN", "KEBERSIHAN", "PERALATAN")):
-        return "Perlengkapan"
-    if any(k in cat for k in BAHAN_KATA):
-        return "Bahan distok"
-    if typ == "service":
-        return "Biaya / jasa"
-    return "Lain-lain"
-
-
-def brand_menu(cat):
-    if "BEBEK" in cat:
-        return "Bebek H. Slamet"
-    if any(k in cat for k in ["STEAK", "PASTA", "SHAKE", "MIXED MEAT", "DESSERT", "DESERT", "SALAD", "SOUP"]):
-        return "Obonk"
-    return "Periksa"
-
-
-UKURAN = re.compile(r"(\d+(?:[.,]\d+)?)\s*(KG|GRAM|GR|G|ML|LITER|LTR|LT|L)\b", re.I)
-KG_SAJA = re.compile(r"\bKG\b", re.I)
-KEMASAN = re.compile(r"\b(PACK|BOTOL|BTL|GERIGEN|JERIGEN|KALENG|DUS|SACHET|BKS|BUNGKUS|PAIL|BALL|KARUNG|ZAK|POUCH|BAG)\b", re.I)
-
-
-def usulan_satuan(nama, cat, uom12):
-    m = UKURAN.search(nama)
-    daging = any(k in cat for k in DAGING_KATA)
-    if m:
-        val = float(m.group(1).replace(",", "."))
-        u = m.group(2).upper()
-        if u in ("GR", "GRAM", "G"):
-            if daging and val <= 1000 and not KEMASAN.search(nama):
-                return f"pcs (porsi {m.group(1)} gr)", "", "Tinggi", "Daging porsi siap masak: tetap dihitung per potong."
-            return "kg", round(val / 1000, 4), "Tinggi" if KEMASAN.search(nama) else "Sedang", f"Isi {m.group(1)} gr per kemasan."
-        if u == "KG":
-            return "kg", val, "Tinggi" if KEMASAN.search(nama) else "Sedang", f"Isi {m.group(1)} kg per kemasan."
-        if u == "ML":
-            return "L", round(val / 1000, 4), "Tinggi" if KEMASAN.search(nama) else "Sedang", f"Isi {m.group(1)} ml per kemasan."
-        return "L", val, "Tinggi" if KEMASAN.search(nama) else "Sedang", f"Isi {m.group(1)} liter per kemasan."
-    if KG_SAJA.search(nama):
-        return "kg", 1, "Tinggi", "Nama memakai 'KG': 1 PCS di Odoo 12 = 1 kg."
-    if re.search(r"\bEKOR\b", nama, re.I):
-        return "ekor", "", "Sedang", ""
-    if re.search(r"\bPORSI\b", nama, re.I):
-        return "porsi", "", "Sedang", ""
-    return (uom12 or "pcs").lower(), "", "Perlu cek", "Nama tidak menyebut ukuran."
-
-
-def norm_nama(n):
-    n = re.sub(r"\s*\([^)]*\)\s*$", "", n.upper())
-    return re.sub(r"[^A-Z0-9]", "", n)
 
 
 grup = C.defaultdict(list)
@@ -270,7 +199,7 @@ for c in kat:
     cat_note = "Gabung ke kategori dasar (akhiran MANUAL/NEW)." if usul != c else ""
     if k_first == "Biaya / jasa":
         cat_note = "Kategori biaya: cukup akun biaya atau produk jasa (keputusan finance)."
-    k_rows.append([c, None, k_first, usul.title(), cat_note, "", ""])
+    k_rows.append([c, None, k_first, usul_kategori(c), cat_note, "", ""])
 tabel(ws_k, ["Kategori Odoo 12", "Jumlah produk aktif", "Kelompok usulan", "Usulan kategori Odoo 20", "Alasan",
              "Keputusan back office", "Catatan"], k_rows, [40, 12, 16, 34, 52, 18, 30], isi_cols=(6, 7))
 for i in range(2, len(k_rows) + 2):
@@ -300,7 +229,7 @@ ws_p = wb.create_sheet("Supplier", 4)
 harga_solo = {r["name"] for r in R("harga_supplier_obonk_solo")}
 sg = C.defaultdict(list)
 for s in R("supplier"):
-    key = re.sub(r"[^A-Z0-9]", "", re.sub(r"^(PT|CV|TOKO|UD)\.?\s+", "", s["name"].upper().strip()))
+    key = kunci_supplier(s["name"])
     sg[key].append(s)
 p_rows = []
 for key, rows in sg.items():
@@ -311,10 +240,13 @@ for key, rows in sg.items():
     phone = next((r["phone"] or r["mobile"] for r in rows if r["phone"] or r["mobile"]), "")
     city = next((r["city"] for r in rows if r["city"]), "")
     punya_harga = any(i in harga_solo for i in ids)
-    if not aktif_cos:
+    if cos and not aktif_cos:
         rek, al = "Jangan impor", "Hanya dipakai Obonk Batam (sudah tutup)."
     elif len(rows) > 1:
         rek, al = "Gabung", f"Tercatat {len(rows)} kali di {len(cos)} perusahaan: jadikan satu kontak bersama."
+    elif not cos:
+        # Tanpa perusahaan = kontak bersama di Odoo 12, dipakai semua outlet (aturan lama salah menandainya Batam).
+        rek, al = "Impor", "Kontak bersama di Odoo 12 (tanpa perusahaan): dipakai semua outlet."
     else:
         rek, al = "Impor", ""
     p_rows.append([names.most_common(1)[0][0], len(cos), ", ".join(cos), ", ".join(ids), phone, city,

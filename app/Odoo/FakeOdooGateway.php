@@ -32,6 +32,12 @@ class FakeOdooGateway implements OdooGateway
     /** Set to true to make stock.quant.action_apply_inventory answer with Odoo's conflict wizard. */
     public bool $applyConflict = false;
 
+    /** An error message for load (Odoo's import method) to answer with instead of importing. */
+    public ?string $loadError = null;
+
+    /** Models the user may not read, answered with Odoo's 403 (e.g. ir.model.data for the integration user). */
+    public array $denied = [];
+
     private const PREFIXES = [
         'stock.move' => 'SP/',
         'purchase.order' => 'P',
@@ -50,6 +56,9 @@ class FakeOdooGateway implements OdooGateway
     {
         $this->calls[] = "search_read {$model}";
         $this->contexts[] = $context;
+        if (in_array($model, $this->denied, true)) {
+            throw new OdooException("Odoo 403 on {$model}.search_read: You are not allowed to access this model.");
+        }
         $rows = array_values(array_filter($this->records[$model] ?? [], function ($row) use ($model, $domain, $context) {
             if (in_array($model, self::COMPANY_RULE_MODELS, true) && isset($context['allowed_company_ids']) && is_array($row['company_id'] ?? null)
                 && ! in_array($row['company_id'][0], $context['allowed_company_ids'], true)) {
@@ -99,6 +108,83 @@ class FakeOdooGateway implements OdooGateway
         return $id;
     }
 
+    /**
+     * Odoo's import method. The "id" column is an external id: the first load creates the record and an ir.model.data
+     * row, later loads update it. "field/id" refers to another external id, "field/.id" to a database id. Values stay
+     * strings, as Odoo receives them. standard_price is stored for the company in allowed_company_ids, like Odoo's
+     * company-dependent cost. Answers {ids, messages} like Odoo.
+     */
+    private function load(string $model, array $fields, array $data, array $context): array
+    {
+        if ($this->loadError !== null) {
+            return ['ids' => false, 'messages' => [['type' => 'error', 'message' => $this->loadError, 'record' => 0]]];
+        }
+
+        $ids = [];
+        foreach ($data as $row) {
+            $xmlId = null;
+            $vals = [];
+            foreach ($fields as $i => $field) {
+                $value = $row[$i] ?? '';
+                if ($field === 'id') {
+                    $xmlId = $value;
+                } elseif (str_ends_with($field, '/.id')) {
+                    $vals[substr($field, 0, -4)] = $value === '' ? false : (int) $value;
+                } elseif (str_ends_with($field, '/id')) {
+                    $vals[substr($field, 0, -3)] = $value === '' ? false : $this->externalId($value)['res_id'];
+                } else {
+                    $vals[$field] = $value;
+                }
+            }
+
+            if (array_key_exists('standard_price', $vals) && isset($context['allowed_company_ids'][0])) {
+                $vals['standard_price'] = [$context['allowed_company_ids'][0] => $vals['standard_price']];
+            }
+
+            $existing = $xmlId ? $this->externalId($xmlId, false) : null;
+            if ($existing) {
+                $id = $existing['res_id'];
+                $record = &$this->records[$model][$id];
+                foreach ($vals as $field => $value) {
+                    $record[$field] = $field === 'standard_price'
+                        ? self::perCompany(array_replace($record[$field]['__per_company__'] ?? [], $value))
+                        : $value;
+                }
+                unset($record);
+            } else {
+                if (isset($vals['standard_price'])) {
+                    $vals['standard_price'] = self::perCompany($vals['standard_price']);
+                }
+                $id = max([0, ...array_keys($this->records[$model] ?? [])]) + 1;
+                $this->records[$model][$id] = ['id' => $id, ...$vals];
+                if ($xmlId) {
+                    [$module, $name] = explode('.', $xmlId, 2);
+                    $dataId = max([0, ...array_keys($this->records['ir.model.data'] ?? [])]) + 1;
+                    $this->records['ir.model.data'][$dataId] = ['id' => $dataId, 'module' => $module, 'name' => $name, 'model' => $model, 'res_id' => $id];
+                }
+            }
+            $ids[] = $id;
+        }
+
+        return ['ids' => $ids, 'messages' => []];
+    }
+
+    /** The ir.model.data row of "module.name". */
+    private function externalId(string $xmlId, bool $required = true): ?array
+    {
+        [$module, $name] = explode('.', $xmlId, 2) + [1 => ''];
+        foreach ($this->records['ir.model.data'] ?? [] as $row) {
+            if ($row['module'] === $module && $row['name'] === $name) {
+                return $row;
+            }
+        }
+        if ($required) {
+            throw new OdooException("FakeOdooGateway: no record found for external id {$xmlId}");
+        }
+
+        return null;
+    }
+
     /** create() through call(): stock.quant in inventory mode reuses the quant of that product and location, as Odoo does. */
     private function createRecord(string $model, array $vals, array $context): int
     {
@@ -143,6 +229,10 @@ class FakeOdooGateway implements OdooGateway
 
         if ($method === 'create') {
             return array_map(fn ($vals) => $this->createRecord($model, $vals, $params['context'] ?? []), $params['vals_list']);
+        }
+
+        if ($method === 'load') {
+            return $this->load($model, $params['fields'], $params['data'], $params['context'] ?? []);
         }
 
         if ($model === 'stock.quant' && $method === 'action_apply_inventory') {
