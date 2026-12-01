@@ -9,14 +9,12 @@ use App\Tenancy\CurrentTenant;
 use Illuminate\Console\Command;
 
 /**
- * Adds a staff member to an outlet with a random 4-digit PIN, shown once. Until back office can manage
- * staff in the app, this is how staff get a PIN on a server. The outlet is looked up inside one tenant only.
+ * Adds a staff member to an outlet with a random 4-digit PIN, shown once. Back office normally does this in the
+ * app (/staf-outlet); this command is for a fresh server or when no back office account can sign in.
+ * The outlet is looked up inside one tenant only.
  */
 class KokiStaf extends Command
 {
-    /** Roles the staff screens know (resources/js/pages/staf/Login.vue). */
-    private const ROLES = ['kitchen', 'warehouse', 'bar', 'service', 'lead'];
-
     protected $signature = 'koki:staf
         {outlet : Nama outlet, mis. "Obonk Solo"}
         {nama : Nama staf yang tampil di tablet}
@@ -29,8 +27,8 @@ class KokiStaf extends Command
     public function handle(CurrentTenant $current): int
     {
         $role = (string) $this->option('peran');
-        if (! in_array($role, self::ROLES, true)) {
-            $this->error('--peran harus salah satu dari: '.implode(', ', self::ROLES).'.');
+        if (! array_key_exists($role, StaffMember::ROLES)) {
+            $this->error('--peran harus salah satu dari: '.implode(', ', array_keys(StaffMember::ROLES)).'.');
 
             return self::FAILURE;
         }
@@ -61,9 +59,10 @@ class KokiStaf extends Command
                 return self::SUCCESS;
             }
 
-            $pin = str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
             $staff ??= new StaffMember(['outlet_id' => $outlet->id, 'name' => $name]);
-            $staff->fill(['role' => $staff->exists ? $staff->role : $role, 'pin_hash' => $pin, 'active' => true])->save();
+            $staff->fill(['role' => $staff->exists ? $staff->role : $role, 'active' => true]);
+            $pin = $staff->newPin();
+            $staff->save();
 
             $this->info("{$name} ({$staff->role}) di {$outlet->name}.");
             $this->warn("PIN: {$pin}");

@@ -71,7 +71,8 @@ it('adds a staff member to an outlet with a random PIN that works on a device', 
         ->and($staff->active)->toBeTrue()
         ->and(Outlet::withoutTenancy()->find($staff->outlet_id)->name)->toBe('Obonk Solo')
         ->and($m[1] ?? null)->not->toBeNull()
-        ->and(Hash::check($m[1], $staff->pin_hash))->toBeTrue();
+        ->and(Hash::check($m[1], $staff->pin_hash))->toBeTrue()
+        ->and($staff->pin_changed_at)->not->toBeNull();
 });
 
 it('gives an existing staff member a new PIN only when asked', function () {

@@ -51,6 +51,8 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'notice' => fn () => $request->session()->get('notice'),
                 'pairing' => fn () => $request->session()->get('pairing'),
+                // A new staff PIN, shown once to back office.
+                'pin' => fn () => $request->session()->get('pin'),
                 // client_ref of the input just saved, so a device can drop its local draft of exactly that input.
                 'saved' => fn () => $request->session()->get('saved'),
             ],

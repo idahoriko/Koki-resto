@@ -51,6 +51,7 @@ Laptop BO ──────┘    + antrean job      └─> penyimpanan foto
 ## Akses dan audit
 
 - Staf masuk dengan PIN per orang di perangkat outlet yang terdaftar. Back office memakai login penuh dengan peran (purchasing, finance, manajer).
+- Back office mengelola staf dan PIN di aplikasi (menu Staf, 6 Des 2026): PIN acak 4 digit, ditampilkan sekali, disimpan sebagai hash. PIN baru, nonaktif, atau pindah outlet langsung mengeluarkan staf itu dari semua perangkat. Menu Perangkat dan Staf hanya untuk peran back office dan admin.
 - Aplikasi menulis ke Odoo dengan user teknis. Nama staf, waktu, dan perangkat dicatat di aplikasi dan di catatan dokumen Odoo.
 - **Cek lisensi:** jika memakai Odoo Enterprise, konfirmasi ke Odoo/partner bahwa pola user teknis ini sesuai ketentuan langganan. Jangan berasumsi ini menghemat lisensi.
 - Siapkan `tenant_id` di tabel aplikasi sejak awal, karena lapisan ini kelak bisa menjadi produk multi-tenant.

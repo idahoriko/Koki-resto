@@ -10,11 +10,13 @@ use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Requires a staff member of the device's outlet, in one of two ways:
- * - a session from entering their PIN on this device, not idle too long (pages and saves while signed in);
+ * Requires an active staff member of the device's outlet, in one of two ways:
+ * - a session from entering their current PIN on this device, not idle too long (pages and saves while signed in).
+ *   Back office turning someone off, moving them to another outlet, or giving a new PIN ends their session on every
+ *   device at the next tap or screen refresh (station, kitchen and bar screens stay signed in for a shift);
  * - a staff pass in the X-Staff-Pass header, for saves only (App\Staff\StaffPass). An input kept on the device
  *   without signal is recorded for the person whose pass it carries; the session is then ignored and left as is,
- *   so a late input never signs out or acts as whoever is signed in now.
+ *   so a late input never signs out or acts as whoever is signed in now. A new PIN voids the pass as well.
  */
 class EnsureStaffSignedIn
 {
@@ -43,6 +45,10 @@ class EnsureStaffSignedIn
             $staff = StaffMember::where('outlet_id', $device->outlet_id)
                 ->where('active', true)
                 ->find($session->get('staff.member_id'));
+
+            if ($staff?->pin_changed_at && $staff->pin_changed_at->timestamp > (int) $session->get('staff.signed_in_at', 0)) {
+                $staff = null;
+            }
         }
 
         if (! $staff) {

@@ -47,6 +47,9 @@ class AppServiceProvider extends ServiceProvider
         // Station per POS category, menu sync, QR stickers. The menu itself is managed in Odoo.
         Gate::define('manage-menu', fn (User $user) => in_array($user->role, ['back_office', 'admin'], true));
 
+        // Who may register outlet devices and keep the staff list and PINs.
+        Gate::define('manage-outlet-access', fn (User $user) => in_array($user->role, ['back_office', 'admin'], true));
+
         // Guests share the restaurant's Wi-Fi (one address), so limits count per table and per order, not per address.
         RateLimiter::for('guest-order', fn (Request $request) => Limit::perMinute(10)->by($request->ip().'|'.$request->route('code')));
         RateLimiter::for('guest-order-status', fn (Request $request) => Limit::perMinute(30)->by($request->ip().'|'.$request->route('ref')));

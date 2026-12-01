@@ -8,6 +8,7 @@ use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DiningTableController;
 use App\Http\Controllers\GuestOrderController;
 use App\Http\Controllers\MenuController;
+use App\Http\Controllers\OutletStaffController;
 use App\Http\Controllers\Staff\GuestOrderController as StaffGuestOrderController;
 use App\Http\Controllers\Staff\HomeController;
 use App\Http\Controllers\Staff\KitchenDisplayController;
@@ -44,6 +45,11 @@ Route::middleware(['auth'])->group(function () {
     Route::post('perangkat', [DeviceController::class, 'store'])->name('devices.store');
     Route::post('perangkat/{device}/kode', [DeviceController::class, 'pairingCode'])->name('devices.code');
     Route::delete('perangkat/{device}', [DeviceController::class, 'destroy'])->name('devices.destroy');
+
+    Route::get('staf-outlet', [OutletStaffController::class, 'index'])->name('outlet-staff.index');
+    Route::post('staf-outlet', [OutletStaffController::class, 'store'])->name('outlet-staff.store');
+    Route::put('staf-outlet/{staffMember}', [OutletStaffController::class, 'update'])->name('outlet-staff.update');
+    Route::post('staf-outlet/{staffMember}/pin', [OutletStaffController::class, 'pin'])->name('outlet-staff.pin');
 });
 
 // Staff screens on registered outlet phones and tablets. Identity comes from the device cookie + PIN, not a user account.
