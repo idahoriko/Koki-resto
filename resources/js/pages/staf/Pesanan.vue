@@ -14,6 +14,8 @@ type Recent = {
     reason: string | null;
     total: number;
     summary: string;
+    out: number;
+    dishes: number;
 };
 
 const props = defineProps<{
@@ -273,6 +275,7 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                             o.status === 'confirmed' ? 'Dikonfirmasi' : 'Ditolak'
                         }}</span>
                         <small>{{ o.decided_by }}</small>
+                        <small v-if="o.status === 'confirmed'">{{ o.out === o.dishes ? 'semua keluar' : `${o.out}/${o.dishes} keluar` }}</small>
                     </div>
                 </li>
             </ul>

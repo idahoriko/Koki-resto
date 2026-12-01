@@ -66,7 +66,13 @@ class SessionController extends Controller
             'pass' => StaffPass::issue($device, $staff),
         ]);
 
-        return redirect()->route($device->isStation() ? 'staf.orders.index' : 'staf.home')->with('notice', "Masuk sebagai {$staff->name}.");
+        $to = match (true) {
+            $device->isStation() => route('staf.orders.index'),
+            $device->displayStation() !== null => route('staf.display.index', $device->displayStation()),
+            default => route('staf.home'),
+        };
+
+        return redirect($to)->with('notice', "Masuk sebagai {$staff->name}.");
     }
 
     public function destroy(Request $request): RedirectResponse

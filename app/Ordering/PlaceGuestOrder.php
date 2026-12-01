@@ -46,7 +46,7 @@ class PlaceGuestOrder
         }
         [$distance, $accuracy] = $this->nearby($table->outlet, $location);
 
-        $items = MenuItem::where('outlet_id', $table->outlet_id)->where('active', true)
+        $items = MenuItem::with('category')->where('outlet_id', $table->outlet_id)->where('active', true)
             ->whereIn('id', array_map(fn ($l) => (int) $l['item_id'], $lines))->get()->keyBy('id');
 
         $rows = [];
@@ -72,6 +72,8 @@ class PlaceGuestOrder
                 'display_price' => Money::clean((float) $item->display_price + array_sum(array_column($chosen, 'display_extra'))),
                 'options' => $chosen,
                 'note' => $note === '' ? null : $note,
+                // The kitchen or bar screen it goes to once confirmed; later changes to the category do not move it.
+                'station' => $item->category?->station ?? 'dapur',
             ];
         }
 

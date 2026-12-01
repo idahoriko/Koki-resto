@@ -186,7 +186,7 @@ Pelanggan scan QR di meja dan memesan
 | P1 Menu & meja | POS Restaurant + menu UJI di staging, `odoo:sinkron-menu`, back office Menu dan Meja & QR, halaman menu dari QR (baca saja) | Dibangun 30 Nov 2026 |
 | P2 Pesan dari meja | Keranjang, pilihan, catatan, `client_ref`, harga dihitung server, rate limit, status pesanan. Tampilan mengikuti e-menu Obonk | Dibangun 1 Des 2026 |
 | P3 Service station | Pesanan baru berbunyi; konfirmasi, ubah, atau tolak; menu habis | Dibangun 2 Des 2026 |
-| P4 Layar dapur & bar | Per stasiun (kategori POS → dapur/bar), timer, tombol siap/keluar. Polling 3–5 detik dulu | |
+| P4 Layar dapur & bar | Per stasiun (kategori POS → dapur/bar), timer, tombol siap/keluar. Polling 3–5 detik dulu | Dibangun 3 Des 2026 |
 | P5 Tagihan ke kasir | Writer + job: baris yang keluar dari dapur → `sync_from_ui` ke meja | |
 | P6 Pilot Obonk Solo | Menu sungguhan, perangkat (tablet service station, layar dapur dan bar, Wi-Fi, stiker QR), pelatihan | |
 
@@ -210,6 +210,12 @@ Pelanggan scan QR di meja dan memesan
 - Pesanan baru berbunyi (setelah pelayan menekan "Nyalakan suara", aturan browser). Pesanan yang menunggu lebih dari 5 menit diberi bingkai kuning, lebih dari 10 menit merah.
 - Pelayan mengonfirmasi setelah mengecek ke meja. Porsi boleh dikurangi atau dihapus, tidak ditambah; tambahan dipesan lagi lewat QR atau kasir. Penolakan wajib beralasan dan alasannya tampil di HP tamu.
 - Menu habis berlaku sampai akhir hari dan kembali tersedia sendiri besoknya.
+
+**P4 (3 Des 2026):**
+- Layar dapur dan layar bar adalah jenis perangkat baru di menu Perangkat. Staf masuk dengan PIN sekali per shift, dan header memakai logo Obonk. Dari beranda staf, HP atau tablet lain juga bisa membuka layar dapur atau bar sebagai cadangan.
+- Hanya pesanan yang sudah dikonfirmasi pelayan yang tampil. Tiap menu masuk ke dapur atau bar sesuai pilihan stasiun kategorinya di halaman Menu.
+- Timer berjalan sejak pesanan dikonfirmasi. Catatan tamu disorot.
+- Staf mengetuk menu yang keluar duluan, atau "Semua keluar" untuk satu meja. Salah ketuk bisa dikembalikan dalam 30 menit. Jam keluar ini yang nanti dipakai untuk mengisi tagihan meja di kasir Odoo (P5).
 
 ## Temuan pilot Obonk Solo (21 Nov 2026)
 

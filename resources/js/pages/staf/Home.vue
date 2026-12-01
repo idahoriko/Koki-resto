@@ -6,7 +6,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { watch } from 'vue';
 
 defineProps<{
-    device: { name: string; kind: 'phone' | 'tablet' | 'station'; outlet: string };
+    device: { name: string; kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar'; outlet: string };
     staff: { name: string; role: string | null };
     receipts: { open: number; next: string | null };
     guestOrders: { open: boolean; waiting: number };
@@ -43,6 +43,14 @@ function drop(item: OutboxItem) {
                     <span>{{ guestOrders.waiting ? 'Konfirmasi ke tamu sebelum ke dapur' : 'Pesanan dari QR meja, menu habis' }}</span>
                 </div>
                 <em v-if="guestOrders.waiting" class="cnt">{{ guestOrders.waiting }}</em>
+            </Link>
+            <Link v-if="guestOrders.open" :href="route('staf.display.index', 'dapur')" class="bigbtn">
+                <i class="ic">DP</i>
+                <div><b>Layar dapur</b><span>Pesanan meja untuk dapur</span></div>
+            </Link>
+            <Link v-if="guestOrders.open" :href="route('staf.display.index', 'bar')" class="bigbtn">
+                <i class="ic">BR</i>
+                <div><b>Layar bar</b><span>Minuman pesanan meja</span></div>
             </Link>
             <Link :href="route('staf.receipts.index')" class="bigbtn" :class="{ primary: receipts.open }">
                 <i class="ic">IN</i>

@@ -1,0 +1,326 @@
+<script setup lang="ts">
+import StaffLayout from '@/layouts/StaffLayout.vue';
+import { Head, router, usePoll } from '@inertiajs/vue3';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+
+type Line = { id: number; name: string; qty: number; options: string[]; note: string | null };
+type Ticket = { id: number; table: string; confirmed_at: string; time: string; confirmed_by: string | null; lines: Line[] };
+type Done = { id: number; table: string; time: string; lines: { id: number; name: string; qty: number }[] };
+
+const props = defineProps<{
+    outlet: string;
+    staff: string;
+    station: 'dapur' | 'bar';
+    undoMinutes: number;
+    tickets: Ticket[];
+    done: Done[];
+}>();
+
+const title = computed(() => (props.station === 'bar' ? 'Layar bar' : 'Layar dapur'));
+const tab = ref<'antrian' | 'keluar'>('antrian');
+
+// Dishes confirmed by the service station arrive without a reload, with a sound.
+const { stop } = usePoll(4000, { only: ['tickets', 'done'] });
+const offInvalid = router.on('invalid', (e) => e.preventDefault());
+const offException = router.on('exception', (e) => e.preventDefault());
+
+const soundOn = ref(false);
+let audio: AudioContext | null = null;
+let wakeLock: { release: () => Promise<void> } | null = null;
+const beep = () => {
+    if (!audio) return;
+    const t = audio.currentTime;
+    [0, 0.3].forEach((d) => {
+        const osc = audio!.createOscillator();
+        const gain = audio!.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = props.station === 'bar' ? 1320 : 660;
+        gain.gain.setValueAtTime(0.0001, t + d);
+        gain.gain.exponentialRampToValueAtTime(0.6, t + d + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.25);
+        osc.connect(gain).connect(audio!.destination);
+        osc.start(t + d);
+        osc.stop(t + d + 0.28);
+    });
+};
+// Browsers only play sound after a tap; the same tap keeps the screen awake.
+const enableSound = async () => {
+    audio = audio ?? new AudioContext();
+    await audio.resume();
+    soundOn.value = true;
+    beep();
+    try {
+        const nav = navigator as unknown as { wakeLock?: { request: (t: string) => Promise<{ release: () => Promise<void> }> } };
+        wakeLock = (await nav.wakeLock?.request('screen')) ?? null;
+    } catch {
+        /* the screen may dim; dishes still arrive */
+    }
+};
+
+let known = new Set(props.tickets.map((t) => t.id));
+watch(
+    () => props.tickets,
+    (list) => {
+        const fresh = list.filter((t) => !known.has(t.id));
+        known = new Set(list.map((t) => t.id));
+        if (fresh.length) beep();
+    },
+);
+watch(
+    () => props.tickets.length,
+    (n) => (document.title = n ? `(${n}) ${title.value}` : title.value),
+    { immediate: true },
+);
+
+// Minutes since the service station confirmed each order.
+const now = ref(Date.now());
+let clock: ReturnType<typeof setInterval> | undefined;
+onMounted(() => (clock = setInterval(() => (now.value = Date.now()), 15000)));
+onBeforeUnmount(() => {
+    stop();
+    offInvalid();
+    offException();
+    clearInterval(clock);
+    wakeLock?.release().catch(() => {});
+    audio?.close().catch(() => {});
+});
+const waited = (t: Ticket) => Math.max(0, Math.floor((now.value - new Date(t.confirmed_at).getTime()) / 60000));
+
+// A tapped dish leaves the screen at once; the list then follows the server.
+const leaving = ref(new Set<number>());
+const send = (url: string, ids: number[]) => {
+    ids.forEach((id) => leaving.value.add(id));
+    router.post(url, { line_ids: ids }, { preserveScroll: true, onFinish: () => ids.forEach((id) => leaving.value.delete(id)) });
+};
+const out = (ids: number[]) => send(route('staf.display.out', props.station), ids);
+const putBack = (ids: number[]) => send(route('staf.display.back', props.station), ids);
+const shown = (t: Ticket) => t.lines.filter((l) => !leaving.value.has(l.id));
+const dishCount = computed(() => props.tickets.reduce((n, t) => n + t.lines.reduce((m, l) => m + l.qty, 0), 0));
+</script>
+
+<template>
+    <StaffLayout :outlet="outlet" :staff-name="staff" :title="title" wide>
+        <Head :title="title" />
+
+        <div class="bar">
+            <div class="chips" role="tablist">
+                <button type="button" class="chip" role="tab" :aria-pressed="tab === 'antrian'" @click="tab = 'antrian'">
+                    Antrian <b v-if="tickets.length" class="count">{{ dishCount }}</b>
+                </button>
+                <button type="button" class="chip" role="tab" :aria-pressed="tab === 'keluar'" @click="tab = 'keluar'">Sudah keluar</button>
+            </div>
+            <button v-if="!soundOn" type="button" class="sound" @click="enableSound">Nyalakan suara</button>
+            <span v-else class="sound on">Suara aktif</span>
+        </div>
+
+        <template v-if="tab === 'antrian'">
+            <p v-if="!tickets.length" class="card hint">Belum ada pesanan. Pesanan muncul di sini setelah dikonfirmasi pelayan.</p>
+            <div class="grid">
+                <article
+                    v-for="t in tickets"
+                    v-show="shown(t).length"
+                    :key="t.id"
+                    class="card ticket"
+                    :class="{ slow: waited(t) >= 10 && waited(t) < 20, late: waited(t) >= 20 }"
+                >
+                    <header class="ticket-head">
+                        <strong class="table">{{ t.table }}</strong>
+                        <span class="timer">{{ waited(t) }}′</span>
+                    </header>
+                    <p class="meta">
+                        {{ t.time }}<template v-if="t.confirmed_by"> · dikonfirmasi {{ t.confirmed_by }}</template>
+                    </p>
+                    <ul class="dishes">
+                        <li v-for="l in shown(t)" :key="l.id">
+                            <button type="button" class="dish" :aria-label="`${l.qty} ${l.name} keluar`" @click="out([l.id])">
+                                <span class="qty">{{ l.qty }}×</span>
+                                <span class="what">
+                                    <b>{{ l.name }}</b>
+                                    <small v-if="l.options.length">{{ l.options.join(' · ') }}</small>
+                                    <em v-if="l.note" class="note">{{ l.note }}</em>
+                                </span>
+                                <span class="tick" aria-hidden="true">✓</span>
+                            </button>
+                        </li>
+                    </ul>
+                    <button type="button" class="btn" @click="out(shown(t).map((l) => l.id))">
+                        {{ shown(t).length > 1 ? 'Semua keluar' : 'Keluar' }}
+                    </button>
+                </article>
+            </div>
+            <p v-if="tickets.length" class="hint">Ketuk satu menu bila keluar duluan, atau "Semua keluar" untuk seluruh meja.</p>
+        </template>
+
+        <template v-else>
+            <p class="hint">Menu yang keluar {{ undoMinutes }} menit terakhir. Salah ketuk? Kembalikan ke antrian.</p>
+            <p v-if="!done.length" class="card hint">Belum ada menu yang keluar.</p>
+            <ul v-else class="card done">
+                <li v-for="d in done" :key="d.id">
+                    <div class="what">
+                        <b>{{ d.table }} · {{ d.time }}</b>
+                        <small>{{ d.lines.map((l) => `${l.qty}× ${l.name}`).join(', ') }}</small>
+                    </div>
+                    <button type="button" class="ghost" @click="putBack(d.lines.map((l) => l.id))">Kembalikan</button>
+                </li>
+            </ul>
+        </template>
+    </StaffLayout>
+</template>
+
+<style scoped>
+.bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 22px;
+    height: 22px;
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--api);
+    color: #fff;
+    font-size: 12px;
+}
+.sound {
+    padding: 9px 14px;
+    border-radius: 999px;
+    background: var(--bara);
+    color: var(--arang);
+    font-size: 14px;
+    font-weight: 700;
+}
+.sound.on {
+    background: var(--ok-soft);
+    color: var(--ok);
+}
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 14px;
+    align-items: start;
+}
+.ticket {
+    display: grid;
+    gap: 8px;
+    border-width: 3px;
+    border-color: var(--ok);
+}
+.ticket.slow {
+    border-color: var(--bara);
+}
+.ticket.late {
+    border-color: var(--bad);
+}
+.ticket-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+}
+.table {
+    font-size: 26px;
+    line-height: 1;
+}
+.timer {
+    font-size: 26px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--ok);
+}
+.slow .timer {
+    color: var(--wait);
+}
+.late .timer {
+    color: var(--bad);
+}
+.meta {
+    color: var(--muted);
+    font-size: 13px;
+}
+.dishes li + li {
+    border-top: 1px dashed var(--line);
+}
+.dish {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 2px;
+    text-align: left;
+}
+.dish:active {
+    background: var(--ok-soft);
+}
+.qty {
+    flex: none;
+    min-width: 40px;
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1.1;
+    color: var(--api);
+}
+.what {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+}
+.what b {
+    font-size: 19px;
+    line-height: 1.2;
+}
+.what small {
+    color: var(--muted);
+    font-size: 15px;
+}
+.note {
+    align-self: flex-start;
+    margin-top: 2px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--wait-soft);
+    color: var(--wait);
+    font-size: 15px;
+    font-style: normal;
+    font-weight: 700;
+}
+.tick {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border: 2px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-weight: 800;
+}
+.done li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+}
+.done li:first-child {
+    border-top: 0;
+}
+.done small {
+    color: var(--muted);
+    font-size: 14px;
+}
+.ghost {
+    flex: none;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-weight: 700;
+    background: var(--surface);
+}
+</style>

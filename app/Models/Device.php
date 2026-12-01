@@ -11,8 +11,14 @@ class Device extends Model
 {
     use BelongsToTenant;
 
-    /** phone: one staff member; tablet: shared, locked after each input; station: the service station screen. */
-    public const KINDS = ['phone', 'tablet', 'station'];
+    /**
+     * phone: one staff member; tablet: shared, locked after each input; station: the service station screen;
+     * kitchen / bar: the kitchen or bar screen of confirmed guest orders.
+     */
+    public const KINDS = ['phone', 'tablet', 'station', 'kitchen', 'bar'];
+
+    /** The kitchen screen station each display kind opens on (MenuCategory::STATIONS). */
+    public const DISPLAY_STATIONS = ['kitchen' => 'dapur', 'bar' => 'bar'];
 
     /** Unambiguous characters for codes typed by hand. */
     private const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -45,6 +51,12 @@ class Device extends Model
     public function isStation(): bool
     {
         return $this->kind === 'station';
+    }
+
+    /** dapur or bar for a kitchen or bar screen, null for other devices. */
+    public function displayStation(): ?string
+    {
+        return self::DISPLAY_STATIONS[$this->kind] ?? null;
     }
 
     /** Issues a new short-lived pairing code and invalidates the current device token. */

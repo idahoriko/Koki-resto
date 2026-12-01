@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * One dish of a guest order, as the menu was when the guest ordered. It keeps what the table's bill in Odoo POS
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  * price / display_price: per unit, options included; display_price is what the guest saw (tax as the cashier shows).
  * options: [{name, value_id, value, price_extra, display_extra}].
  * qty: what the service station confirmed; ordered_qty: what the guest asked for.
+ * station: the kitchen or the bar screen (its menu category's when ordered); prepared_at/by: marked out there.
  */
 class GuestOrderLine extends Model
 {
@@ -20,6 +22,7 @@ class GuestOrderLine extends Model
 
     protected $fillable = [
         'tenant_id', 'guest_order_id', 'menu_item_id', 'odoo_product_id', 'uuid', 'name', 'qty', 'ordered_qty', 'price', 'display_price', 'options', 'note',
+        'station', 'prepared_at', 'prepared_by',
     ];
 
     protected function casts(): array
@@ -31,6 +34,12 @@ class GuestOrderLine extends Model
             'price' => 'decimal:2',
             'display_price' => 'decimal:2',
             'options' => 'array',
+            'prepared_at' => 'datetime',
         ];
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(GuestOrder::class, 'guest_order_id');
     }
 }

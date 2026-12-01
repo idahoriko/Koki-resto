@@ -9,6 +9,7 @@ use App\Http\Controllers\GuestOrderController;
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\Staff\GuestOrderController as StaffGuestOrderController;
 use App\Http\Controllers\Staff\HomeController;
+use App\Http\Controllers\Staff\KitchenDisplayController;
 use App\Http\Controllers\Staff\PairingController;
 use App\Http\Controllers\Staff\PurchaseRequestController;
 use App\Http\Controllers\Staff\ReceiptController;
@@ -18,6 +19,7 @@ use App\Http\Controllers\Staff\WasteController;
 use App\Http\Controllers\SubmissionController;
 use App\Http\Middleware\EnsureStaffSignedIn;
 use App\Http\Middleware\ResolveStaffDevice;
+use App\Models\MenuCategory;
 use Illuminate\Support\Facades\Route;
 
 // Back office starts at today's overview of every outlet (layout D); staff devices open /staf.
@@ -71,6 +73,10 @@ Route::prefix('staf')->name('staf.')->group(function () {
             Route::post('pesanan/{order}/konfirmasi', [StaffGuestOrderController::class, 'confirm'])->whereNumber('order')->name('orders.confirm');
             Route::post('pesanan/{order}/tolak', [StaffGuestOrderController::class, 'reject'])->whereNumber('order')->name('orders.reject');
             Route::post('menu/{item}/habis', [StaffGuestOrderController::class, 'soldOut'])->whereNumber('item')->name('menu.soldout');
+            // Kitchen and bar screens (POS P4): confirmed dishes per station until marked out.
+            Route::get('layar/{station}', [KitchenDisplayController::class, 'index'])->whereIn('station', MenuCategory::STATIONS)->name('display.index');
+            Route::post('layar/{station}/keluar', [KitchenDisplayController::class, 'out'])->whereIn('station', MenuCategory::STATIONS)->name('display.out');
+            Route::post('layar/{station}/kembalikan', [KitchenDisplayController::class, 'back'])->whereIn('station', MenuCategory::STATIONS)->name('display.back');
         });
     });
 });

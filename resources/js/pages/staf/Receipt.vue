@@ -11,7 +11,7 @@ import { computed, ref } from 'vue';
 type Line = { move_id: number; product: string; uom: string; ordered: number };
 
 const props = defineProps<{
-    device: { name: string; kind: 'phone' | 'tablet' | 'station'; outlet: string };
+    device: { name: string; kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar'; outlet: string };
     staff: { name: string };
     receipt: { id: number; supplier: string; origin: string; lines: Line[] };
     photoMaxKb: number;

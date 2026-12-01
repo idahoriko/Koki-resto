@@ -79,6 +79,7 @@ class GuestOrderController extends Controller
                     'name' => $l->name,
                     'qty' => $l->qty,
                     'ordered_qty' => $l->ordered_qty,
+                    'ready' => $l->prepared_at !== null,
                     'options' => array_map(fn ($o) => $o['value'], $l->options),
                     'note' => $l->note,
                     'subtotal' => Money::clean($l->display_price * $l->qty),

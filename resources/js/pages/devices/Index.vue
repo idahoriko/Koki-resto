@@ -11,7 +11,7 @@ import { computed } from 'vue';
 type Device = {
     id: number;
     name: string;
-    kind: 'phone' | 'tablet' | 'station';
+    kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar';
     outlet: string;
     state: 'paired' | 'waiting' | 'expired' | 'revoked';
     last_seen_at: string | null;
@@ -27,7 +27,13 @@ const notice = computed(() => page.props.flash?.notice);
 const form = useForm({ name: '', kind: 'tablet', outlet_id: props.outlets[0]?.id ?? null });
 const submit = () => form.post(route('devices.store'), { onSuccess: () => form.reset('name') });
 
-const KIND: Record<Device['kind'], string> = { tablet: 'Tablet bersama', phone: 'HP', station: 'Service station' };
+const KIND: Record<Device['kind'], string> = {
+    tablet: 'Tablet bersama',
+    phone: 'HP',
+    station: 'Service station',
+    kitchen: 'Layar dapur',
+    bar: 'Layar bar',
+};
 const STATE: Record<Device['state'], string> = {
     paired: 'Terpasang',
     waiting: 'Menunggu kode',
@@ -77,6 +83,8 @@ const pretty = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
                         <option value="tablet">Tablet bersama</option>
                         <option value="phone">HP</option>
                         <option value="station">Service station (pesanan meja)</option>
+                        <option value="kitchen">Layar dapur</option>
+                        <option value="bar">Layar bar</option>
                     </select>
                 </div>
                 <div class="grid gap-2">

@@ -83,11 +83,11 @@ it('lists the tenant\'s devices for back office', function () {
         ->assertInertia(fn ($page) => $page->component('devices/Index')->has('devices', 1)->where('devices.0.state', 'paired'));
 });
 
-it('registers a service station screen', function () {
-    registerDevice($this, 'station');
+it('registers the service station, kitchen, and bar screens', function (string $kind) {
+    registerDevice($this, $kind);
 
-    expect(Device::withoutTenancy()->sole()->kind)->toBe('station');
-});
+    expect(Device::withoutTenancy()->sole()->kind)->toBe($kind);
+})->with(['station', 'kitchen', 'bar']);
 
 it('validates the device kind', function () {
     $this->actingAs($this->t['user'])->post('/perangkat', [

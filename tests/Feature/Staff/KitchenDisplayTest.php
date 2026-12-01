@@ -1,0 +1,176 @@
+<?php
+
+use App\Models\GuestOrder;
+use App\Models\GuestOrderLine;
+use App\Models\MenuCategory;
+use App\Ordering\DecideGuestOrder;
+use App\Tenancy\CurrentTenant;
+
+// POS phase P4: dishes of confirmed guest orders show on the kitchen or the bar screen, by the station of their menu
+// category, oldest first, until staff mark them out. No paper tickets; "out" is what later goes on the table's bill.
+
+beforeEach(function () {
+    $this->t = makeTenant();
+    $this->t['outlet']->update(['name' => 'Obonk Solo']);
+    $this->t['outlet']->forceFill(['pos_tax_included' => true, 'qr_ordering' => true])->save();
+    $this->cook = makeStaff($this->t, '2468', ['name' => 'Dewi', 'role' => 'kitchen']);
+    $this->waiter = makeStaff($this->t, '1357', ['name' => 'Rina', 'role' => 'service']);
+    $this->steaks = makeMenuCategory($this->t, ['name' => 'Steak', 'station' => 'dapur']);
+    $this->drinks = makeMenuCategory($this->t, ['name' => 'Minuman', 'station' => 'bar', 'sequence' => 3]);
+    $this->sirloin = makeMenuItem($this->t, ['menu_category_id' => $this->steaks->id]);
+    $this->tea = makeMenuItem($this->t, ['menu_category_id' => $this->drinks->id, 'odoo_product_id' => 106, 'name' => 'Teh Manis Es',
+        'price' => 10000, 'display_price' => 11000, 'options' => []]);
+    $this->table = makeDiningTable($this->t, ['number' => 5]);
+    $this->order = makeGuestOrder($this->t, $this->table, [
+        ['item_id' => $this->sirloin->id, 'qty' => 2, 'option_ids' => [17, 20], 'note' => 'saus dipisah'],
+        ['item_id' => $this->tea->id, 'qty' => 3],
+    ]);
+    confirmGuestOrder($this);
+});
+
+function confirmGuestOrder($test, ?GuestOrder $order = null): void
+{
+    app(CurrentTenant::class)->run($test->t['tenant']->id, fn () => app(DecideGuestOrder::class)->confirm($order ?? $test->order, $test->waiter, []));
+}
+
+function kitchenScreen($test, string $kind = 'kitchen'): string
+{
+    [, $token] = makeDevice($test->t, $kind);
+    $test->withCookie(config('staff.device_cookie'), $token)->post('/staf/masuk', ['staff_member_id' => $test->cook->id, 'pin' => '2468']);
+
+    return $token;
+}
+
+function onScreen($test, string $token)
+{
+    return $test->withCookie(config('staff.device_cookie'), $token);
+}
+
+function kitchenLine(string $name): GuestOrderLine
+{
+    return GuestOrderLine::withoutTenancy()->where('name', $name)->latest('id')->firstOrFail();
+}
+
+it('opens the kitchen and bar screens on their own station after the PIN', function () {
+    [, $kitchen] = makeDevice($this->t, 'kitchen');
+    onScreen($this, $kitchen)->post('/staf/masuk', ['staff_member_id' => $this->cook->id, 'pin' => '2468'])->assertRedirect('/staf/layar/dapur');
+
+    [, $bar] = makeDevice($this->t, 'bar');
+    onScreen($this, $bar)->post('/staf/masuk', ['staff_member_id' => $this->cook->id, 'pin' => '2468'])->assertRedirect('/staf/layar/bar');
+});
+
+it('routes each dish to the station of its menu category when ordered', function () {
+    expect(kitchenLine('Sirloin Wagyu')->station)->toBe('dapur')
+        ->and(kitchenLine('Teh Manis Es')->station)->toBe('bar');
+
+    // Moving the category later does not move dishes already ordered.
+    MenuCategory::withoutTenancy()->whereKey($this->drinks->id)->update(['station' => 'dapur']);
+    expect(kitchenLine('Teh Manis Es')->station)->toBe('bar');
+});
+
+it('shows the kitchen only confirmed dishes for the kitchen, oldest first', function () {
+    $steak = kitchenLine('Sirloin Wagyu');
+    $this->travel(3)->minutes();
+    makeGuestOrder($this->t, makeDiningTable($this->t, ['number' => 7]), [['item_id' => $this->sirloin->id, 'qty' => 1, 'option_ids' => [16, 19]]]);
+    $later = makeGuestOrder($this->t, makeDiningTable($this->t, ['number' => 8]), [['item_id' => $this->sirloin->id, 'qty' => 1, 'option_ids' => [18, 21]]]);
+    confirmGuestOrder($this, $later);
+    $token = kitchenScreen($this);
+
+    onScreen($this, $token)->get('/staf/layar/dapur')->assertOk()
+        ->assertInertia(fn ($page) => $page->component('staf/Layar')
+            ->where('station', 'dapur')
+            ->has('tickets', 2)
+            ->where('tickets.0.table', 'Meja 5')
+            ->where('tickets.0.confirmed_by', 'Rina')
+            ->has('tickets.0.lines', 1)
+            ->where('tickets.0.lines.0', ['id' => $steak->id, 'name' => 'Sirloin Wagyu', 'qty' => 2,
+                'options' => ['Medium', 'Mushroom'], 'note' => 'saus dipisah'])
+            ->where('tickets.1.table', 'Meja 8')
+            ->has('done', 0));
+});
+
+it('shows the bar only the drinks', function () {
+    $token = kitchenScreen($this, 'bar');
+
+    onScreen($this, $token)->get('/staf/layar/bar')
+        ->assertInertia(fn ($page) => $page->where('station', 'bar')->has('tickets', 1)
+            ->has('tickets.0.lines', 1)->where('tickets.0.lines.0.name', 'Teh Manis Es')->where('tickets.0.lines.0.qty', 3));
+});
+
+it('marks dishes out and records who and when', function () {
+    $token = kitchenScreen($this);
+    $steak = kitchenLine('Sirloin Wagyu');
+
+    onScreen($this, $token)->post('/staf/layar/dapur/keluar', ['line_ids' => [$steak->id]])
+        ->assertRedirect()
+        ->assertSessionHas('notice', 'Meja 5: 2× Sirloin Wagyu keluar.');
+
+    expect(kitchenLine('Sirloin Wagyu')->prepared_at)->not->toBeNull()
+        ->and(kitchenLine('Sirloin Wagyu')->prepared_by)->toBe($this->cook->id)
+        ->and(kitchenLine('Teh Manis Es')->prepared_at)->toBeNull();
+
+    onScreen($this, $token)->get('/staf/layar/dapur')
+        ->assertInertia(fn ($page) => $page->has('tickets', 0)->has('done', 1)->where('done.0.table', 'Meja 5')
+            ->where('done.0.lines.0', ['id' => $steak->id, 'name' => 'Sirloin Wagyu', 'qty' => 2]));
+});
+
+it('does not mark dishes of another station, another outlet, or an order not confirmed', function () {
+    $waiting = makeGuestOrder($this->t, makeDiningTable($this->t, ['number' => 7]), [['item_id' => $this->sirloin->id, 'qty' => 1, 'option_ids' => [16, 19]]]);
+    $waitingLine = GuestOrderLine::withoutTenancy()->where('guest_order_id', $waiting->id)->sole();
+    $other = makeTenant('Lain');
+    $otherOrder = makeGuestOrder($other, makeDiningTable($other), [['item_id' => makeMenuItem($other, ['options' => []])->id, 'qty' => 1]]);
+    $otherLine = GuestOrderLine::withoutTenancy()->where('guest_order_id', $otherOrder->id)->sole();
+    $token = kitchenScreen($this);
+
+    onScreen($this, $token)->post('/staf/layar/dapur/keluar', ['line_ids' => [kitchenLine('Teh Manis Es')->id, $waitingLine->id, $otherLine->id]])
+        ->assertSessionHas('notice', 'Menu itu sudah keluar atau bukan untuk layar ini.');
+
+    expect(GuestOrderLine::withoutTenancy()->whereNotNull('prepared_at')->count())->toBe(0);
+});
+
+it('puts a dish back on the screen after a wrong tap', function () {
+    $token = kitchenScreen($this);
+    $steak = kitchenLine('Sirloin Wagyu');
+    onScreen($this, $token)->post('/staf/layar/dapur/keluar', ['line_ids' => [$steak->id]]);
+
+    onScreen($this, $token)->post('/staf/layar/dapur/kembalikan', ['line_ids' => [$steak->id]])
+        ->assertSessionHas('notice', 'Meja 5: 2× Sirloin Wagyu kembali ke antrian.');
+
+    expect(kitchenLine('Sirloin Wagyu'))->prepared_at->toBeNull()->prepared_by->toBeNull();
+});
+
+it('keeps a dish out once it has been out for a while', function () {
+    $token = kitchenScreen($this);
+    $steak = kitchenLine('Sirloin Wagyu');
+    onScreen($this, $token)->post('/staf/layar/dapur/keluar', ['line_ids' => [$steak->id]]);
+    $this->travel(31)->minutes();
+
+    onScreen($this, $token)->post('/staf/layar/dapur/kembalikan', ['line_ids' => [$steak->id]])
+        ->assertSessionHas('notice', 'Menu itu sudah terlalu lama keluar untuk dikembalikan.');
+
+    expect(kitchenLine('Sirloin Wagyu')->prepared_at)->not->toBeNull();
+    onScreen($this, $token)->get('/staf/layar/dapur')->assertInertia(fn ($page) => $page->has('done', 0));
+});
+
+it('tells the guest which dishes are out', function () {
+    $token = kitchenScreen($this);
+    onScreen($this, $token)->post('/staf/layar/dapur/keluar', ['line_ids' => [kitchenLine('Sirloin Wagyu')->id]]);
+
+    $this->get("/m/{$this->table->qr_code}/pesanan/{$this->order->client_ref}")
+        ->assertInertia(fn ($page) => $page->where('order.lines.0.ready', true)->where('order.lines.1.ready', false));
+});
+
+it('only knows the kitchen and the bar', function () {
+    $token = kitchenScreen($this);
+
+    onScreen($this, $token)->get('/staf/layar/kasir')->assertNotFound();
+});
+
+it('asks for the PIN first', function () {
+    [, $token] = makeDevice($this->t, 'kitchen');
+
+    onScreen($this, $token)->get('/staf/layar/dapur')->assertRedirect('/staf');
+    onScreen($this, $token)->post('/staf/layar/dapur/keluar', ['line_ids' => [kitchenLine('Sirloin Wagyu')->id]])->assertRedirect('/staf');
+
+    expect(kitchenLine('Sirloin Wagyu')->prepared_at)->toBeNull();
+});

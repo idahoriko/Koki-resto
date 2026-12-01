@@ -168,7 +168,7 @@ it('shows the guest their order while it waits', function () {
             ->where('order.client_ref', $ref)
             ->where('order.status', 'waiting')
             ->where('order.total', 393800)
-            ->where('order.lines.0', ['name' => 'Sirloin Wagyu', 'qty' => 2, 'ordered_qty' => 2, 'options' => ['Medium Rare', 'Mushroom'], 'note' => 'saus dipisah', 'subtotal' => 393800])
+            ->where('order.lines.0', ['name' => 'Sirloin Wagyu', 'qty' => 2, 'ordered_qty' => 2, 'options' => ['Medium Rare', 'Mushroom'], 'note' => 'saus dipisah', 'subtotal' => 393800, 'ready' => false])
             ->missing('order.lines.0.odoo_product_id'));
 });
 

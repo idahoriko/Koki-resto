@@ -67,6 +67,9 @@ class GuestOrderController extends Controller
                     'reason' => $o->decision_note,
                     'total' => Money::clean($o->total),
                     'summary' => $o->lines->map(fn (GuestOrderLine $l) => "{$l->qty}× {$l->name}")->implode(', '),
+                    // How many dishes the kitchen and bar marked out, for the waiter taking them to the table.
+                    'out' => $o->lines->whereNotNull('prepared_at')->count(),
+                    'dishes' => $o->lines->count(),
                 ]),
             'menu' => MenuCategory::whereIn('id', $menu->keys())->orderBy('sequence')->orderBy('name')->get()
                 ->map(fn (MenuCategory $c) => [

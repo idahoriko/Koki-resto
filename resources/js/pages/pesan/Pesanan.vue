@@ -4,7 +4,7 @@ import { rememberOrder, rupiah, settleCart } from '@/lib/guestCart';
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 
-type Line = { name: string; qty: number; ordered_qty: number | null; options: string[]; note: string | null; subtotal: number };
+type Line = { name: string; qty: number; ordered_qty: number | null; options: string[]; note: string | null; subtotal: number; ready: boolean };
 
 const props = defineProps<{
     outlet: { name: string; brand: string | null; theme: string; tax_included: boolean };
@@ -16,6 +16,7 @@ const props = defineProps<{
 const obonk = computed(() => props.outlet.theme === 'obonk');
 const waiting = computed(() => props.order.status === 'waiting');
 const rejected = computed(() => props.order.status === 'rejected');
+const out = computed(() => props.order.lines.filter((l) => l.ready).length);
 
 // The service station confirms the order with the guest; this page follows it without a reload.
 const { stop } = usePoll(5000, { only: ['order'] }, { autoStart: true });
@@ -67,8 +68,12 @@ onBeforeUnmount(() => {
                 <template v-else>
                     <span class="dot ok" aria-hidden="true" />
                     <div>
-                        <p class="status-title">Pesanan dikonfirmasi</p>
-                        <p class="status-text">Pesanan Anda sedang disiapkan dapur. Selamat menikmati.</p>
+                        <p class="status-title">{{ out === order.lines.length ? 'Semua pesanan sudah keluar' : 'Pesanan dikonfirmasi' }}</p>
+                        <p class="status-text">
+                            <template v-if="out === order.lines.length">Selamat menikmati.</template>
+                            <template v-else-if="out">{{ out }} dari {{ order.lines.length }} menu sudah keluar, sisanya sedang disiapkan.</template>
+                            <template v-else>Pesanan Anda sedang disiapkan. Selamat menikmati.</template>
+                        </p>
                     </div>
                 </template>
             </div>
@@ -86,7 +91,10 @@ onBeforeUnmount(() => {
                                 >Dipesan {{ l.ordered_qty }}, dikonfirmasi {{ l.qty }}</small
                             >
                         </div>
-                        <span class="price">{{ rupiah(l.subtotal) }}</span>
+                        <span class="price">
+                            {{ rupiah(l.subtotal) }}
+                            <small v-if="l.ready" class="ready">Sudah keluar</small>
+                        </span>
                     </li>
                 </ul>
                 <div class="total">
@@ -228,8 +236,17 @@ onBeforeUnmount(() => {
     font-style: italic;
 }
 .price {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+}
+.ready {
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #2c8a57;
 }
 .total {
     display: flex;

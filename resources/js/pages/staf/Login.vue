@@ -6,13 +6,20 @@ import { computed } from 'vue';
 type Staff = { id: number; name: string; role: string | null };
 
 const props = defineProps<{
-    device: { name: string; kind: 'phone' | 'tablet' | 'station'; outlet: string };
+    device: { name: string; kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar'; outlet: string };
     staff: Staff[];
 }>();
 
 const ROLE: Record<string, string> = { kitchen: 'Dapur', warehouse: 'Gudang', bar: 'Bar', service: 'Pelayan', lead: 'Kepala outlet' };
 const PIN_LENGTH = 4;
 
+const WHO: Record<string, string> = {
+    phone: 'Siapa yang memakai HP ini?',
+    tablet: 'Siapa yang memakai tablet ini?',
+    station: 'Siapa yang jaga service station?',
+    kitchen: 'Siapa yang jaga layar dapur?',
+    bar: 'Siapa yang jaga layar bar?',
+};
 const form = useForm({ staff_member_id: null as number | null, pin: '' });
 const chosen = computed(() => props.staff.find((s) => s.id === form.staff_member_id));
 
@@ -50,11 +57,7 @@ function press(d: string) {
 
         <section class="card">
             <p class="flabel">
-                {{
-                    device.kind === 'station'
-                        ? 'Siapa yang jaga service station?'
-                        : `Siapa yang memakai ${device.kind === 'tablet' ? 'tablet' : 'HP'} ini?`
-                }}
+                {{ WHO[device.kind] }}
             </p>
             <div class="people">
                 <button v-for="s in staff" :key="s.id" type="button" class="person" :aria-pressed="s.id === form.staff_member_id" @click="choose(s)">
