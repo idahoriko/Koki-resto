@@ -2,17 +2,22 @@
 import { useOutbox } from '@/composables/useOutbox';
 import { offlineLock } from '@/lib/staffLock';
 import { type SharedData } from '@/types';
-import { Link, router, usePage } from '@inertiajs/vue3';
-import { ref, watch } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
 
 const props = defineProps<{
     outlet?: string;
     staffName?: string;
     title?: string;
     back?: string;
+    /** The service station uses the width of a landscape tablet. */
+    wide?: boolean;
 }>();
 
-const page = usePage<SharedData>();
+const page = usePage<SharedData & { outletBrand?: { theme: string; name: string | null } }>();
+// Outlet screens show the outlet's brand; brands without their own logo show their name, never the company's.
+const brand = computed(() => page.props.outletBrand ?? null);
+const obonk = computed(() => brand.value?.theme === 'obonk');
 const notice = ref<string | null>(null);
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -46,12 +51,16 @@ async function unlock() {
 </script>
 
 <template>
-    <div class="staff-app">
+    <Head v-if="obonk">
+        <link rel="icon" type="image/png" href="/brand/obonk/emblem-emas.png" />
+        <meta name="theme-color" content="#9c2826" />
+    </Head>
+    <div class="staff-app" :class="{ 'brand-obonk': obonk }">
         <header class="top">
             <Link v-if="props.back" :href="props.back" class="back" aria-label="Kembali">←</Link>
-            <img v-else src="/brand/koki/koki-ikon-terang.svg" alt="" class="mark" />
+            <img v-if="obonk" src="/brand/obonk/logo-putih.png" alt="Obonk Steak & Ribs" class="logo" />
             <div class="where">
-                <strong>{{ props.title ?? props.outlet ?? 'KOKI Resto' }}</strong>
+                <strong>{{ props.title ?? props.outlet ?? brand?.name ?? 'Perangkat outlet' }}</strong>
                 <small v-if="props.title && props.outlet">{{ props.outlet }}</small>
             </div>
             <Link v-if="props.staffName" :href="route('staf.logout')" method="post" as="button" class="who"> {{ props.staffName }} · Keluar </Link>
@@ -62,7 +71,7 @@ async function unlock() {
             <template v-else>{{ failed }} input gagal terkirim · lihat di Beranda</template>
         </Link>
 
-        <main class="body">
+        <main class="body" :class="{ wide: props.wide }">
             <slot />
         </main>
 
@@ -136,9 +145,17 @@ async function unlock() {
     background: var(--arang);
     color: var(--arang-fg);
 }
-.staff-app .mark {
-    width: 32px;
-    height: 32px;
+.staff-app .logo {
+    flex: none;
+    height: 30px;
+    width: auto;
+}
+.staff-app.brand-obonk {
+    --api: #b83230;
+    --api-soft: #f6dcd8;
+}
+.staff-app.brand-obonk .top {
+    background: #9c2826;
 }
 .staff-app .back {
     font-size: 22px;
@@ -178,6 +195,9 @@ async function unlock() {
     display: grid;
     gap: 16px;
     align-content: start;
+}
+.staff-app .body.wide {
+    max-width: 1180px;
 }
 .staff-app .foot {
     position: sticky;

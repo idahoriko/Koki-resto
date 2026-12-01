@@ -100,7 +100,7 @@ const regenerate = (t: Table) => {
                     <p class="text-sm text-muted-foreground">
                         <template v-if="outlet.qr_ordering">Pelanggan bisa memesan dari meja; pesanan menunggu konfirmasi pelayan.</template>
                         <template v-else>QR meja hanya menampilkan menu.</template>
-                        Layar pelayan untuk pesanan masuk belum tersedia, jadi buka hanya untuk uji coba.
+                        Pesanan masuk ke layar service station: daftarkan perangkat jenis "Service station" di menu Perangkat.
                     </p>
                 </div>
                 <Button v-if="canManage" :variant="outlet.qr_ordering ? 'outline' : 'default'" @click="toggleOrdering">

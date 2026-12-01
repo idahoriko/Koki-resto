@@ -12,6 +12,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * station to confirm it with the guest before the kitchen sees it. client_ref comes from the guest's phone, so
  * sending the same order twice (a retry on a weak signal) keeps one order. distance_m is how far the phone said it
  * was from the outlet when the outlet checks locations; the phone's coordinates are not kept.
+ *
+ * waiting → confirmed (the service station checked it with the guest; the kitchen makes it) or rejected
+ * (decision_note says why, and the guest sees it). App\Ordering\DecideGuestOrder.
  */
 class GuestOrder extends Model
 {
@@ -19,7 +22,14 @@ class GuestOrder extends Model
 
     public const WAITING = 'waiting';
 
-    protected $fillable = ['tenant_id', 'outlet_id', 'dining_table_id', 'client_ref', 'status', 'item_count', 'total', 'distance_m', 'location_accuracy_m'];
+    public const CONFIRMED = 'confirmed';
+
+    public const REJECTED = 'rejected';
+
+    protected $fillable = [
+        'tenant_id', 'outlet_id', 'dining_table_id', 'client_ref', 'status', 'item_count', 'total', 'distance_m', 'location_accuracy_m',
+        'decided_by', 'decided_at', 'decision_note',
+    ];
 
     protected function casts(): array
     {
@@ -28,6 +38,7 @@ class GuestOrder extends Model
             'total' => 'decimal:2',
             'distance_m' => 'integer',
             'location_accuracy_m' => 'integer',
+            'decided_at' => 'datetime',
         ];
     }
 
@@ -39,6 +50,11 @@ class GuestOrder extends Model
     public function table(): BelongsTo
     {
         return $this->belongsTo(DiningTable::class, 'dining_table_id');
+    }
+
+    public function decidedBy(): BelongsTo
+    {
+        return $this->belongsTo(StaffMember::class, 'decided_by');
     }
 
     public function lines(): HasMany

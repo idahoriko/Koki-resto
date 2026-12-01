@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * taxes: [{id, name, amount, included}] (percent taxes).
  * options: no-variant attributes [{attribute_id, name, display_type, values: [{id, name, price_extra, display_extra}]}],
  * value ids being Odoo product.template.attribute.value ids for the order line.
+ * sold_out_until: the service station marked it sold out, until the end of that day (local time).
  */
 class MenuItem extends Model
 {
@@ -23,7 +24,7 @@ class MenuItem extends Model
 
     protected $fillable = [
         'tenant_id', 'outlet_id', 'menu_category_id', 'odoo_product_id', 'odoo_template_id', 'name', 'description',
-        'price', 'display_price', 'taxes', 'options', 'sequence', 'active', 'synced_at',
+        'price', 'display_price', 'taxes', 'options', 'sequence', 'active', 'sold_out_until', 'synced_at',
     ];
 
     protected function casts(): array
@@ -37,8 +38,14 @@ class MenuItem extends Model
             'options' => 'array',
             'sequence' => 'integer',
             'active' => 'boolean',
+            'sold_out_until' => 'datetime',
             'synced_at' => 'datetime',
         ];
+    }
+
+    public function isSoldOut(): bool
+    {
+        return (bool) $this->sold_out_until?->isFuture();
     }
 
     public function outlet(): BelongsTo

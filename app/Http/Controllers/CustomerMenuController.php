@@ -29,7 +29,7 @@ class CustomerMenuController extends Controller
 
         $tenant->set($table->tenant_id);
         $outlet = $table->outlet;
-        $items = MenuItem::where('outlet_id', $outlet->id)->where('active', true)->orderBy('sequence')->get()->groupBy('menu_category_id');
+        $items = MenuItem::where('outlet_id', $outlet->id)->where('active', true)->orderBy('sequence')->orderBy('id')->get()->groupBy('menu_category_id');
 
         return Inertia::render('pesan/Menu', [
             'outlet' => self::outlet($outlet),
@@ -47,6 +47,7 @@ class CustomerMenuController extends Controller
                         'name' => $i->name,
                         'description' => $i->description,
                         'price' => Money::clean($i->display_price),
+                        'sold_out' => $i->isSoldOut(),
                         'options' => array_map(fn ($o) => [
                             'name' => $o['name'],
                             'multiple' => $o['display_type'] === 'multi',

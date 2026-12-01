@@ -23,7 +23,8 @@ declare module 'vite/client' {
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
 createInertiaApp({
-    title: (title) => `${title} - ${appName}`,
+    // Guests' and outlet screens carry the outlet's brand, not the app's name.
+    title: (title) => (/^\/(m|staf)(\/|$)/.test(window.location.pathname) ? title : `${title} - ${appName}`),
     resolve: (name) => resolvePageComponent(`./pages/${name}.vue`, import.meta.glob<DefineComponent>('./pages/**/*.vue')),
     setup({ el, App, props, plugin }) {
         createApp({ render: () => h(App, props) })

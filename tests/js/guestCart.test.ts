@@ -112,3 +112,13 @@ describe('guest cart', () => {
         expect(rupiah(196900)).toBe('Rp196.900');
     });
 });
+
+describe('sold out', () => {
+    it('drops a dish from the kept cart once it is sold out', () => {
+        saveCart('meja5', addToCart(addToCart(empty(), tea, [], '', 1), sirloin, [11, 20], '', 1));
+
+        const reloaded = loadCart('meja5', [{ ...tea, sold_out: true }, sirloin]);
+        expect(reloaded.lines.map((l) => l.name)).toEqual(['Sirloin Meltique']);
+        expect(reloaded.client_ref).toBeNull();
+    });
+});

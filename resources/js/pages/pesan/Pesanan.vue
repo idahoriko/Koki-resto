@@ -2,22 +2,25 @@
 import CustomerLayout from '@/layouts/CustomerLayout.vue';
 import { rememberOrder, rupiah, settleCart } from '@/lib/guestCart';
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 
-type Line = { name: string; qty: number; options: string[]; note: string | null; subtotal: number };
+type Line = { name: string; qty: number; ordered_qty: number | null; options: string[]; note: string | null; subtotal: number };
 
 const props = defineProps<{
     outlet: { name: string; brand: string | null; theme: string; tax_included: boolean };
     table: string;
     code: string;
-    order: { client_ref: string; status: string; placed_at: string; item_count: number; total: number; lines: Line[] };
+    order: { client_ref: string; status: string; reason: string | null; placed_at: string; item_count: number; total: number; lines: Line[] };
 }>();
 
 const obonk = computed(() => props.outlet.theme === 'obonk');
 const waiting = computed(() => props.order.status === 'waiting');
+const rejected = computed(() => props.order.status === 'rejected');
 
 // The service station confirms the order with the guest; this page follows it without a reload.
 const { stop } = usePoll(5000, { only: ['order'] }, { autoStart: true });
+// A refused order will not change any more.
+watch(rejected, (r) => r && stop(), { immediate: true });
 // A missed check (weak signal, too many checks) is tried again on the next one, without an error window.
 const offInvalid = router.on('invalid', (e) => e.preventDefault());
 const offException = router.on('exception', (e) => e.preventDefault());
@@ -38,7 +41,7 @@ onBeforeUnmount(() => {
     <CustomerLayout :title="outlet.name" :subtitle="table" :theme="outlet.theme">
         <section class="cover">
             <img v-if="obonk" src="/brand/obonk/emblem-emas.png" alt="" class="emblem" />
-            <p class="tagline">Pesanan<br />terkirim</p>
+            <p class="tagline">Pesanan<br />{{ waiting ? 'terkirim' : rejected ? 'tidak diproses' : 'diterima' }}</p>
             <p class="where">{{ outlet.name }} · {{ table }} · {{ order.placed_at }}</p>
         </section>
 
@@ -51,9 +54,23 @@ onBeforeUnmount(() => {
                         <p class="status-text">Pelayan akan datang ke {{ table }} untuk memastikan pesanan Anda sebelum dimasak. Mohon ditunggu.</p>
                     </div>
                 </template>
-                <div v-else>
-                    <p class="status-title">Pesanan sedang diproses</p>
-                </div>
+                <template v-else-if="rejected">
+                    <span class="dot bad" aria-hidden="true" />
+                    <div>
+                        <p class="status-title">Pesanan tidak diproses</p>
+                        <p class="status-text">
+                            <template v-if="order.reason">Alasan: {{ order.reason }}. </template>Silakan hubungi pelayan bila ada yang perlu
+                            ditanyakan.
+                        </p>
+                    </div>
+                </template>
+                <template v-else>
+                    <span class="dot ok" aria-hidden="true" />
+                    <div>
+                        <p class="status-title">Pesanan dikonfirmasi</p>
+                        <p class="status-text">Pesanan Anda sedang disiapkan dapur. Selamat menikmati.</p>
+                    </div>
+                </template>
             </div>
 
             <section class="receipt">
@@ -65,6 +82,9 @@ onBeforeUnmount(() => {
                             <strong>{{ l.name }}</strong>
                             <small v-if="l.options.length">{{ l.options.join(' · ') }}</small>
                             <small v-if="l.note" class="note">“{{ l.note }}”</small>
+                            <small v-if="l.ordered_qty && l.ordered_qty > l.qty" class="note"
+                                >Dipesan {{ l.ordered_qty }}, dikonfirmasi {{ l.qty }}</small
+                            >
                         </div>
                         <span class="price">{{ rupiah(l.subtotal) }}</span>
                     </li>
@@ -143,6 +163,14 @@ onBeforeUnmount(() => {
     .dot {
         animation: none;
     }
+}
+.dot.ok {
+    background: #2c8a57;
+    animation: none;
+}
+.dot.bad {
+    background: #b3261e;
+    animation: none;
 }
 .status-title {
     font-family: var(--heading);

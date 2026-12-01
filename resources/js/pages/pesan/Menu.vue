@@ -80,6 +80,7 @@ const add = () => {
     dish.value = null;
 };
 const quickAdd = (d: MenuDish) => {
+    if (d.sold_out) return;
     if (d.options.length) return open(d);
     cart.value = addToCart(cart.value, d, [], '', 1);
     say(`${d.name} masuk pesanan`);
@@ -226,7 +227,7 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
             <div class="wrap">
                 <h2 class="cat-title">{{ c.name }}</h2>
                 <ul class="dishes">
-                    <li v-for="d in c.items" :key="d.id" class="dish">
+                    <li v-for="d in c.items" :key="d.id" class="dish" :class="{ out: d.sold_out }">
                         <button type="button" class="dish-info" @click="open(d)">
                             <span class="dish-name">{{ d.name }}</span>
                             <span v-if="d.description" class="dish-desc">{{ d.description }}</span>
@@ -234,8 +235,9 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
                         </button>
                         <div class="dish-side">
                             <span class="dish-price">{{ ribu(d.price) }}</span>
+                            <span v-if="d.sold_out" class="sold-out">Habis</span>
                             <button
-                                v-if="ordering"
+                                v-else-if="ordering"
                                 type="button"
                                 class="add"
                                 :class="{ has: inCart(d.id) }"
@@ -298,7 +300,8 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
                     <p v-if="tried && missing.includes(o.name)" class="need">Pilih {{ o.name.toLowerCase() }} dulu.</p>
                 </div>
 
-                <template v-if="ordering">
+                <p v-if="dish.sold_out" class="need">Menu ini sedang habis hari ini.</p>
+                <template v-if="ordering && !dish.sold_out">
                     <label class="note-field">
                         <span>Catatan untuk dapur <small>(boleh kosong)</small></span>
                         <textarea v-model="note" maxlength="200" rows="2" placeholder="Mis. saus dipisah, tanpa jagung" />
@@ -566,6 +569,26 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
     outline-offset: 2px;
 }
 
+.dish.out .dish-info,
+.dish.out .dish-price {
+    opacity: 0.5;
+}
+.sold-out {
+    flex: none;
+    margin-top: -4px;
+    padding: 5px 10px 3px;
+    border-radius: 999px;
+    background: var(--title);
+    color: var(--on-title, #2b1d1a);
+    font-family: var(--heading);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+.on-paper .sold-out {
+    color: #fff;
+}
 .closing {
     padding-top: 20px;
     padding-bottom: 28px;

@@ -29,7 +29,7 @@ class MenuController extends Controller
         $outlets = Outlet::orderBy('name')->get(['id', 'name', 'odoo_pos_config_id', 'pos_tax_included']);
         $outlet = self::pick($outlets, $request);
         $items = $outlet
-            ? MenuItem::where('outlet_id', $outlet->id)->orderByDesc('active')->orderBy('sequence')->get()->groupBy('menu_category_id')
+            ? MenuItem::where('outlet_id', $outlet->id)->orderByDesc('active')->orderBy('sequence')->orderBy('id')->get()->groupBy('menu_category_id')
             : collect();
 
         return Inertia::render('menu/Index', [

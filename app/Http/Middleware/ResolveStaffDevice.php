@@ -3,9 +3,11 @@
 namespace App\Http\Middleware;
 
 use App\Models\Device;
+use App\Support\BrandTheme;
 use App\Tenancy\CurrentTenant;
 use Closure;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -40,6 +42,8 @@ class ResolveStaffDevice
         }
 
         $request->attributes->set('device', $device);
+        // Outlet screens carry the outlet's brand (Obonk logo and colours), not the company behind it.
+        Inertia::share('outletBrand', fn () => ['theme' => BrandTheme::for($device->outlet->brand), 'name' => $device->outlet->brand]);
 
         return $next($request);
     }

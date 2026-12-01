@@ -4,7 +4,7 @@
 import { clearDraft, loadDraft, saveDraft } from '@/lib/draft';
 
 export type MenuOption = { name: string; multiple: boolean; values: { id: number; name: string; extra: number }[] };
-export type MenuDish = { id: number; name: string; description: string | null; price: number; options: MenuOption[] };
+export type MenuDish = { id: number; name: string; description: string | null; price: number; sold_out?: boolean; options: MenuOption[] };
 
 export type CartLine = {
     key: string;
@@ -92,7 +92,7 @@ export function loadCart(code: string, menu: MenuDish[]): Cart {
     const lines = saved.lines.flatMap((l) => {
         const dish = dishes.get(l.item_id);
         const known = dish?.options.flatMap((o) => o.values.map((v) => v.id)) ?? [];
-        if (!dish || !l.option_ids.every((id) => known.includes(id)) || missingChoices(dish, l.option_ids).length) return [];
+        if (!dish || dish.sold_out || !l.option_ids.every((id) => known.includes(id)) || missingChoices(dish, l.option_ids).length) return [];
         const names = dish.options
             .flatMap((o) => o.values)
             .filter((v) => l.option_ids.includes(v.id))

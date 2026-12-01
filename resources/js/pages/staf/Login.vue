@@ -6,7 +6,7 @@ import { computed } from 'vue';
 type Staff = { id: number; name: string; role: string | null };
 
 const props = defineProps<{
-    device: { name: string; kind: 'phone' | 'tablet'; outlet: string };
+    device: { name: string; kind: 'phone' | 'tablet' | 'station'; outlet: string };
     staff: Staff[];
 }>();
 
@@ -49,16 +49,15 @@ function press(d: string) {
         <Head title="Masuk" />
 
         <section class="card">
-            <p class="flabel">Siapa yang memakai {{ device.kind === 'tablet' ? 'tablet' : 'HP' }} ini?</p>
+            <p class="flabel">
+                {{
+                    device.kind === 'station'
+                        ? 'Siapa yang jaga service station?'
+                        : `Siapa yang memakai ${device.kind === 'tablet' ? 'tablet' : 'HP'} ini?`
+                }}
+            </p>
             <div class="people">
-                <button
-                    v-for="s in staff"
-                    :key="s.id"
-                    type="button"
-                    class="person"
-                    :aria-pressed="s.id === form.staff_member_id"
-                    @click="choose(s)"
-                >
+                <button v-for="s in staff" :key="s.id" type="button" class="person" :aria-pressed="s.id === form.staff_member_id" @click="choose(s)">
                     <i class="av">{{ initials(s.name) }}</i>
                     <span>
                         {{ s.name }}<small>{{ ROLE[s.role ?? ''] ?? s.role }}</small>

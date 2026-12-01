@@ -3,7 +3,7 @@ import StaffLayout from '@/layouts/StaffLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
 
 defineProps<{
-    device: { name: string; kind: 'phone' | 'tablet'; outlet: string };
+    device: { name: string; kind: 'phone' | 'tablet' | 'station'; outlet: string };
     staff: { name: string };
     receipts: { id: number; supplier: string; origin: string; items: number; expected: string | null }[];
     syncedAt: string | null;

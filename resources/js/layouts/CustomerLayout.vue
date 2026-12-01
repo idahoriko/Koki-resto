@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Guests' screens (QR on the table): phone-first, no account and no navigation, in the look of the outlet's brand.
-// "obonk" follows the printed Obonk e-menu (brick red on paper, gold, heavy capitals); "koki" is the fallback.
+// "obonk" follows the printed Obonk e-menu (brick red on paper, gold, heavy capitals); "koki" is the fallback in the
+// KOKI colours, showing the outlet's name and no company logo.
 import { Head } from '@inertiajs/vue3';
 
 withDefaults(defineProps<{ title?: string; subtitle?: string; theme?: string }>(), { theme: 'koki' });
@@ -11,6 +12,7 @@ withDefaults(defineProps<{ title?: string; subtitle?: string; theme?: string }>(
         <link v-if="theme === 'obonk'" rel="preconnect" href="https://fonts.bunny.net" />
         <link v-if="theme === 'obonk'" href="https://fonts.bunny.net/css?family=league-spartan:400,500,600,700,800" rel="stylesheet" />
         <meta name="theme-color" :content="theme === 'obonk' ? '#9c2826' : '#1f1c1a'" />
+        <link v-if="theme === 'obonk'" rel="icon" type="image/png" href="/brand/obonk/emblem-emas.png" />
     </Head>
     <div class="guest-app" :class="`theme-${theme}`">
         <header class="top">
@@ -18,10 +20,7 @@ withDefaults(defineProps<{ title?: string; subtitle?: string; theme?: string }>(
                 <img src="/brand/obonk/logo-putih.png" alt="Obonk Steak & Ribs" class="logo" />
                 <span class="spacer" />
             </template>
-            <template v-else>
-                <img src="/brand/koki/koki-ikon-terang.svg" alt="" class="mark" />
-                <strong class="where">{{ title ?? 'Menu' }}</strong>
-            </template>
+            <strong v-else class="where">{{ title ?? 'Menu' }}</strong>
             <span v-if="subtitle" class="pill">{{ subtitle }}</span>
         </header>
         <main class="body">
@@ -96,10 +95,6 @@ withDefaults(defineProps<{ title?: string; subtitle?: string; theme?: string }>(
     padding: 0 16px;
     background: var(--texture), var(--top-bg);
     color: var(--band-fg);
-}
-.guest-app .mark {
-    width: 32px;
-    height: 32px;
 }
 .guest-app .logo {
     height: 38px;

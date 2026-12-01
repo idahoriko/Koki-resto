@@ -3,6 +3,7 @@
 use App\Models\Device;
 use App\Models\DiningTable;
 use App\Models\ExpectedReceipt;
+use App\Models\GuestOrder;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\Outlet;
@@ -12,6 +13,7 @@ use App\Models\Submission;
 use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Ordering\PlaceGuestOrder;
 use App\Submissions\StockCountDifferences;
 use App\Tenancy\CurrentTenant;
 use Illuminate\Support\Str;
@@ -173,4 +175,21 @@ function makeDiningTable(array $t, array $attrs = []): DiningTable
         'outlet_id' => $t['outlet']->id,
         ...$attrs,
     ]));
+}
+
+/**
+ * A guest order from the QR on the table, as PlaceGuestOrder keeps it (the outlet takes QR orders).
+ *
+ * @param  array<int, array{item_id: int, qty: int, option_ids?: array<int, int>, note?: ?string}>  $lines
+ */
+function makeGuestOrder(array $t, DiningTable $table, array $lines, array $attrs = []): GuestOrder
+{
+    return app(CurrentTenant::class)->run($t['tenant']->id, function () use ($table, $lines, $attrs) {
+        $table = DiningTable::find($table->id);
+        $table->outlet->forceFill(['qr_ordering' => true])->save();
+        $order = app(PlaceGuestOrder::class)->handle($table, (string) Str::uuid(), array_map(fn ($l) => ['option_ids' => [], ...$l], $lines));
+        $order->forceFill($attrs)->save();
+
+        return $order;
+    });
 }

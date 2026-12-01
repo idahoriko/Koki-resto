@@ -185,7 +185,7 @@ Pelanggan scan QR di meja dan memesan
 |---|---|---|
 | P1 Menu & meja | POS Restaurant + menu UJI di staging, `odoo:sinkron-menu`, back office Menu dan Meja & QR, halaman menu dari QR (baca saja) | Dibangun 30 Nov 2026 |
 | P2 Pesan dari meja | Keranjang, pilihan, catatan, `client_ref`, harga dihitung server, rate limit, status pesanan. Tampilan mengikuti e-menu Obonk | Dibangun 1 Des 2026 |
-| P3 Service station | Pesanan baru berbunyi; konfirmasi, ubah, atau tolak; menu habis | |
+| P3 Service station | Pesanan baru berbunyi; konfirmasi, ubah, atau tolak; menu habis | Dibangun 2 Des 2026 |
 | P4 Layar dapur & bar | Per stasiun (kategori POS → dapur/bar), timer, tombol siap/keluar. Polling 3–5 detik dulu | |
 | P5 Tagihan ke kasir | Writer + job: baris yang keluar dari dapur → `sync_from_ui` ke meja | |
 | P6 Pilot Obonk Solo | Menu sungguhan, perangkat (tablet service station, layar dapur dan bar, Wi-Fi, stiker QR), pelatihan | |
@@ -204,6 +204,12 @@ Pelanggan scan QR di meja dan memesan
 - Pesanan dari QR hanya diterima bila back office membukanya per outlet (Meja & QR). Default ditutup sampai layar service station (P3) ada.
 - Pelanggan tidak perlu Wi-Fi outlet; data seluler cukup. Supaya orang yang memotret QR tidak bisa memesan dari rumah, back office mengisi lokasi outlet dan radius (default 150 m) di Meja & QR. HP meminta izin lokasi saat pesanan dikirim; di luar radius atau tanpa izin, pesanan ditolak dengan saran memanggil pelayan. Server hanya menyimpan jarak, bukan koordinat pelanggan. Lokasi HP bisa dipalsukan, jadi konfirmasi pelayan di meja (P3) tetap pengaman utama.
 - E-menu Solo juga berisi menu Senyawa (kudapan & seduhan) dengan desain sendiri. Untuk sekarang semua kategori memakai tampilan Obonk.
+
+**P3 (2 Des 2026):**
+- Service station adalah jenis perangkat baru di menu Perangkat. Pelayan masuk dengan PIN sekali per shift; layar tidak terkunci setelah tiap aksi. HP dan tablet staf lain juga bisa membuka "Pesanan meja" dari beranda.
+- Pesanan baru berbunyi (setelah pelayan menekan "Nyalakan suara", aturan browser). Pesanan yang menunggu lebih dari 5 menit diberi bingkai kuning, lebih dari 10 menit merah.
+- Pelayan mengonfirmasi setelah mengecek ke meja. Porsi boleh dikurangi atau dihapus, tidak ditambah; tambahan dipesan lagi lewat QR atau kasir. Penolakan wajib beralasan dan alasannya tampil di HP tamu.
+- Menu habis berlaku sampai akhir hari dan kembali tersedia sendiri besoknya.
 
 ## Temuan pilot Obonk Solo (21 Nov 2026)
 

@@ -8,7 +8,14 @@ import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 
-type Device = { id: number; name: string; kind: 'phone' | 'tablet'; outlet: string; state: 'paired' | 'waiting' | 'expired' | 'revoked'; last_seen_at: string | null };
+type Device = {
+    id: number;
+    name: string;
+    kind: 'phone' | 'tablet' | 'station';
+    outlet: string;
+    state: 'paired' | 'waiting' | 'expired' | 'revoked';
+    last_seen_at: string | null;
+};
 
 const props = defineProps<{ outlets: { id: number; name: string }[]; devices: Device[] }>();
 
@@ -20,6 +27,7 @@ const notice = computed(() => page.props.flash?.notice);
 const form = useForm({ name: '', kind: 'tablet', outlet_id: props.outlets[0]?.id ?? null });
 const submit = () => form.post(route('devices.store'), { onSuccess: () => form.reset('name') });
 
+const KIND: Record<Device['kind'], string> = { tablet: 'Tablet bersama', phone: 'HP', station: 'Service station' };
 const STATE: Record<Device['state'], string> = {
     paired: 'Terpasang',
     waiting: 'Menunggu kode',
@@ -48,7 +56,10 @@ const pretty = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
             </div>
 
             <div v-if="pairing" class="rounded-xl border-2 border-[#E04E1B] bg-[#E04E1B]/5 p-4">
-                <p class="text-sm">Kode untuk <b>{{ pairing.device }}</b>. Buka <code>/staf</code> di perangkat itu lalu ketik:</p>
+                <p class="text-sm">
+                    Kode untuk <b>{{ pairing.device }}</b
+                    >. Buka <code>/staf</code> di perangkat itu lalu ketik:
+                </p>
                 <p class="my-2 font-mono text-4xl font-bold tracking-widest">{{ pretty(pairing.code) }}</p>
                 <p class="text-xs text-muted-foreground">Berlaku {{ pairing.minutes }} menit dan hanya ditampilkan sekali.</p>
             </div>
@@ -65,6 +76,7 @@ const pretty = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
                     <select id="kind" v-model="form.kind" class="h-9 rounded-md border bg-transparent px-3 text-sm">
                         <option value="tablet">Tablet bersama</option>
                         <option value="phone">HP</option>
+                        <option value="station">Service station (pesanan meja)</option>
                     </select>
                 </div>
                 <div class="grid gap-2">
@@ -82,7 +94,7 @@ const pretty = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
                     <div class="min-w-0 flex-1">
                         <p class="font-medium">{{ d.name }}</p>
                         <p class="text-sm text-muted-foreground">
-                            {{ d.outlet }} · {{ d.kind === 'tablet' ? 'Tablet bersama' : 'HP' }} · {{ STATE[d.state] }}
+                            {{ d.outlet }} · {{ KIND[d.kind] }} · {{ STATE[d.state] }}
                             <template v-if="d.last_seen_at"> · aktif {{ d.last_seen_at }}</template>
                         </p>
                     </div>

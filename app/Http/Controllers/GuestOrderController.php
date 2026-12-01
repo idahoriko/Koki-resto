@@ -71,12 +71,14 @@ class GuestOrderController extends Controller
             'order' => [
                 'client_ref' => $order->client_ref,
                 'status' => $order->status,
+                'reason' => $order->status === GuestOrder::REJECTED ? $order->decision_note : null,
                 'placed_at' => $order->created_at->timezone(config('app.display_timezone'))->format('H.i'),
                 'item_count' => $order->item_count,
                 'total' => Money::clean($order->total),
                 'lines' => $order->lines->map(fn (GuestOrderLine $l) => [
                     'name' => $l->name,
                     'qty' => $l->qty,
+                    'ordered_qty' => $l->ordered_qty,
                     'options' => array_map(fn ($o) => $o['value'], $l->options),
                     'note' => $l->note,
                     'subtotal' => Money::clean($l->display_price * $l->qty),

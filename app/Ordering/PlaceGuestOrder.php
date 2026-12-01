@@ -55,6 +55,9 @@ class PlaceGuestOrder
             if (! $item) {
                 throw ValidationException::withMessages(["lines.$i" => 'Salah satu menu sudah tidak tersedia. Hapus dari pesanan, lalu kirim lagi.']);
             }
+            if ($item->isSoldOut()) {
+                throw ValidationException::withMessages(["lines.$i" => "{$item->name} sedang habis. Hapus dari pesanan, lalu kirim lagi."]);
+            }
             $chosen = $this->options($item, array_map('intval', $line['option_ids'] ?? []), $i);
             $note = trim((string) ($line['note'] ?? ''));
 
@@ -64,6 +67,7 @@ class PlaceGuestOrder
                 'uuid' => (string) Str::uuid(),
                 'name' => $item->name,
                 'qty' => (int) $line['qty'],
+                'ordered_qty' => (int) $line['qty'],
                 'price' => Money::clean((float) $item->price + array_sum(array_column($chosen, 'price_extra'))),
                 'display_price' => Money::clean((float) $item->display_price + array_sum(array_column($chosen, 'display_extra'))),
                 'options' => $chosen,

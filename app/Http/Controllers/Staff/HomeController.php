@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Models\ExpectedReceipt;
+use App\Models\GuestOrder;
 use App\Models\Submission;
 use App\Staff\SubmissionSummary;
 use Illuminate\Http\Request;
@@ -23,6 +24,10 @@ class HomeController extends Controller
             'device' => ['name' => $device->name, 'kind' => $device->kind, 'outlet' => $device->outlet->name],
             'staff' => ['name' => $staff->name, 'role' => $staff->role],
             'receipts' => ['open' => (clone $open)->count(), 'next' => $open->value('supplier')],
+            'guestOrders' => [
+                'open' => (bool) $device->outlet->qr_ordering,
+                'waiting' => GuestOrder::where('outlet_id', $device->outlet_id)->where('status', GuestOrder::WAITING)->count(),
+            ],
             'recent' => Submission::with('staffMember:id,name')
                 ->where('outlet_id', $device->outlet_id)
                 ->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay()->utc())

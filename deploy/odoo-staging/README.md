@@ -78,3 +78,10 @@ Isi `pos-uji.py` (aman diulang):
 - hak **Point of Sale: User** untuk user integrasi.
 
 Catatan Odoo 20: `pos.payment.method` butuh `type` (`cash`/`bank`/`pay_later`) yang diisi eksplisit saat dibuat lewat kode. Mode restoran membuat denah bawaan bernama kasir dengan satu meja.
+
+## Logo Obonk di kasir (2 Des 2026)
+
+Kasir Obonk memakai logo Obonk, bukan logo bawaan Odoo. Logo ini tampil di struk, layar masuk kasir, dan layar pelanggan. `logo-obonk.py` memasang `public/brand/obonk/logo-merah.png` sebagai logo perusahaan **POS OBONK ...** saja. Perusahaan outlet untuk stok dan pembelian, PT Koki, dan Bebek H. Slamet tidak diubah. Skrip aman dijalankan ulang (cara menjalankan ada di kepala skrip), dan kasir memakai logo baru setelah dimuat ulang.
+
+Diterapkan 2 Des 2026 ke POS OBONK SOLO, BALI, BUARAN, dan JATIWARINGIN.
+

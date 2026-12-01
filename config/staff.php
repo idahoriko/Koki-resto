@@ -8,6 +8,8 @@ return [
     'idle_minutes' => [
         'phone' => (int) env('STAFF_IDLE_MINUTES_PHONE', 720),
         'tablet' => (int) env('STAFF_IDLE_MINUTES_TABLET', 3),
+        // The service station stays open through a shift.
+        'station' => (int) env('STAFF_IDLE_MINUTES_STATION', 720),
     ],
 
     // Wrong PIN attempts allowed per staff member per device before a one-minute lock.

@@ -11,7 +11,7 @@ import { computed, ref } from 'vue';
 type Product = { id: number; name: string; uom: string; unit_cost: number; category: string | null };
 
 const props = defineProps<{
-    device: { name: string; kind: 'phone' | 'tablet'; outlet: string };
+    device: { name: string; kind: 'phone' | 'tablet' | 'station'; outlet: string };
     staff: { name: string };
     products: Product[];
     reasons: string[];

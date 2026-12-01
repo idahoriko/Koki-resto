@@ -7,6 +7,7 @@ use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DiningTableController;
 use App\Http\Controllers\GuestOrderController;
 use App\Http\Controllers\MenuController;
+use App\Http\Controllers\Staff\GuestOrderController as StaffGuestOrderController;
 use App\Http\Controllers\Staff\HomeController;
 use App\Http\Controllers\Staff\PairingController;
 use App\Http\Controllers\Staff\PurchaseRequestController;
@@ -65,6 +66,11 @@ Route::prefix('staf')->name('staf.')->group(function () {
             Route::get('terima', [ReceiptController::class, 'index'])->name('receipts.index');
             Route::get('terima/{receipt}', [ReceiptController::class, 'show'])->whereNumber('receipt')->name('receipts.show');
             Route::post('terima/{receipt}', [ReceiptController::class, 'store'])->whereNumber('receipt')->name('receipts.store');
+            // Service station (POS P3): guest orders from the QR, confirmed or refused at the table; dishes sold out today.
+            Route::get('pesanan', [StaffGuestOrderController::class, 'index'])->name('orders.index');
+            Route::post('pesanan/{order}/konfirmasi', [StaffGuestOrderController::class, 'confirm'])->whereNumber('order')->name('orders.confirm');
+            Route::post('pesanan/{order}/tolak', [StaffGuestOrderController::class, 'reject'])->whereNumber('order')->name('orders.reject');
+            Route::post('menu/{item}/habis', [StaffGuestOrderController::class, 'soldOut'])->whereNumber('item')->name('menu.soldout');
         });
     });
 });

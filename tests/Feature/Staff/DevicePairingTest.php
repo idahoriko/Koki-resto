@@ -83,6 +83,12 @@ it('lists the tenant\'s devices for back office', function () {
         ->assertInertia(fn ($page) => $page->component('devices/Index')->has('devices', 1)->where('devices.0.state', 'paired'));
 });
 
+it('registers a service station screen', function () {
+    registerDevice($this, 'station');
+
+    expect(Device::withoutTenancy()->sole()->kind)->toBe('station');
+});
+
 it('validates the device kind', function () {
     $this->actingAs($this->t['user'])->post('/perangkat', [
         'name' => 'X', 'kind' => 'laptop', 'outlet_id' => $this->t['outlet']->id,

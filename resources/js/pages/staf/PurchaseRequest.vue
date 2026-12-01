@@ -9,7 +9,7 @@ import { computed, ref, watch } from 'vue';
 type Product = { id: number; name: string; uom: string; category: string | null };
 
 const props = defineProps<{
-    device: { name: string; kind: 'phone' | 'tablet'; outlet: string };
+    device: { name: string; kind: 'phone' | 'tablet' | 'station'; outlet: string };
     staff: { name: string };
     products: Product[];
     // Outlet dates from the server (Y-m-d), so a wrong device clock still offers the right days.

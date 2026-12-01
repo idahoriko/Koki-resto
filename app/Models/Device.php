@@ -11,7 +11,8 @@ class Device extends Model
 {
     use BelongsToTenant;
 
-    public const KINDS = ['phone', 'tablet'];
+    /** phone: one staff member; tablet: shared, locked after each input; station: the service station screen. */
+    public const KINDS = ['phone', 'tablet', 'station'];
 
     /** Unambiguous characters for codes typed by hand. */
     private const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -38,6 +39,12 @@ class Device extends Model
     public function isTablet(): bool
     {
         return $this->kind === 'tablet';
+    }
+
+    /** The service station screen: guest orders from the QR, signed in once per shift. */
+    public function isStation(): bool
+    {
+        return $this->kind === 'station';
     }
 
     /** Issues a new short-lived pairing code and invalidates the current device token. */
