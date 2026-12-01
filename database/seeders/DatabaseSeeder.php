@@ -12,6 +12,7 @@ use App\Models\StaffMember;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Tenancy\CurrentTenant;
+use Database\Seeders\Data\ObonkMenu;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
@@ -58,34 +59,26 @@ class DatabaseSeeder extends Seeder
                 ]);
             }
 
-            // Example restaurant menu and tables for the first two Obonk outlets, as `odoo:sinkron-menu` copies them
-            // from an Odoo restaurant cashier (Rp, PB1 10% added like a cashier showing tax-included prices).
-            $categories = collect([[1, 'Steak', 'dapur'], [2, 'Snack', 'dapur'], [3, 'Minuman', 'bar']])->mapWithKeys(fn ($c) => [
-                $c[1] => MenuCategory::firstOrCreate(['odoo_pos_category_id' => $c[0]], ['name' => $c[1], 'sequence' => $c[0], 'station' => $c[2]]),
+            // Example restaurant menu (the Obonk Solo e-menu, prices in thousands) and tables for the first two Obonk
+            // outlets, as `odoo:sinkron-menu` copies them from an Odoo restaurant cashier that shows prices with PB1 10%.
+            $categories = collect(ObonkMenu::CATEGORIES)->mapWithKeys(fn ($c, $i) => [
+                $c[0] => MenuCategory::updateOrCreate(['odoo_pos_category_id' => $i + 1], ['name' => $c[0], 'sequence' => $i + 1, 'station' => $c[1], 'active' => true]),
             ]);
-            $value = fn (int $id, string $name, int $extra = 0) => ['id' => $id, 'name' => $name, 'price_extra' => $extra, 'display_extra' => intdiv($extra * 11, 10)];
-            $doneness = ['attribute_id' => 1, 'name' => 'Kematangan', 'display_type' => 'radio', 'values' => [
-                $value(1, 'Medium Rare'), $value(2, 'Medium'), $value(3, 'Well Done'),
-            ]];
-            $sauce = ['attribute_id' => 2, 'name' => 'Saus', 'display_type' => 'radio', 'values' => [
-                $value(4, 'BBQ'), $value(5, 'Mushroom'), $value(6, 'Black Pepper', 5000),
-            ]];
+            MenuCategory::whereNotIn('id', $categories->pluck('id'))->update(['active' => false]);
             foreach ($outlets->take(2) as $o => $outlet) {
-                $outlet->forceFill(['pos_tax_included' => true])->save();
-                foreach ([
-                    [1001, 'Sirloin Wagyu', 'Steak', 179000, [$doneness, $sauce]],
-                    [1002, 'Tenderloin Lokal', 'Steak', 145000, [$doneness, $sauce]],
-                    [1003, 'Chicken Steak', 'Steak', 65000, [$sauce]],
-                    [1004, 'French Fries', 'Snack', 30000, []],
-                    [1005, 'Teh Manis Es', 'Minuman', 10000, []],
-                    [1006, 'Jus Jeruk', 'Minuman', 25000, []],
-                ] as $seq => [$odooId, $name, $category, $price, $options]) {
+                $outlet->forceFill(['pos_tax_included' => true, 'qr_ordering' => true])->save();
+                $ids = [];
+                foreach (ObonkMenu::items() as $seq => $item) {
+                    $odooId = 2001 + $seq;
+                    $ids[] = $odooId;
                     MenuItem::updateOrCreate(['outlet_id' => $outlet->id, 'odoo_product_id' => $odooId], [
-                        'odoo_template_id' => $odooId, 'menu_category_id' => $categories[$category]->id, 'name' => $name,
-                        'price' => $price, 'display_price' => intdiv($price * 11, 10), 'sequence' => $seq, 'active' => true,
-                        'taxes' => [['id' => 1, 'name' => 'PB1 10%', 'amount' => 10, 'included' => false]], 'options' => $options,
+                        'odoo_template_id' => $odooId, 'menu_category_id' => $categories[$item['category']]->id, 'name' => $item['name'],
+                        'description' => $item['description'], 'price' => round($item['shown'] / 1.1, 2), 'display_price' => $item['shown'],
+                        'sequence' => $seq, 'active' => true, 'options' => $item['options'],
+                        'taxes' => [['id' => 1, 'name' => 'PB1 10%', 'amount' => 10, 'included' => false]],
                     ]);
                 }
+                MenuItem::where('outlet_id', $outlet->id)->whereNotIn('odoo_product_id', $ids)->update(['active' => false]);
                 foreach (range(1, 8) as $n) {
                     DiningTable::firstOrCreate(['outlet_id' => $outlet->id, 'odoo_table_id' => $o * 100 + $n], [
                         'odoo_floor_id' => $o + 1, 'floor_name' => 'Lantai 1', 'number' => $n, 'seats' => 4, 'qr_code' => DiningTable::newQrCode(),

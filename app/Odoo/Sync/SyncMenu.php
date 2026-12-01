@@ -12,6 +12,7 @@ use App\Tenancy\CurrentTenant;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Copies each outlet's Odoo restaurant cashier (pos.config with module_pos_restaurant) into the app: POS categories,
@@ -28,7 +29,10 @@ use Illuminate\Support\Facades\DB;
  */
 class SyncMenu
 {
-    private const PRODUCT_FIELDS = ['display_name', 'product_tmpl_id', 'lst_price', 'price_extra', 'taxes_id', 'pos_categ_ids', 'type', 'categ_id'];
+    private const PRODUCT_FIELDS = [
+        'display_name', 'product_tmpl_id', 'lst_price', 'price_extra', 'taxes_id', 'pos_categ_ids', 'type', 'categ_id',
+        'public_description', 'description_sale',
+    ];
 
     private const RULE_FIELDS = [
         'applied_on', 'compute_price', 'base', 'fixed_price', 'price_discount', 'price_round', 'price_surcharge',
@@ -179,6 +183,7 @@ class SyncMenu
                     'odoo_template_id' => $template,
                     'menu_category_id' => $category->id,
                     'name' => $p['name'],
+                    'description' => self::description($p),
                     'price' => $price,
                     'display_price' => $show($price),
                     'taxes' => $itemTaxes,
@@ -404,6 +409,23 @@ class SyncMenu
     }
 
     /** "[KS] Kopi Susu" -> "Kopi Susu": guests read the name; the code is Odoo's business. */
+    /**
+     * What guests read under the dish: Odoo's public description (the one its own self-order shows, HTML), or the
+     * sales description. Plain text, at most 500 characters.
+     */
+    private static function description(array $product): ?string
+    {
+        foreach (['public_description', 'description_sale'] as $field) {
+            $html = (string) ($product[$field] ?? '');
+            $text = trim(preg_replace('/[\s\x{00A0}]+/u', ' ', html_entity_decode(strip_tags(preg_replace('#<br\s*/?>|</p>#i', ' ', $html)), ENT_QUOTES | ENT_HTML5)));
+            if ($text !== '') {
+                return Str::limit($text, 500);
+            }
+        }
+
+        return null;
+    }
+
     private static function name(string $displayName): string
     {
         return trim(preg_replace('/^\[[^\]]*\]\s*/', '', $displayName));

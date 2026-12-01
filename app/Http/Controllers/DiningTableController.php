@@ -8,6 +8,7 @@ use App\Tenancy\CurrentTenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -19,12 +20,16 @@ class DiningTableController extends Controller
 {
     public function index(Request $request, CurrentTenant $tenant): Response
     {
-        $outlets = Outlet::orderBy('name')->get(['id', 'name', 'odoo_pos_config_id']);
+        $outlets = Outlet::orderBy('name')->get(['id', 'name', 'odoo_pos_config_id', 'qr_ordering', 'latitude', 'longitude', 'order_radius_m']);
         $outlet = MenuController::pick($outlets, $request);
 
         return Inertia::render('meja/Index', [
             'outlets' => $outlets->map->only('id', 'name')->values(),
-            'outlet' => $outlet?->only('id', 'name'),
+            'outlet' => $outlet ? [
+                ...$outlet->only('id', 'name', 'qr_ordering', 'order_radius_m'),
+                'coordinates' => $outlet->checksOrderLocation() ? self::coordinates($outlet->latitude, $outlet->longitude) : null,
+            ] : null,
+            'defaultRadius' => (int) config('ordering.radius_m'),
             'tables' => $outlet ? DiningTable::where('outlet_id', $outlet->id)->orderBy('floor_name')->orderBy('number')->get()
                 ->map(fn (DiningTable $t) => [
                     'id' => $t->id,
@@ -52,6 +57,60 @@ class DiningTableController extends Controller
             'tables' => $outlet ? DiningTable::where('outlet_id', $outlet->id)->where('active', true)->orderBy('floor_name')->orderBy('number')->get()
                 ->map(fn (DiningTable $t) => ['id' => $t->id, 'label' => $t->label(), 'floor_name' => $t->floor_name, 'qr_url' => $t->qrUrl()]) : [],
         ]);
+    }
+
+    /**
+     * Whether guests may order from the QR at this outlet. Off by default: an order waits for staff to confirm it
+     * with the guest, so the outlet opens it once someone watches incoming orders. When off, the QR shows the menu.
+     */
+    public function ordering(Request $request, Outlet $outlet): RedirectResponse
+    {
+        Gate::authorize('manage-menu');
+        $on = $request->validate(['on' => ['required', 'boolean']])['on'];
+
+        $outlet->forceFill(['qr_ordering' => (bool) $on])->save();
+
+        return back()->with('notice', $on
+            ? "Pelanggan di {$outlet->name} sekarang bisa memesan dari QR meja."
+            : "Pesanan dari QR di {$outlet->name} ditutup. QR meja hanya menampilkan menu.");
+    }
+
+    /**
+     * Where the outlet is, as Google Maps shows it ("-7.56772, 110.81153"), and how close a phone must be to order.
+     * Empty coordinates switch the check off.
+     */
+    public function location(Request $request, Outlet $outlet): RedirectResponse
+    {
+        Gate::authorize('manage-menu');
+        $data = $request->validate([
+            'coordinates' => ['nullable', 'string', 'max:60', 'regex:/^\s*-?\d{1,3}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?\s*$/'],
+            'radius' => ['nullable', 'integer', 'between:30,2000'],
+        ], [
+            'coordinates.regex' => 'Tulis koordinat seperti di Google Maps, mis. -7.56772, 110.81153.',
+            'radius.between' => 'Radius antara 30 dan 2.000 meter.',
+        ]);
+
+        if (blank($data['coordinates'] ?? null)) {
+            $outlet->forceFill(['latitude' => null, 'longitude' => null, 'order_radius_m' => null])->save();
+
+            return back()->with('notice', "Lokasi {$outlet->name} dihapus. Pesanan dari QR tidak dicek lokasinya.");
+        }
+
+        [$lat, $lng] = array_map('floatval', explode(',', $data['coordinates']));
+        if (abs($lat) > 90 || abs($lng) > 180) {
+            throw ValidationException::withMessages(['coordinates' => 'Koordinat di luar peta. Salin ulang dari Google Maps.']);
+        }
+        $outlet->forceFill(['latitude' => $lat, 'longitude' => $lng, 'order_radius_m' => $data['radius'] ?? null])->save();
+        $radius = $outlet->order_radius_m ?: (int) config('ordering.radius_m');
+
+        return back()->with('notice', "Lokasi {$outlet->name} disimpan. Pesanan dari QR hanya diterima dari HP dalam radius {$radius} m.");
+    }
+
+    private static function coordinates(float $lat, float $lng): string
+    {
+        $fmt = fn (float $v) => rtrim(rtrim(number_format($v, 7, '.', ''), '0'), '.');
+
+        return $fmt($lat).', '.$fmt($lng);
     }
 
     /** The old sticker stops working at once; the table keeps its Odoo link. */

@@ -184,7 +184,7 @@ Pelanggan scan QR di meja dan memesan
 | Tahap | Isi | Status |
 |---|---|---|
 | P1 Menu & meja | POS Restaurant + menu UJI di staging, `odoo:sinkron-menu`, back office Menu dan Meja & QR, halaman menu dari QR (baca saja) | Dibangun 30 Nov 2026 |
-| P2 Pesan dari meja | Keranjang, pilihan, catatan, `client_ref`, harga dihitung server, rate limit, status pesanan | |
+| P2 Pesan dari meja | Keranjang, pilihan, catatan, `client_ref`, harga dihitung server, rate limit, status pesanan. Tampilan mengikuti e-menu Obonk | Dibangun 1 Des 2026 |
 | P3 Service station | Pesanan baru berbunyi; konfirmasi, ubah, atau tolak; menu habis | |
 | P4 Layar dapur & bar | Per stasiun (kategori POS → dapur/bar), timer, tombol siap/keluar. Polling 3–5 detik dulu | |
 | P5 Tagihan ke kasir | Writer + job: baris yang keluar dari dapur → `sync_from_ui` ke meja | |
@@ -197,6 +197,13 @@ Pelanggan scan QR di meja dan memesan
 - Kasir "POS OBONK SOLO" dibuat dalam mode restoran: 10 meja, PB1 10%, daftar harga Solo, dan 8 menu UJI dengan pilihan. Satu paket dibuat untuk menguji bahwa paket dilewati.
 - Sinkron membaca semuanya dengan user integrasi (hak Point of Sale: User).
 - Harga Sirloin mengikuti daftar harga Solo: Rp179.000, tampil Rp196.900 dengan PB1.
+
+**P2 (1 Des 2026):**
+- Halaman pelanggan memakai tampilan e-menu Obonk Solo 2025: sampul "Steak bakar beneran" dengan emblem api, kategori bergantian merah bata dan krem, nama menu huruf besar, deskripsi di bawahnya, harga dalam ribuan.
+- Deskripsi menu diambil dari Odoo (`public_description`, atau deskripsi penjualan). Back office mengisinya di produk Odoo saat merancang menu.
+- Pesanan dari QR hanya diterima bila back office membukanya per outlet (Meja & QR). Default ditutup sampai layar service station (P3) ada.
+- Pelanggan tidak perlu Wi-Fi outlet; data seluler cukup. Supaya orang yang memotret QR tidak bisa memesan dari rumah, back office mengisi lokasi outlet dan radius (default 150 m) di Meja & QR. HP meminta izin lokasi saat pesanan dikirim; di luar radius atau tanpa izin, pesanan ditolak dengan saran memanggil pelayan. Server hanya menyimpan jarak, bukan koordinat pelanggan. Lokasi HP bisa dipalsukan, jadi konfirmasi pelayan di meja (P3) tetap pengaman utama.
+- E-menu Solo juga berisi menu Senyawa (kudapan & seduhan) dengan desain sendiri. Untuk sekarang semua kategori memakai tampilan Obonk.
 
 ## Temuan pilot Obonk Solo (21 Nov 2026)
 

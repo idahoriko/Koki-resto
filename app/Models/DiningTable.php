@@ -50,6 +50,15 @@ class DiningTable extends Model
         return url("/m/{$this->qr_code}");
     }
 
+    /**
+     * The table in use behind a QR code, of whichever tenant. The lookup crosses tenants on purpose: the code is the
+     * only thing a guest's phone sends. Callers put the table's tenant in context before reading anything else.
+     */
+    public static function fromQrCode(string $code): ?self
+    {
+        return static::withoutTenancy()->where('qr_code', $code)->where('active', true)->first();
+    }
+
     /** A code no table of any tenant has. */
     public static function newQrCode(): string
     {

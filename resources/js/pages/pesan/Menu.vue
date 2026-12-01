@@ -1,36 +1,212 @@
 <script setup lang="ts">
 import CustomerLayout from '@/layouts/CustomerLayout.vue';
-import { Head } from '@inertiajs/vue3';
-import { ref } from 'vue';
-
-type Option = { name: string; multiple: boolean; values: { id: number; name: string; extra: number }[] };
-type Item = { id: number; name: string; price: number; options: Option[] };
+import { newClientRef } from '@/lib/clientRef';
+import {
+    addToCart,
+    cartCount,
+    cartTotal,
+    loadCart,
+    MAX_QTY,
+    missingChoices,
+    ribu,
+    rupiah,
+    saveCart,
+    sentOrders,
+    setQty,
+    unitPrice,
+    type Cart,
+    type MenuDish,
+    type MenuOption,
+} from '@/lib/guestCart';
+import { positionMessage, readPosition, type Reading } from '@/lib/position';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = defineProps<{
-    outlet: { name: string; brand: string | null; tax_included: boolean };
+    outlet: { name: string; brand: string | null; theme: string; tax_included: boolean };
     table: string;
-    categories: { id: number; name: string; items: Item[] }[];
+    code: string;
+    ordering: boolean;
+    nearby: boolean;
+    categories: { id: number; name: string; items: MenuDish[] }[];
 }>();
 
-const rupiah = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
-const open = ref<Item | null>(null);
-const active = ref<number | null>(props.categories[0]?.id ?? null);
+const obonk = computed(() => props.outlet.theme === 'obonk');
+const dishes = computed(() => props.categories.flatMap((c) => c.items));
 
+// Cart, kept on the phone for this table.
+const cart = ref<Cart>({ client_ref: null, lines: [], saved_at: Date.now() });
+const lastOrder = ref<string | null>(null);
+const count = computed(() => cartCount(cart.value));
+const total = computed(() => cartTotal(cart.value));
+const inCart = (id: number) => cart.value.lines.filter((l) => l.item_id === id).reduce((sum, l) => sum + l.qty, 0);
+watch(cart, (c) => saveCart(props.code, c), { deep: true });
+
+// A short confirmation above the cart bar.
+const toast = ref<string | null>(null);
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+const say = (text: string) => {
+    toast.value = text;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast.value = null), 1800);
+};
+
+// One dish: choices, note, portions.
+const dish = ref<MenuDish | null>(null);
+const picked = ref<number[]>([]);
+const note = ref('');
+const qty = ref(1);
+const tried = ref(false);
+const missing = computed(() => (dish.value ? missingChoices(dish.value, picked.value) : []));
+
+const open = (d: MenuDish) => {
+    dish.value = d;
+    picked.value = d.options.filter((o) => !o.multiple && o.values.length === 1).map((o) => o.values[0].id);
+    note.value = '';
+    qty.value = 1;
+    tried.value = false;
+};
+const toggle = (o: MenuOption, id: number) => {
+    if (!props.ordering) return;
+    const ids = o.values.map((v) => v.id);
+    if (o.multiple) picked.value = picked.value.includes(id) ? picked.value.filter((x) => x !== id) : [...picked.value, id];
+    else picked.value = [...picked.value.filter((x) => !ids.includes(x)), id];
+};
+const add = () => {
+    tried.value = true;
+    if (!dish.value || missing.value.length) return;
+    cart.value = addToCart(cart.value, dish.value, picked.value, note.value, qty.value);
+    say(`${dish.value.name} masuk pesanan`);
+    dish.value = null;
+};
+const quickAdd = (d: MenuDish) => {
+    if (d.options.length) return open(d);
+    cart.value = addToCart(cart.value, d, [], '', 1);
+    say(`${d.name} masuk pesanan`);
+};
+
+// Sending the cart. The server prices it again from the menu.
+const showCart = ref(false);
+const sending = ref(false);
+const error = ref<string | null>(null);
+const locating = ref(false);
+const send = async () => {
+    if (!cart.value.lines.length || sending.value || locating.value) return;
+    error.value = null;
+
+    // The outlet takes orders only from phones nearby: read this one's location first.
+    let location: Reading | null = null;
+    if (props.nearby) {
+        locating.value = true;
+        try {
+            location = await readPosition();
+        } catch (problem) {
+            error.value = positionMessage(problem);
+            return;
+        } finally {
+            locating.value = false;
+        }
+    }
+
+    if (!cart.value.client_ref) cart.value = { ...cart.value, client_ref: newClientRef() };
+    saveCart(props.code, cart.value);
+
+    // Answers that are not a page (too many tries, no signal) must not open Inertia's error window.
+    const offInvalid = router.on('invalid', (e) => {
+        e.preventDefault();
+        error.value =
+            e.detail.response.status === 429
+                ? 'Terlalu sering mengirim. Tunggu sebentar, lalu kirim lagi.'
+                : 'Pesanan belum terkirim. Coba kirim lagi.';
+    });
+    const offException = router.on('exception', (e) => {
+        e.preventDefault();
+        error.value = 'Sinyal terputus, pesanan belum terkirim. Coba kirim lagi.';
+    });
+    router.post(
+        route('guest.order.store', props.code),
+        {
+            client_ref: cart.value.client_ref,
+            lines: cart.value.lines.map((l) => ({ item_id: l.item_id, qty: l.qty, option_ids: l.option_ids, note: l.note || null })),
+            location,
+        },
+        {
+            // Stay put on a refusal; the order page itself opens at the top.
+            preserveScroll: (page) => Object.keys(page.props.errors ?? {}).length > 0,
+            onStart: () => (sending.value = true),
+            onError: (errors) =>
+                (error.value = errors.order ?? errors.location ?? Object.values(errors)[0] ?? 'Pesanan belum terkirim. Coba kirim lagi.'),
+            onFinish: () => {
+                sending.value = false;
+                offInvalid();
+                offException();
+            },
+        },
+    );
+};
+
+// No scrolling the menu behind an open sheet.
+watch([dish, showCart], ([d, c]) => (document.body.style.overflow = d || c ? 'hidden' : ''));
+
+// Category chips follow the scroll.
+const active = ref<number | null>(props.categories[0]?.id ?? null);
+const chips = ref<HTMLElement | null>(null);
+let observer: IntersectionObserver | undefined;
 const jump = (id: number) => {
     active.value = id;
     document.getElementById(`kategori-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
+watch(active, async (id) => {
+    await nextTick();
+    chips.value?.querySelector<HTMLElement>(`[data-cat="${id}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+});
+
+onMounted(() => {
+    cart.value = loadCart(props.code, dishes.value);
+    lastOrder.value = sentOrders(props.code)[0]?.ref ?? null;
+    if ('IntersectionObserver' in window) {
+        observer = new IntersectionObserver(
+            (entries) => {
+                const seen = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+                if (seen) active.value = Number((seen.target as HTMLElement).dataset.cat);
+            },
+            { rootMargin: '-120px 0px -65% 0px' },
+        );
+        document.querySelectorAll('section[data-cat]').forEach((s) => observer!.observe(s));
+    }
+});
+onBeforeUnmount(() => {
+    observer?.disconnect();
+    document.body.style.overflow = '';
+});
+
+const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ');
 </script>
 
 <template>
     <Head :title="`Menu ${outlet.name}`" />
-    <CustomerLayout :title="outlet.name" :subtitle="table">
-        <nav v-if="categories.length > 1" class="chips" aria-label="Kategori">
+    <CustomerLayout :title="outlet.name" :subtitle="table" :theme="outlet.theme">
+        <section class="cover">
+            <template v-if="obonk">
+                <img src="/brand/obonk/emblem-emas.png" alt="" class="emblem" />
+                <p class="tagline">Steak bakar<br />beneran</p>
+            </template>
+            <p v-else class="tagline">{{ outlet.name }}</p>
+            <p class="where">{{ outlet.name }} · {{ table }}</p>
+        </section>
+
+        <Link v-if="lastOrder" :href="route('guest.order', [code, lastOrder])" class="last-order">
+            <span>Pesanan Anda sudah terkirim</span>
+            <strong>Lihat status →</strong>
+        </Link>
+
+        <nav v-if="categories.length > 1" ref="chips" class="chips" aria-label="Kategori">
             <button
                 v-for="c in categories"
                 :key="c.id"
                 type="button"
                 class="chip"
+                :data-cat="c.id"
                 :class="{ on: active === c.id }"
                 :aria-current="active === c.id ? 'true' : undefined"
                 @click="jump(c.id)"
@@ -39,46 +215,215 @@ const jump = (id: number) => {
             </button>
         </nav>
 
-        <section v-for="c in categories" :id="`kategori-${c.id}`" :key="c.id" class="cat">
-            <h2>{{ c.name }}</h2>
-            <ul>
-                <li v-for="i in c.items" :key="i.id">
-                    <button type="button" class="item" :disabled="!i.options.length" @click="open = i">
-                        <span class="name">{{ i.name }}</span>
-                        <span class="price">{{ rupiah(i.price) }}</span>
-                        <span v-if="i.options.length" class="more">Pilihan: {{ i.options.map((o) => o.name).join(', ') }}</span>
-                    </button>
-                </li>
-            </ul>
+        <section
+            v-for="(c, n) in categories"
+            :id="`kategori-${c.id}`"
+            :key="c.id"
+            :data-cat="c.id"
+            class="cat"
+            :class="n % 2 === 0 ? 'on-band' : 'on-paper'"
+        >
+            <div class="wrap">
+                <h2 class="cat-title">{{ c.name }}</h2>
+                <ul class="dishes">
+                    <li v-for="d in c.items" :key="d.id" class="dish">
+                        <button type="button" class="dish-info" @click="open(d)">
+                            <span class="dish-name">{{ d.name }}</span>
+                            <span v-if="d.description" class="dish-desc">{{ d.description }}</span>
+                            <span v-if="d.options.length" class="dish-opts">Pilih {{ optionSummary(d) }}</span>
+                        </button>
+                        <div class="dish-side">
+                            <span class="dish-price">{{ ribu(d.price) }}</span>
+                            <button
+                                v-if="ordering"
+                                type="button"
+                                class="add"
+                                :class="{ has: inCart(d.id) }"
+                                :aria-label="inCart(d.id) ? `${d.name}, ${inCart(d.id)} di pesanan. Tambah lagi` : `Tambah ${d.name}`"
+                                @click="quickAdd(d)"
+                            >
+                                {{ inCart(d.id) || '+' }}
+                            </button>
+                        </div>
+                    </li>
+                </ul>
+            </div>
         </section>
 
-        <p v-if="!categories.length" class="empty">Menu belum tersedia. Silakan minta bantuan pelayan.</p>
-        <p class="tax">Harga {{ outlet.tax_included ? 'sudah' : 'belum' }} termasuk pajak.</p>
+        <div class="wrap closing">
+            <p v-if="!categories.length" class="empty">Menu belum tersedia. Silakan minta bantuan pelayan.</p>
+            <p v-else class="fine">*Harga dalam ribu rupiah, {{ outlet.tax_included ? 'sudah' : 'belum' }} termasuk pajak.</p>
+            <img v-if="obonk" src="/brand/obonk/logo-merah.png" alt="Obonk Steak & Ribs" class="sign" />
+        </div>
 
-        <template #foot>Pemesanan dari meja segera tersedia. Untuk sekarang, panggil pelayan untuk memesan.</template>
+        <div v-if="ordering && count" class="bar-space" />
+        <div v-if="toast" class="toast" role="status">{{ toast }}</div>
+        <button v-if="ordering && count" type="button" class="cart-bar" @click="showCart = true">
+            <span class="count">{{ count }}</span>
+            <span class="label">Lihat pesanan</span>
+            <strong>{{ rupiah(total) }}</strong>
+        </button>
 
-        <div v-if="open" class="sheet-back" @click.self="open = null">
-            <div class="sheet" role="dialog" :aria-label="open.name">
-                <div class="sheet-head">
-                    <strong>{{ open.name }}</strong>
-                    <span>{{ rupiah(open.price) }}</span>
+        <template v-if="!ordering" #foot>Untuk memesan, panggil pelayan. Tunjukkan menu ini bila perlu.</template>
+
+        <!-- One dish -->
+        <div v-if="dish" class="sheet-back" @click.self="dish = null">
+            <div class="sheet" role="dialog" aria-modal="true" :aria-label="dish.name">
+                <button type="button" class="close" aria-label="Tutup" @click="dish = null">×</button>
+                <p class="sheet-title">{{ dish.name }}</p>
+                <p class="sheet-price">{{ rupiah(dish.price) }}</p>
+                <p v-if="dish.description" class="sheet-desc">{{ dish.description }}</p>
+
+                <div v-for="o in dish.options" :key="o.name" class="opt">
+                    <p class="opt-name">
+                        {{ o.name }}
+                        <small>{{ o.multiple ? 'boleh lebih dari satu' : 'pilih satu' }}</small>
+                    </p>
+                    <div class="choices" :role="o.multiple ? 'group' : 'radiogroup'" :aria-label="o.name">
+                        <button
+                            v-for="v in o.values"
+                            :key="v.id"
+                            type="button"
+                            class="choice"
+                            :class="{ on: picked.includes(v.id) }"
+                            :role="o.multiple ? 'checkbox' : 'radio'"
+                            :aria-checked="picked.includes(v.id)"
+                            :disabled="!ordering"
+                            @click="toggle(o, v.id)"
+                        >
+                            {{ v.name }}
+                            <small v-if="v.extra">+{{ rupiah(v.extra) }}</small>
+                        </button>
+                    </div>
+                    <p v-if="tried && missing.includes(o.name)" class="need">Pilih {{ o.name.toLowerCase() }} dulu.</p>
                 </div>
-                <div v-for="o in open.options" :key="o.name" class="opt">
-                    <p class="opt-name">{{ o.name }}</p>
-                    <ul>
-                        <li v-for="v in o.values" :key="v.id">
-                            <span>{{ v.name }}</span>
-                            <span v-if="v.extra" class="extra">+{{ rupiah(v.extra) }}</span>
-                        </li>
-                    </ul>
+
+                <template v-if="ordering">
+                    <label class="note-field">
+                        <span>Catatan untuk dapur <small>(boleh kosong)</small></span>
+                        <textarea v-model="note" maxlength="200" rows="2" placeholder="Mis. saus dipisah, tanpa jagung" />
+                    </label>
+                    <div class="sheet-actions">
+                        <div class="stepper" role="group" aria-label="Jumlah porsi">
+                            <button type="button" aria-label="Kurangi" :disabled="qty <= 1" @click="qty--">−</button>
+                            <span aria-live="polite">{{ qty }}</span>
+                            <button type="button" aria-label="Tambah" :disabled="qty >= MAX_QTY" @click="qty++">+</button>
+                        </div>
+                        <button type="button" class="cta" @click="add">Tambah · {{ rupiah(unitPrice(dish, picked) * qty) }}</button>
+                    </div>
+                </template>
+                <button v-else type="button" class="cta wide" @click="dish = null">Tutup</button>
+            </div>
+        </div>
+
+        <!-- The cart -->
+        <div v-if="showCart" class="sheet-back" @click.self="showCart = false">
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="Pesanan Anda">
+                <button type="button" class="close" aria-label="Tutup" @click="showCart = false">×</button>
+                <p class="sheet-title">Pesanan {{ table }}</p>
+                <ul class="lines">
+                    <li v-for="l in cart.lines" :key="l.key">
+                        <div class="line-main">
+                            <strong>{{ l.name }}</strong>
+                            <small v-if="l.option_names.length">{{ l.option_names.join(' · ') }}</small>
+                            <small v-if="l.note" class="line-note">“{{ l.note }}”</small>
+                        </div>
+                        <div class="line-side">
+                            <span class="line-price">{{ rupiah(l.unit * l.qty) }}</span>
+                            <div class="stepper small" role="group" :aria-label="`Jumlah ${l.name}`">
+                                <button
+                                    type="button"
+                                    :aria-label="l.qty === 1 ? `Hapus ${l.name}` : 'Kurangi'"
+                                    @click="cart = setQty(cart, l.key, l.qty - 1)"
+                                >
+                                    −
+                                </button>
+                                <span>{{ l.qty }}</span>
+                                <button type="button" aria-label="Tambah" :disabled="l.qty >= MAX_QTY" @click="cart = setQty(cart, l.key, l.qty + 1)">
+                                    +
+                                </button>
+                            </div>
+                        </div>
+                    </li>
+                </ul>
+                <p v-if="!cart.lines.length" class="sheet-desc">Pesanan masih kosong.</p>
+                <div class="total">
+                    <span>Total</span>
+                    <strong>{{ rupiah(total) }}</strong>
                 </div>
-                <button type="button" class="close" @click="open = null">Tutup</button>
+                <p class="sheet-desc">
+                    {{ outlet.tax_included ? 'Sudah' : 'Belum' }} termasuk pajak. Setelah dikirim, pelayan datang ke meja untuk mengonfirmasi pesanan
+                    sebelum dimasak.
+                    <template v-if="nearby">Saat mengirim, HP meminta izin lokasi untuk memastikan Anda berada di {{ outlet.name }}.</template>
+                </p>
+                <p v-if="error" class="error" role="alert">{{ error }}</p>
+                <button type="button" class="cta wide" :disabled="sending || locating || !cart.lines.length" @click="send">
+                    {{ locating ? 'Memeriksa lokasi…' : sending ? 'Mengirim…' : 'Kirim pesanan' }}
+                </button>
+                <button type="button" class="ghost" @click="showCart = false">Tambah menu lain</button>
             </div>
         </div>
     </CustomerLayout>
 </template>
 
 <style scoped>
+.wrap {
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 0 16px;
+}
+
+/* Cover: the printed menu's front page */
+.cover {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 16px 24px;
+    background: var(--texture), var(--band-bg);
+    color: var(--band-fg);
+    text-align: center;
+}
+.emblem {
+    width: 68px;
+    height: auto;
+    margin-bottom: 12px;
+}
+.tagline {
+    font-family: var(--heading);
+    font-size: 34px;
+    font-weight: 800;
+    line-height: 0.95;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    color: var(--band-accent);
+}
+.where {
+    margin-top: 12px;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    color: var(--band-muted);
+}
+
+.last-order {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    max-width: 608px;
+    margin: 12px auto 0;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    font-size: 14px;
+    width: calc(100% - 32px);
+}
+.last-order strong {
+    color: var(--page-accent);
+    white-space: nowrap;
+}
+
+/* Category chips */
 .chips {
     position: sticky;
     top: 56px;
@@ -86,119 +431,456 @@ const jump = (id: number) => {
     display: flex;
     gap: 8px;
     overflow-x: auto;
-    margin: 0 -16px;
-    padding: 12px 16px;
-    background: var(--bg);
+    /* Chips start where the menu column starts, also on a tablet */
+    padding: 10px max(16px, calc((100% - 608px) / 2));
+    background: var(--texture), var(--page-bg);
+    border-bottom: 1px solid var(--line);
     scrollbar-width: none;
+}
+.chips::-webkit-scrollbar {
+    display: none;
 }
 .chip {
     flex: none;
-    padding: 6px 14px;
-    border: 1px solid var(--line);
+    padding: 7px 14px 5px;
+    border: 1.5px solid var(--page-accent);
     border-radius: 999px;
-    background: var(--surface);
-    font-size: 14px;
+    font-family: var(--heading);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--page-accent);
 }
 .chip.on {
-    border-color: var(--api);
-    background: var(--api);
-    color: #fff;
+    background: var(--page-accent);
+    color: var(--cta-fg);
 }
+
+/* A category: alternating red band and paper, like the printed spreads */
 .cat {
-    scroll-margin-top: 112px;
-    margin-top: 16px;
+    scroll-margin-top: 104px;
+    padding: 28px 0 20px;
 }
-.cat h2 {
-    margin-bottom: 8px;
-    font-size: 18px;
-    font-weight: 700;
+.on-band {
+    background: var(--texture), var(--band-bg);
+    color: var(--band-fg);
+    --title: var(--band-accent);
+    --name: var(--band-fg);
+    --desc: var(--band-muted);
+    --price: var(--band-fg);
+    --rule: rgb(255 255 255 / 0.16);
+    --add-bg: var(--band-accent);
+    --add-fg: #2b1d1a;
 }
-.cat ul {
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--surface);
-    overflow: hidden;
+.on-paper {
+    color: var(--page-fg);
+    --title: var(--page-accent);
+    --name: var(--page-accent);
+    --desc: var(--page-muted);
+    --price: var(--page-accent);
+    --rule: var(--line);
+    --add-bg: var(--page-accent);
+    --add-fg: var(--cta-fg);
 }
-.cat li + li {
-    border-top: 1px solid var(--line);
+.cat-title {
+    margin-bottom: 10px;
+    font-family: var(--heading);
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    color: var(--title);
 }
-.item {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 2px 12px;
-    width: 100%;
-    padding: 14px 16px;
+.dish {
+    display: flex;
+    gap: 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--rule);
+}
+.dish:last-child {
+    border-bottom: 0;
+}
+.dish-info {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 3px;
     text-align: left;
 }
-.item:disabled {
-    cursor: default;
+.dish-name {
+    font-family: var(--heading);
+    font-size: 19px;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    color: var(--name);
 }
-.name {
-    font-weight: 600;
+.dish-desc {
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--desc);
 }
-.price {
+.dish-opts {
+    font-size: 12px;
+    font-style: italic;
+    color: var(--desc);
+}
+.dish-side {
+    display: flex;
+    flex: none;
+    align-items: flex-start;
+    gap: 12px;
+}
+.dish-price {
+    padding-top: 1px;
+    font-family: var(--heading);
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--price);
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
 }
-.more {
-    grid-column: 1 / -1;
-    font-size: 13px;
-    color: var(--muted);
+.add {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    margin-top: -8px;
+    border-radius: 999px;
+    background: var(--add-bg);
+    color: var(--add-fg);
+    font-family: var(--heading);
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
 }
-.empty,
-.tax {
-    margin-top: 16px;
-    font-size: 13px;
-    color: var(--muted);
+.add.has {
+    font-size: 16px;
+    outline: 2px solid var(--name);
+    outline-offset: 2px;
+}
+
+.closing {
+    padding-top: 20px;
+    padding-bottom: 28px;
     text-align: center;
 }
+.fine,
+.empty {
+    font-size: 12px;
+    font-style: italic;
+    color: var(--page-muted);
+}
+.sign {
+    width: 150px;
+    margin: 18px auto 0;
+    opacity: 0.9;
+}
+
+/* Cart bar */
+.bar-space {
+    height: 88px;
+}
+.cart-bar {
+    position: fixed;
+    left: 50%;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: calc(100% - 24px);
+    max-width: 616px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: #241917;
+    color: #fff;
+    transform: translateX(-50%);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+}
+.cart-bar .count {
+    display: grid;
+    place-items: center;
+    min-width: 28px;
+    height: 28px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--band-accent);
+    color: #241917;
+    font-weight: 700;
+}
+.cart-bar .label {
+    flex: 1;
+    text-align: left;
+    font-family: var(--heading);
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    z-index: 16;
+    max-width: calc(100% - 32px);
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgb(36 25 23 / 0.92);
+    color: #fff;
+    font-size: 14px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Sheets */
 .sheet-back {
     position: fixed;
     inset: 0;
-    z-index: 20;
+    z-index: 30;
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    background: rgb(0 0 0 / 0.45);
+    background: rgb(20 10 8 / 0.55);
 }
 .sheet {
+    position: relative;
     width: 100%;
     max-width: 640px;
-    max-height: 85dvh;
+    max-height: 90dvh;
     overflow-y: auto;
-    padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
-    border-radius: 18px 18px 0 0;
-    background: var(--surface);
-}
-.sheet-head {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    font-size: 17px;
-}
-.opt {
-    margin-top: 16px;
-}
-.opt-name {
-    margin-bottom: 4px;
-    font-weight: 600;
-}
-.opt li {
-    display: flex;
-    justify-content: space-between;
-    padding: 8px 0;
-    border-bottom: 1px solid var(--line);
-}
-.extra {
-    color: var(--muted);
+    padding: 22px 16px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 20px 20px 0 0;
+    background: var(--texture), var(--page-bg);
+    color: var(--page-fg);
 }
 .close {
-    width: 100%;
-    margin-top: 20px;
-    padding: 12px;
-    border-radius: 10px;
-    background: var(--arang);
-    color: var(--arang-fg);
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    font-size: 26px;
+    line-height: 1;
+    color: var(--page-muted);
+}
+.sheet-title {
+    padding-right: 40px;
+    font-family: var(--heading);
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.05;
+    text-transform: uppercase;
+    color: var(--page-accent);
+}
+.sheet-price {
+    margin-top: 4px;
+    font-family: var(--heading);
+    font-size: 18px;
+    font-weight: 700;
+}
+.sheet-desc {
+    margin-top: 8px;
+    font-size: 14px;
+    color: var(--page-muted);
+}
+.opt {
+    margin-top: 18px;
+}
+.opt-name {
+    margin-bottom: 8px;
+    font-family: var(--heading);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.opt-name small {
+    margin-left: 6px;
+    font-family: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--page-muted);
+}
+.choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.choice {
+    padding: 9px 14px;
+    border: 1.5px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    font-size: 14px;
+    font-weight: 500;
+}
+.choice small {
+    margin-left: 4px;
+    color: var(--page-muted);
+}
+.choice.on {
+    border-color: var(--page-accent);
+    background: var(--page-accent);
+    color: var(--cta-fg);
+}
+.choice.on small {
+    color: inherit;
+    opacity: 0.85;
+}
+.choice:disabled {
+    cursor: default;
+}
+.need,
+.error {
+    margin-top: 6px;
+    font-size: 13px;
     font-weight: 600;
+    color: #b42318;
+}
+.error {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #fde8e6;
+}
+.note-field {
+    display: grid;
+    gap: 6px;
+    margin-top: 18px;
+    font-size: 14px;
+    font-weight: 600;
+}
+.note-field small {
+    font-weight: 400;
+    color: var(--page-muted);
+}
+.note-field textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1.5px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    font-size: 15px;
+    font-weight: 400;
+    resize: none;
+}
+.sheet-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 20px;
+}
+.stepper {
+    display: flex;
+    flex: none;
+    align-items: center;
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+}
+.stepper button {
+    width: 44px;
+    height: 48px;
+    font-size: 22px;
+    color: var(--page-accent);
+}
+.stepper button:disabled {
+    opacity: 0.35;
+}
+.stepper span {
+    min-width: 24px;
+    text-align: center;
+    font-weight: 700;
+}
+.stepper.small button {
+    width: 34px;
+    height: 34px;
+    font-size: 18px;
+}
+.cta {
+    flex: 1;
+    min-height: 48px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--cta-bg);
+    color: var(--cta-fg);
+    font-family: var(--heading);
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+.cta:disabled {
+    opacity: 0.6;
+}
+.cta.wide {
+    width: 100%;
+    margin-top: 16px;
+}
+.ghost {
+    width: 100%;
+    margin-top: 8px;
+    padding: 12px;
+    font-weight: 600;
+    color: var(--page-accent);
+}
+.lines {
+    margin-top: 12px;
+}
+.lines li {
+    display: flex;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+}
+.line-main {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+}
+.line-main strong {
+    font-family: var(--heading);
+    font-size: 16px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+.line-main small {
+    font-size: 13px;
+    color: var(--page-muted);
+}
+.line-note {
+    font-style: italic;
+}
+.line-side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+}
+.line-price {
+    font-weight: 600;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.total {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 14px;
+    font-family: var(--heading);
+    font-size: 20px;
+    font-weight: 800;
+    text-transform: uppercase;
 }
 </style>

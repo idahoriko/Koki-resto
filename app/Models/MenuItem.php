@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * An item on an outlet's menu, copied from its Odoo restaurant cashier (SyncMenu). Odoo stays the source of truth.
  *
+ * description: what Odoo shows guests (public description, or the sales description), as plain text.
  * price: from the cashier's pricelist, before tax, as an Odoo order line takes it.
  * display_price: what guests see, with or without tax like the cashier (Outlet::pos_tax_included).
  * taxes: [{id, name, amount, included}] (percent taxes).
@@ -21,7 +22,7 @@ class MenuItem extends Model
     use BelongsToTenant, HasFactory;
 
     protected $fillable = [
-        'tenant_id', 'outlet_id', 'menu_category_id', 'odoo_product_id', 'odoo_template_id', 'name',
+        'tenant_id', 'outlet_id', 'menu_category_id', 'odoo_product_id', 'odoo_template_id', 'name', 'description',
         'price', 'display_price', 'taxes', 'options', 'sequence', 'active', 'synced_at',
     ];
 

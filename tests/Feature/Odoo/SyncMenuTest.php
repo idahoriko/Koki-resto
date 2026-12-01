@@ -105,6 +105,21 @@ function menuItem(int $odooId): MenuItem
     return MenuItem::withoutTenancy()->where('odoo_product_id', $odooId)->sole();
 }
 
+it('copies the description guests read under each dish', function () {
+    $this->odoo->records['product.product'][101]['public_description'] = '<p>Daging wagyu bagian has luar,&nbsp;dibakar.</p><p>Pilih saus.</p>';
+    $this->odoo->records['product.product'][101]['description_sale'] = 'Tidak dipakai';
+    $this->odoo->records['product.product'][104]['public_description'] = '<p><br></p>';
+    $this->odoo->records['product.product'][104]['description_sale'] = 'Kentang goreng renyah.';
+    $this->odoo->records['product.product'][106]['public_description'] = false;
+    $this->odoo->records['product.product'][106]['description_sale'] = false;
+
+    syncMenu($this);
+
+    expect(menuItem(101)->description)->toBe('Daging wagyu bagian has luar, dibakar. Pilih saus.')
+        ->and(menuItem(104)->description)->toBe('Kentang goreng renyah.')
+        ->and(menuItem(106)->description)->toBeNull();
+});
+
 it('links each outlet to its restaurant cashier in its POS company', function () {
     syncMenu($this);
 

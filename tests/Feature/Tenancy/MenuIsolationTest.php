@@ -1,11 +1,16 @@
 <?php
 
 use App\Models\DiningTable;
+use App\Models\GuestOrder;
+use App\Models\GuestOrderLine;
 use App\Models\MenuCategory;
+use App\Models\Outlet;
 use App\Models\User;
+use App\Tenancy\CurrentTenant;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
-// Menu, categories, and tables belong to one tenant. Back office never sees or changes another tenant's, and a
+// Menu, categories, tables, and guest orders belong to one tenant. Back office never sees or changes another tenant's, and a
 // table's QR code only ever opens its own tenant's outlet.
 
 beforeEach(function () {
@@ -57,4 +62,46 @@ it('opens only the tenant of the scanned table', function () {
 it('shows nothing to a user without a tenant', function () {
     $this->actingAs(User::factory()->create())->get('/menu')->assertOk()
         ->assertInertia(fn ($page) => $page->where('outlet', null)->has('categories', 0));
+});
+
+it('cannot open ordering from the QR or move the location of another tenant\'s outlet', function () {
+    $this->actingAs($this->a['user'])->patch("/meja/pesan-qr/{$this->b['outlet']->id}", ['on' => true])->assertNotFound();
+    $this->actingAs($this->a['user'])->patch("/meja/lokasi/{$this->b['outlet']->id}", ['coordinates' => '-7.5, 110.8', 'radius' => 150])->assertNotFound();
+
+    expect(Outlet::withoutTenancy()->find($this->b['outlet']->id))->qr_ordering->toBeFalse()->latitude->toBeNull();
+});
+
+it('keeps a guest order with the tenant of the scanned table', function () {
+    $this->b['outlet']->forceFill(['qr_ordering' => true])->save();
+    $this->a['outlet']->forceFill(['qr_ordering' => true])->save();
+    $itemA = makeMenuItem($this->a, ['name' => 'Menu A', 'options' => []]);
+    $ref = (string) Str::uuid();
+
+    // A dish of tenant A ordered through tenant B's table is not on B's menu.
+    $this->post("/m/{$this->tableB->qr_code}/pesan", ['client_ref' => $ref, 'lines' => [['item_id' => $itemA->id, 'qty' => 1, 'option_ids' => []]]])
+        ->assertSessionHasErrors('lines.0');
+    $this->post("/m/{$this->tableA->qr_code}/pesan", ['client_ref' => $ref, 'lines' => [['item_id' => $itemA->id, 'qty' => 1, 'option_ids' => []]]])
+        ->assertRedirect();
+
+    $order = GuestOrder::withoutTenancy()->sole();
+    expect($order->tenant_id)->toBe($this->a['tenant']->id)
+        ->and(GuestOrderLine::withoutTenancy()->sole()->tenant_id)->toBe($this->a['tenant']->id);
+
+    // Tenant B's table neither shows nor takes over tenant A's order.
+    $this->get("/m/{$this->tableB->qr_code}/pesanan/{$ref}")->assertNotFound();
+    $this->post("/m/{$this->tableB->qr_code}/pesan", ['client_ref' => $ref, 'lines' => [['item_id' => $itemA->id, 'qty' => 1, 'option_ids' => []]]])
+        ->assertSessionHasErrors();
+    expect(GuestOrder::withoutTenancy()->count())->toBe(1);
+});
+
+it('keeps guest orders out of reach without a tenant in context', function () {
+    $this->a['outlet']->forceFill(['qr_ordering' => true])->save();
+    $item = makeMenuItem($this->a, ['options' => []]);
+    $this->post("/m/{$this->tableA->qr_code}/pesan", ['client_ref' => (string) Str::uuid(), 'lines' => [['item_id' => $item->id, 'qty' => 1, 'option_ids' => []]]])
+        ->assertRedirect();
+    app(CurrentTenant::class)->set(null);
+
+    expect(GuestOrder::withoutTenancy()->count())->toBe(1)
+        ->and(GuestOrder::count())->toBe(0)
+        ->and(GuestOrderLine::count())->toBe(0);
 });

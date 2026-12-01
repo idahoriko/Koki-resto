@@ -98,6 +98,46 @@ it('gives a table a new QR code so the old sticker stops working', function () {
     $this->get("/m/{$old}")->assertNotFound();
 });
 
+it('opens and closes ordering from the QR for an outlet', function () {
+    $this->actingAs($this->t['user'])->get('/meja')->assertInertia(fn ($page) => $page->where('outlet.qr_ordering', false));
+
+    $this->actingAs($this->t['user'])->patch("/meja/pesan-qr/{$this->t['outlet']->id}", ['on' => true])
+        ->assertSessionHas('notice', 'Pelanggan di Obonk Solo sekarang bisa memesan dari QR meja.');
+    expect(Outlet::withoutTenancy()->find($this->t['outlet']->id)->qr_ordering)->toBeTrue();
+    $this->actingAs($this->t['user'])->get('/meja')->assertInertia(fn ($page) => $page->where('outlet.qr_ordering', true));
+
+    $this->actingAs($this->t['user'])->patch("/meja/pesan-qr/{$this->t['outlet']->id}", ['on' => false])
+        ->assertSessionHas('notice', 'Pesanan dari QR di Obonk Solo ditutup. QR meja hanya menampilkan menu.');
+    expect(Outlet::withoutTenancy()->find($this->t['outlet']->id)->qr_ordering)->toBeFalse();
+});
+
+it('sets the outlet\'s location for orders from the QR', function () {
+    $this->actingAs($this->t['user'])->patch("/meja/lokasi/{$this->t['outlet']->id}", ['coordinates' => ' -7.56772,110.81153 ', 'radius' => 200])
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('notice', 'Lokasi Obonk Solo disimpan. Pesanan dari QR hanya diterima dari HP dalam radius 200 m.');
+    $outlet = Outlet::withoutTenancy()->find($this->t['outlet']->id);
+    expect((float) $outlet->latitude)->toBe(-7.56772)->and((float) $outlet->longitude)->toBe(110.81153)->and($outlet->order_radius_m)->toBe(200);
+
+    $this->actingAs($this->t['user'])->get('/meja')->assertInertia(fn ($page) => $page
+        ->where('outlet.coordinates', '-7.56772, 110.81153')->where('outlet.order_radius_m', 200));
+
+    $this->actingAs($this->t['user'])->patch("/meja/lokasi/{$this->t['outlet']->id}", ['coordinates' => '', 'radius' => null])
+        ->assertSessionHas('notice', 'Lokasi Obonk Solo dihapus. Pesanan dari QR tidak dicek lokasinya.');
+    expect(Outlet::withoutTenancy()->find($this->t['outlet']->id)->latitude)->toBeNull();
+});
+
+it('only accepts coordinates as Google Maps shows them and a sensible radius', function (array $input) {
+    $this->actingAs($this->t['user'])->patch("/meja/lokasi/{$this->t['outlet']->id}", $input)->assertSessionHasErrors();
+
+    expect(Outlet::withoutTenancy()->find($this->t['outlet']->id)->latitude)->toBeNull();
+})->with([
+    'words' => [['coordinates' => 'Jl. Supomo 11', 'radius' => 150]],
+    'one number' => [['coordinates' => '-7.56772', 'radius' => 150]],
+    'off the earth' => [['coordinates' => '-97.1, 110.8', 'radius' => 150]],
+    'tiny radius' => [['coordinates' => '-7.56772, 110.81153', 'radius' => 10]],
+    'huge radius' => [['coordinates' => '-7.56772, 110.81153', 'radius' => 5000]],
+]);
+
 it('lets other roles see the menu but not change it', function () {
     $viewer = User::factory()->create(['tenant_id' => $this->t['tenant']->id, 'role' => 'viewer']);
 
@@ -106,9 +146,12 @@ it('lets other roles see the menu but not change it', function () {
     $this->actingAs($viewer)->post('/menu/sinkron')->assertForbidden();
     $this->actingAs($viewer)->get('/meja/cetak')->assertForbidden();
     $this->actingAs($viewer)->post("/meja/{$this->table->id}/ganti-kode")->assertForbidden();
+    $this->actingAs($viewer)->patch("/meja/pesan-qr/{$this->t['outlet']->id}", ['on' => true])->assertForbidden();
+    $this->actingAs($viewer)->patch("/meja/lokasi/{$this->t['outlet']->id}", ['coordinates' => '-7.5, 110.8', 'radius' => 150])->assertForbidden();
 
     expect(MenuCategory::withoutTenancy()->find($this->drinks->id)->station)->toBe('dapur');
     expect(DiningTable::withoutTenancy()->find($this->table->id)->qr_code)->toBe($this->table->qr_code);
+    expect(Outlet::withoutTenancy()->find($this->t['outlet']->id)->qr_ordering)->toBeFalse();
     Queue::assertNothingPushed();
 });
 

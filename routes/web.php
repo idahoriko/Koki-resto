@@ -5,6 +5,7 @@ use App\Http\Controllers\CustomerMenuController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DiningTableController;
+use App\Http\Controllers\GuestOrderController;
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\Staff\HomeController;
 use App\Http\Controllers\Staff\PairingController;
@@ -83,7 +84,14 @@ Route::middleware(['auth'])->group(function () {
     Route::get('meja', [DiningTableController::class, 'index'])->name('tables.index');
     Route::get('meja/cetak', [DiningTableController::class, 'print'])->name('tables.print');
     Route::post('meja/{diningTable}/ganti-kode', [DiningTableController::class, 'regenerate'])->name('tables.regenerate');
+    Route::patch('meja/pesan-qr/{outlet}', [DiningTableController::class, 'ordering'])->name('tables.ordering');
+    Route::patch('meja/lokasi/{outlet}', [DiningTableController::class, 'location'])->name('tables.location');
 });
 
-// Guests: the QR on a table opens that outlet's menu. No account; throttled against guessing codes.
-Route::get('m/{code}', [CustomerMenuController::class, 'show'])->where('code', '[a-z0-9]{6,16}')->middleware('throttle:60,1')->name('guest.menu');
+// Guests: the QR on a table opens that outlet's menu and, when the outlet takes them, orders from the table.
+// No account; throttled against guessing codes and against flooding the service station.
+Route::where(['code' => '[a-z0-9]{6,16}', 'ref' => '[0-9a-fA-F-]{36}'])->group(function () {
+    Route::get('m/{code}', [CustomerMenuController::class, 'show'])->middleware('throttle:60,1')->name('guest.menu');
+    Route::post('m/{code}/pesan', [GuestOrderController::class, 'store'])->middleware('throttle:guest-order')->name('guest.order.store');
+    Route::get('m/{code}/pesanan/{ref}', [GuestOrderController::class, 'show'])->middleware('throttle:guest-order-status')->name('guest.order');
+});

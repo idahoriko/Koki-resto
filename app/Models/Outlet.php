@@ -22,9 +22,19 @@ class Outlet extends Model
             'odoo_pos_company_id' => 'integer',
             'odoo_pos_config_id' => 'integer',
             'pos_tax_included' => 'boolean',
+            'qr_ordering' => 'boolean',
+            'latitude' => 'float',
+            'longitude' => 'float',
+            'order_radius_m' => 'integer',
             'odoo_warehouse_id' => 'integer',
             'odoo_stock_location_id' => 'integer',
             'odoo_scrap_location_id' => 'integer',
         ];
+    }
+
+    /** Whether orders from the QR are checked against the outlet's location. */
+    public function checksOrderLocation(): bool
+    {
+        return $this->latitude !== null && $this->longitude !== null;
     }
 }

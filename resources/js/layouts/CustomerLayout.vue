@@ -1,16 +1,28 @@
 <script setup lang="ts">
-// Guests' screens (QR on the table): a phone-first page in KOKI colours, no account and no navigation.
-defineProps<{ title?: string; subtitle?: string }>();
+// Guests' screens (QR on the table): phone-first, no account and no navigation, in the look of the outlet's brand.
+// "obonk" follows the printed Obonk e-menu (brick red on paper, gold, heavy capitals); "koki" is the fallback.
+import { Head } from '@inertiajs/vue3';
+
+withDefaults(defineProps<{ title?: string; subtitle?: string; theme?: string }>(), { theme: 'koki' });
 </script>
 
 <template>
-    <div class="guest-app">
+    <Head>
+        <link v-if="theme === 'obonk'" rel="preconnect" href="https://fonts.bunny.net" />
+        <link v-if="theme === 'obonk'" href="https://fonts.bunny.net/css?family=league-spartan:400,500,600,700,800" rel="stylesheet" />
+        <meta name="theme-color" :content="theme === 'obonk' ? '#9c2826' : '#1f1c1a'" />
+    </Head>
+    <div class="guest-app" :class="`theme-${theme}`">
         <header class="top">
-            <img src="/brand/koki/koki-ikon-terang.svg" alt="" class="mark" />
-            <div class="where">
-                <strong>{{ title ?? 'Menu' }}</strong>
-                <small v-if="subtitle">{{ subtitle }}</small>
-            </div>
+            <template v-if="theme === 'obonk'">
+                <img src="/brand/obonk/logo-putih.png" alt="Obonk Steak & Ribs" class="logo" />
+                <span class="spacer" />
+            </template>
+            <template v-else>
+                <img src="/brand/koki/koki-ikon-terang.svg" alt="" class="mark" />
+                <strong class="where">{{ title ?? 'Menu' }}</strong>
+            </template>
+            <span v-if="subtitle" class="pill">{{ subtitle }}</span>
         </header>
         <main class="body">
             <slot />
@@ -23,33 +35,55 @@ defineProps<{ title?: string; subtitle?: string }>();
 
 <style>
 .guest-app {
-    --api: #e04e1b;
-    --api-soft: #fbe5dc;
-    --arang: #1f1c1a;
-    --arang-fg: #f3ede8;
-    --bg: #faf9f6;
-    --surface: #ffffff;
+    /* Page (paper) and band (the brand's strong colour) */
+    --page-bg: #faf9f6;
+    --page-fg: #211c19;
+    --page-muted: #6c625b;
+    --page-accent: #e04e1b;
+    --band-bg: #1f1c1a;
+    --band-fg: #f6f1ec;
+    --band-muted: #c4b9b1;
+    --band-accent: #f2b33d;
+    --top-bg: #1f1c1a;
     --line: #e0d9d3;
-    --fg: #211c19;
-    --muted: #6c625b;
+    --surface: #ffffff;
+    --cta-bg: #e04e1b;
+    --cta-fg: #ffffff;
+    --heading: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    --texture: none;
+    /* Older names still used by simple guest pages */
+    --bg: var(--page-bg);
+    --fg: var(--page-fg);
+    --muted: var(--page-muted);
+    --api: var(--page-accent);
+    --arang: var(--band-bg);
+    --arang-fg: var(--band-fg);
+
     min-height: 100dvh;
     display: flex;
     flex-direction: column;
-    background: var(--bg);
-    color: var(--fg);
+    background: var(--texture), var(--page-bg);
+    color: var(--page-fg);
     font-size: 15px;
     line-height: 1.5;
 }
-@media (prefers-color-scheme: dark) {
-    .guest-app {
-        --api-soft: #3a1d14;
-        --arang: #0e0c0b;
-        --bg: #151210;
-        --surface: #1f1b18;
-        --line: #3a332e;
-        --fg: #efe8e2;
-        --muted: #a99e95;
-    }
+.guest-app.theme-obonk {
+    --page-bg: #f5f1ea;
+    --page-fg: #2b1d1a;
+    --page-muted: #7a6a64;
+    --page-accent: #b83230;
+    --band-bg: #b83230;
+    --band-fg: #ffffff;
+    --band-muted: #f6d9d4;
+    --band-accent: #e4b77b;
+    --top-bg: #9c2826;
+    --line: #e4dbd0;
+    --surface: #fffdf9;
+    --cta-bg: #b83230;
+    --cta-fg: #ffffff;
+    --heading: 'League Spartan', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    /* The printed menu's paper grain */
+    --texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 .guest-app .top {
     position: sticky;
@@ -58,28 +92,38 @@ defineProps<{ title?: string; subtitle?: string }>();
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 12px 16px;
-    background: var(--arang);
-    color: var(--arang-fg);
+    height: 56px;
+    padding: 0 16px;
+    background: var(--texture), var(--top-bg);
+    color: var(--band-fg);
 }
 .guest-app .mark {
     width: 32px;
     height: 32px;
 }
-.guest-app .where {
-    display: flex;
-    flex-direction: column;
-    line-height: 1.25;
+.guest-app .logo {
+    height: 38px;
+    width: auto;
 }
-.guest-app .where small {
-    opacity: 0.75;
+.guest-app .where,
+.guest-app .spacer {
+    flex: 1;
+    min-width: 0;
+}
+.guest-app .pill {
+    flex: none;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--band-accent);
+    color: #2b1d1a;
+    font-family: var(--heading);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
 }
 .guest-app .body {
     flex: 1;
     width: 100%;
-    max-width: 640px;
-    margin: 0 auto;
-    padding: 0 16px 24px;
 }
 .guest-app .foot {
     position: sticky;
@@ -89,6 +133,6 @@ defineProps<{ title?: string; subtitle?: string }>();
     border-top: 1px solid var(--line);
     text-align: center;
     font-size: 14px;
-    color: var(--muted);
+    color: var(--page-muted);
 }
 </style>

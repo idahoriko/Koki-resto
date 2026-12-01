@@ -8,7 +8,10 @@ use App\Odoo\Json2OdooGateway;
 use App\Odoo\JsonRpcOdooGateway;
 use App\Odoo\OdooGateway;
 use App\Tenancy\CurrentTenant;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -43,6 +46,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('decide-submissions', fn (User $user) => in_array($user->role, ['back_office', 'admin'], true));
         // Station per POS category, menu sync, QR stickers. The menu itself is managed in Odoo.
         Gate::define('manage-menu', fn (User $user) => in_array($user->role, ['back_office', 'admin'], true));
-        //
+
+        // Guests share the restaurant's Wi-Fi (one address), so limits count per table and per order, not per address.
+        RateLimiter::for('guest-order', fn (Request $request) => Limit::perMinute(10)->by($request->ip().'|'.$request->route('code')));
+        RateLimiter::for('guest-order-status', fn (Request $request) => Limit::perMinute(30)->by($request->ip().'|'.$request->route('ref')));
     }
 }
