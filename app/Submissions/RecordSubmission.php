@@ -90,6 +90,8 @@ class RecordSubmission
             SubmissionType::Receipt => $this->normalizeReceipt($payload, $outlet),
             SubmissionType::StockCount => $this->normalizeStockCount($payload, $outlet),
             SubmissionType::PurchaseRequest => $this->normalizePurchaseRequest($payload, $outlet),
+            // Made by the kitchen and bar screens (KitchenDisplayController), never sent from a device form.
+            SubmissionType::TableBill => throw ValidationException::withMessages(['type' => 'Jenis input tidak dikenal.']),
         };
     }
 
@@ -313,7 +315,7 @@ class RecordSubmission
         return match ($type) {
             SubmissionType::Waste => (int) ($payload['estimated_value'] ?? 0) > config('odoo.waste_approval_threshold'),
             SubmissionType::StockCount, SubmissionType::PurchaseRequest => true,
-            SubmissionType::Receipt => false,
+            SubmissionType::Receipt, SubmissionType::TableBill => false,
         };
     }
 }

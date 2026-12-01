@@ -21,6 +21,7 @@ class SubmissionSummary
             SubmissionType::StockCount => 'Hitung stok · '.count($p['lines'] ?? []).' barang',
             SubmissionType::PurchaseRequest => 'Minta barang · '.count($p['lines'] ?? []).' barang'
                 .(isset($p['needed_by']) ? ' · untuk '.self::day($p['needed_by'], 'j M') : ''),
+            SubmissionType::TableBill => 'Tagihan '.($p['table'] ?? 'meja').' · '.($p['summary'] ?? 'menu keluar'),
         };
 
         return [

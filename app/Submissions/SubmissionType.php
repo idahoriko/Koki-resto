@@ -8,4 +8,5 @@ enum SubmissionType: string
     case StockCount = 'stock_count';    // hitung stok -> stock.quant (diterapkan setelah disetujui)
     case Waste = 'waste';               // catat waste -> stock.scrap
     case PurchaseRequest = 'purchase_request'; // minta barang -> purchase.order (RFQ draft)
+    case TableBill = 'table_bill';      // menu keluar dari dapur/bar -> baris tagihan meja (pos.order draft) di kasir Odoo
 }

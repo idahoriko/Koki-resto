@@ -188,7 +188,7 @@ class OutletOverview
             'value' => match ($s->type) {
                 SubmissionType::Waste, SubmissionType::PurchaseRequest => isset($p['estimated_value']) ? (int) $p['estimated_value'] : null,
                 SubmissionType::StockCount => isset($p['total_value_difference']) ? (int) $p['total_value_difference'] : null,
-                SubmissionType::Receipt => null,
+                SubmissionType::Receipt, SubmissionType::TableBill => null,
             },
             'when' => ($s->staffMember?->name ?? 'Back office').', '.$this->when($s->recorded_at, 'l j M H.i'),
         ];

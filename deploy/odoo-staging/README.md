@@ -85,3 +85,7 @@ Kasir Obonk memakai logo Obonk, bukan logo bawaan Odoo. Logo ini tampil di struk
 
 Diterapkan 2 Des 2026 ke POS OBONK SOLO, BALI, BUARAN, dan JATIWARINGIN.
 
+## Uji tagihan meja dari aplikasi (4 Des 2026)
+
+Untuk P5 dibuka sesi kasir **POS OBONK SOLO/00001** (admin, kas awal 0). Di Meja 5 ada tagihan draft **260-1-000001** berisi menu UJI dari aplikasi. Sesi dan tagihan ini sengaja dibiarkan supaya bisa dilihat di layar kasir. Hapus tagihannya dari kasir (atau minta lewat Claude) sebelum menutup sesi.
+

@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 type Line = { id: number; name: string; qty: number; options: string[]; note: string | null };
 type Ticket = { id: number; table: string; confirmed_at: string; time: string; confirmed_by: string | null; lines: Line[] };
-type Done = { id: number; table: string; time: string; lines: { id: number; name: string; qty: number }[] };
+type Done = { id: number; table: string; time: string; billed: boolean; lines: { id: number; name: string; qty: number }[] };
 
 const props = defineProps<{
     outlet: string;
@@ -152,7 +152,10 @@ const dishCount = computed(() => props.tickets.reduce((n, t) => n + t.lines.redu
         </template>
 
         <template v-else>
-            <p class="hint">Menu yang keluar {{ undoMinutes }} menit terakhir. Salah ketuk? Kembalikan ke antrian.</p>
+            <p class="hint">
+                Menu yang keluar {{ undoMinutes }} menit terakhir. Salah ketuk? Kembalikan sebelum masuk tagihan kasir (sekitar 2 menit); setelah itu
+                hapus di kasir.
+            </p>
             <p v-if="!done.length" class="card hint">Belum ada menu yang keluar.</p>
             <ul v-else class="card done">
                 <li v-for="d in done" :key="d.id">
@@ -160,7 +163,8 @@ const dishCount = computed(() => props.tickets.reduce((n, t) => n + t.lines.redu
                         <b>{{ d.table }} · {{ d.time }}</b>
                         <small>{{ d.lines.map((l) => `${l.qty}× ${l.name}`).join(', ') }}</small>
                     </div>
-                    <button type="button" class="ghost" @click="putBack(d.lines.map((l) => l.id))">Kembalikan</button>
+                    <span v-if="d.billed" class="pill ok">Masuk tagihan</span>
+                    <button v-else type="button" class="ghost" @click="putBack(d.lines.map((l) => l.id))">Kembalikan</button>
                 </li>
             </ul>
         </template>

@@ -202,10 +202,52 @@ class FakeOdooGateway implements OdooGateway
         return $this->create($model, $vals, $context);
     }
 
+    /**
+     * pos.order.sync_from_ui as Odoo 20 with pos_restaurant runs it: a draft order for a table lands on that table's
+     * open draft order of the same cashier (or the order with its uuid); a line whose uuid the order already has is
+     * updated, not added; the order's other values (amounts) are written as sent. Needs an open session.
+     */
+    private function syncPosOrder(array $order, array $context): array
+    {
+        $session = $this->records['pos.session'][$order['session_id']] ?? null;
+        if (! $session || $session['state'] !== 'opened') {
+            throw new OdooException('Odoo 422 on pos.order.sync_from_ui: No open session available. Please open a new session to capture the order.');
+        }
+        $config = is_array($session['config_id']) ? $session['config_id'][0] : $session['config_id'];
+        $m2o = fn ($v) => is_array($v) ? $v[0] : $v;
+        $existing = collect($this->records['pos.order'] ?? [])->first(fn ($o) => ($o['uuid'] ?? null) === $order['uuid']
+            || (($order['state'] ?? null) === 'draft' && isset($order['table_id']) && $m2o($o['table_id'] ?? null) === $order['table_id']
+                && ($o['state'] ?? null) === 'draft' && $m2o($o['config_id'] ?? null) === $config));
+
+        $lines = $order['lines'] ?? [];
+        unset($order['lines']);
+        if ($existing) {
+            $id = $existing['id'];
+            unset($order['uuid']);
+            $this->records['pos.order'][$id] = [...$existing, ...$order];
+        } else {
+            $id = $this->create('pos.order', [...$order, 'config_id' => $config, 'pos_reference' => 'Order 00001-001-'.str_pad((string) (count($this->records['pos.order'] ?? []) + 1), 4, '0', STR_PAD_LEFT)], $context);
+        }
+        foreach ($lines as [, , $vals]) {
+            $same = collect($this->records['pos.order.line'] ?? [])->first(fn ($l) => $m2o($l['order_id']) === $id && ($l['uuid'] ?? null) === $vals['uuid']);
+            if ($same) {
+                $this->records['pos.order.line'][$same['id']] = [...$same, ...$vals];
+            } else {
+                $this->create('pos.order.line', [...$vals, 'order_id' => $id], $context);
+            }
+        }
+
+        return $this->records['pos.order'][$id];
+    }
+
     public function call(string $model, string $method, array $ids = [], array $params = []): mixed
     {
         $this->calls[] = "{$method} {$model}";
         $this->contexts[] = $params['context'] ?? [];
+
+        if ($model === 'pos.order' && $method === 'sync_from_ui') {
+            return ['pos.order' => array_map(fn ($order) => $this->syncPosOrder($order, $params['context'] ?? []), $params['orders'])];
+        }
 
         if ($method === 'action_scrap') {
             if ($this->scrapShortage) {

@@ -13,6 +13,7 @@ class WriterRegistry
             SubmissionType::PurchaseRequest => PurchaseRequestWriter::class,
             SubmissionType::Receipt => ReceiptWriter::class,
             SubmissionType::StockCount => StockCountWriter::class,
+            SubmissionType::TableBill => TableBillWriter::class,
         });
     }
 }

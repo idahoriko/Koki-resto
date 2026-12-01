@@ -187,7 +187,7 @@ Pelanggan scan QR di meja dan memesan
 | P2 Pesan dari meja | Keranjang, pilihan, catatan, `client_ref`, harga dihitung server, rate limit, status pesanan. Tampilan mengikuti e-menu Obonk | Dibangun 1 Des 2026 |
 | P3 Service station | Pesanan baru berbunyi; konfirmasi, ubah, atau tolak; menu habis | Dibangun 2 Des 2026 |
 | P4 Layar dapur & bar | Per stasiun (kategori POS → dapur/bar), timer, tombol siap/keluar. Polling 3–5 detik dulu | Dibangun 3 Des 2026 |
-| P5 Tagihan ke kasir | Writer + job: baris yang keluar dari dapur → `sync_from_ui` ke meja | |
+| P5 Tagihan ke kasir | Writer + job: baris yang keluar dari dapur → `sync_from_ui` ke meja | Dibangun 4 Des 2026 |
 | P6 Pilot Obonk Solo | Menu sungguhan, perangkat (tablet service station, layar dapur dan bar, Wi-Fi, stiker QR), pelatihan | |
 
 **Keputusan bersama finance sebelum P6:** kasir outlet pilot pindah dari Odoo 12 ke Odoo 20. Ini sama dengan mulai memakai Odoo 20 untuk akuntansi outlet itu.
@@ -216,6 +216,14 @@ Pelanggan scan QR di meja dan memesan
 - Hanya pesanan yang sudah dikonfirmasi pelayan yang tampil. Tiap menu masuk ke dapur atau bar sesuai pilihan stasiun kategorinya di halaman Menu.
 - Timer berjalan sejak pesanan dikonfirmasi. Catatan tamu disorot.
 - Staf mengetuk menu yang keluar duluan, atau "Semua keluar" untuk satu meja. Salah ketuk bisa dikembalikan dalam 30 menit. Jam keluar ini yang nanti dipakai untuk mengisi tagihan meja di kasir Odoo (P5).
+
+**P5 (4 Des 2026):**
+- Menu yang ditandai keluar di dapur/bar masuk ke tagihan meja di kasir Odoo POS sekitar 2 menit kemudian. Jeda ini supaya salah ketuk masih bisa dikembalikan; setelah masuk tagihan, menu dihapus di kasir.
+- Satu meja tetap satu tagihan. Pesanan dari aplikasi bergabung dengan tagihan yang sudah dibuka kasir untuk meja itu, dan kasir bisa menambah menu sendiri. Pembayaran dan pajak tetap di kasir.
+- Kasir harus sudah membuka sesi. Bila belum, pengiriman dicoba ulang, lalu tampil di "Perlu perhatian" back office sebagai "Tagihan Meja N · …" dengan tombol Kirim ulang.
+- Tiap menu dikirim sekali: baris yang sudah ada di Odoo (termasuk di tagihan yang sudah dibayar) tidak dikirim lagi.
+- Diuji di staging 4 Des 2026 dengan sesi kasir POS OBONK SOLO/00001. Tagihan Meja 5 (260-1-000001) menerima menu dari aplikasi dengan pilihan dan catatan, dan totalnya sama dengan jumlah semua baris.
+- Temuan Odoo 20: saat bergabung ke tagihan meja yang terbuka, Odoo menulis total yang dikirim, bukan menghitung ulang. Penghitung harga bawaan QR order Odoo (`recompute_prices`) juga menghargai ulang baris kasir dan menghapus diskonnya, jadi aplikasi menghitung total gabungan sendiri.
 
 ## Temuan pilot Obonk Solo (21 Nov 2026)
 

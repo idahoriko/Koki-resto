@@ -11,4 +11,8 @@ return [
 
     // Readings less precise than this (a laptop placed by its internet address) are refused (meters).
     'max_accuracy_m' => (int) env('ORDER_MAX_ACCURACY_M', 1000),
+
+    // Dishes marked out at the kitchen or bar go on the table's bill in Odoo POS after this many seconds, so a wrong
+    // tap can still be put back on the screen first.
+    'bill_delay_seconds' => (int) env('ORDER_BILL_DELAY_SECONDS', 120),
 ];
