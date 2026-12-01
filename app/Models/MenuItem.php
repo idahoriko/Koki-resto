@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Models;
+
+use App\Tenancy\BelongsToTenant;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * An item on an outlet's menu, copied from its Odoo restaurant cashier (SyncMenu). Odoo stays the source of truth.
+ *
+ * price: from the cashier's pricelist, before tax, as an Odoo order line takes it.
+ * display_price: what guests see, with or without tax like the cashier (Outlet::pos_tax_included).
+ * taxes: [{id, name, amount, included}] (percent taxes).
+ * options: no-variant attributes [{attribute_id, name, display_type, values: [{id, name, price_extra, display_extra}]}],
+ * value ids being Odoo product.template.attribute.value ids for the order line.
+ */
+class MenuItem extends Model
+{
+    use BelongsToTenant, HasFactory;
+
+    protected $fillable = [
+        'tenant_id', 'outlet_id', 'menu_category_id', 'odoo_product_id', 'odoo_template_id', 'name',
+        'price', 'display_price', 'taxes', 'options', 'sequence', 'active', 'synced_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'odoo_product_id' => 'integer',
+            'odoo_template_id' => 'integer',
+            'price' => 'decimal:2',
+            'display_price' => 'decimal:2',
+            'taxes' => 'array',
+            'options' => 'array',
+            'sequence' => 'integer',
+            'active' => 'boolean',
+            'synced_at' => 'datetime',
+        ];
+    }
+
+    public function outlet(): BelongsTo
+    {
+        return $this->belongsTo(Outlet::class);
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(MenuCategory::class, 'menu_category_id');
+    }
+}

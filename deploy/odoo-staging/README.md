@@ -56,3 +56,25 @@ User `admin`, password = `ODOO_ADMIN_PASSWORD`. Setelah masuk: ganti login admin
 | Scrap (`stock.move` + `action_scrap`) | SP/00001 selesai, stok 5 → 4 kg |
 | Hitung stok (`stock.quant` + `action_apply_inventory`) | stok menjadi 3,5 kg |
 | RFQ (`purchase.order`) | P00001 (draft) |
+
+## Kasir restoran uji untuk QR order (30 Nov 2026)
+
+Modul `point_of_sale` dan `pos_restaurant` dipasang di container yang berjalan, tanpa mengubah compose (batas 8192 karakter):
+
+```bash
+docker exec koki-odoo odoo -d koki_staging -i point_of_sale,pos_restaurant --no-http --stop-after-init
+docker exec -i koki-odoo odoo shell -d koki_staging --no-http < pos-uji.py
+docker restart koki-odoo
+```
+
+Isi `pos-uji.py` (aman diulang):
+- kasir **POS OBONK SOLO** (perusahaan POS OBONK SOLO) dalam mode restoran, tampilan harga termasuk pajak, metode bayar Tunai, tanpa printer dapur;
+- denah "Lantai 1" dengan meja 1–10; denah bawaan diarsipkan;
+- pajak "PB1 10%" (belum termasuk harga) di PT Koki, karena perusahaan anak memakai pajak dan jurnal induk;
+- kategori POS Steak, Snack, dan Minuman;
+- pilihan tanpa varian: Kematangan, dan Saus (Black Pepper +Rp5.000);
+- 8 menu "UJI …" dan satu paket "UJI Paket Chicken + Minum";
+- daftar harga "Harga Obonk Solo" (UJI Sirloin Wagyu Rp179.000, UJI Teh Manis Es Rp10.000);
+- hak **Point of Sale: User** untuk user integrasi.
+
+Catatan Odoo 20: `pos.payment.method` butuh `type` (`cash`/`bank`/`pay_later`) yang diisi eksplisit saat dibuat lewat kode. Mode restoran membuat denah bawaan bernama kasir dengan satu meja.

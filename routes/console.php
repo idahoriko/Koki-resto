@@ -16,3 +16,6 @@ Schedule::command('odoo:sinkron-supplier')->hourly()->withoutOverlapping();
 
 // Products, units and costs per outlet company for the staff screens.
 Schedule::command('odoo:sinkron-produk')->hourly()->withoutOverlapping();
+
+// Menu, prices and tables of each outlet's restaurant cashier, for the QR menu on the tables.
+Schedule::command('odoo:sinkron-menu')->everyFifteenMinutes()->withoutOverlapping();

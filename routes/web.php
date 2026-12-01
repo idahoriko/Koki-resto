@@ -1,8 +1,11 @@
 <?php
 
 use App\Http\Controllers\ApprovalController;
+use App\Http\Controllers\CustomerMenuController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeviceController;
+use App\Http\Controllers\DiningTableController;
+use App\Http\Controllers\MenuController;
 use App\Http\Controllers\Staff\HomeController;
 use App\Http\Controllers\Staff\PairingController;
 use App\Http\Controllers\Staff\PurchaseRequestController;
@@ -71,3 +74,16 @@ Route::middleware(['auth'])->group(function () {
     Route::post('persetujuan/{submission}/tolak', [ApprovalController::class, 'reject'])->name('approvals.reject');
     Route::get('persetujuan/{submission}/foto', [ApprovalController::class, 'photo'])->name('approvals.photo');
 });
+
+// Restaurant POS: menu and tables copied from each outlet's Odoo restaurant cashier, and the QR stickers.
+Route::middleware(['auth'])->group(function () {
+    Route::get('menu', [MenuController::class, 'index'])->name('menu.index');
+    Route::patch('menu/kategori/{menuCategory}', [MenuController::class, 'station'])->name('menu.station');
+    Route::post('menu/sinkron', [MenuController::class, 'sync'])->name('menu.sync');
+    Route::get('meja', [DiningTableController::class, 'index'])->name('tables.index');
+    Route::get('meja/cetak', [DiningTableController::class, 'print'])->name('tables.print');
+    Route::post('meja/{diningTable}/ganti-kode', [DiningTableController::class, 'regenerate'])->name('tables.regenerate');
+});
+
+// Guests: the QR on a table opens that outlet's menu. No account; throttled against guessing codes.
+Route::get('m/{code}', [CustomerMenuController::class, 'show'])->where('code', '[a-z0-9]{6,16}')->middleware('throttle:60,1')->name('guest.menu');

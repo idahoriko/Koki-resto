@@ -1,7 +1,10 @@
 <?php
 
 use App\Models\Device;
+use App\Models\DiningTable;
 use App\Models\ExpectedReceipt;
+use App\Models\MenuCategory;
+use App\Models\MenuItem;
 use App\Models\Outlet;
 use App\Models\Product;
 use App\Models\StaffMember;
@@ -137,5 +140,37 @@ function makeSupplier(array $t, int $odooPartnerId, string $name, array $company
         'name' => $name,
         'odoo_company_ids' => $companyIds,
         'synced_at' => now(),
+    ]));
+}
+
+/** A POS category copied from Odoo. */
+function makeMenuCategory(array $t, array $attrs = []): MenuCategory
+{
+    return app(CurrentTenant::class)->run($t['tenant']->id, fn () => MenuCategory::factory()->create([
+        'tenant_id' => $t['tenant']->id,
+        ...$attrs,
+    ]));
+}
+
+/** A menu item of the tenant's outlet (Sirloin Wagyu, Rp 179.000 + PB1 unless overridden). */
+function makeMenuItem(array $t, array $attrs = []): MenuItem
+{
+    $category = $attrs['menu_category_id'] ?? makeMenuCategory($t)->id;
+
+    return app(CurrentTenant::class)->run($t['tenant']->id, fn () => MenuItem::factory()->create([
+        'tenant_id' => $t['tenant']->id,
+        'outlet_id' => $t['outlet']->id,
+        'menu_category_id' => $category,
+        ...$attrs,
+    ]));
+}
+
+/** A table of the tenant's outlet with its QR code. */
+function makeDiningTable(array $t, array $attrs = []): DiningTable
+{
+    return app(CurrentTenant::class)->run($t['tenant']->id, fn () => DiningTable::factory()->create([
+        'tenant_id' => $t['tenant']->id,
+        'outlet_id' => $t['outlet']->id,
+        ...$attrs,
     ]));
 }

@@ -20,6 +20,8 @@ class Outlet extends Model
         return [
             'odoo_company_id' => 'integer',
             'odoo_pos_company_id' => 'integer',
+            'odoo_pos_config_id' => 'integer',
+            'pos_tax_included' => 'boolean',
             'odoo_warehouse_id' => 'integer',
             'odoo_stock_location_id' => 'integer',
             'odoo_scrap_location_id' => 'integer',

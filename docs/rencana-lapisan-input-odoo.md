@@ -65,7 +65,7 @@ Laptop BO ──────┘    + antrean job      └─> penyimpanan foto
 | **F3** Back office: tagihan, resep & HPP, harga | Pencocokan 3 arah, editor BoM, tabel harga | Finance memakai aplikasi untuk satu bulan tagihan |
 | **F4** Tujuh outlet | Roll out, pelatihan, monitoring | Semua outlet aktif; Odoo hanya dibuka back office untuk laporan |
 
-Setelah F4, lanjut ke QR order + KDS di atas fondasi yang sama.
+Setelah F4, lanjut ke QR order + KDS di atas fondasi yang sama. **Diubah 30 Nov 2026:** QR order + KDS dimajukan dan dibangun paralel dengan pilot inventaris (lihat "POS restoran dan QR order").
 
 ## Keputusan yang dibutuhkan
 
@@ -149,6 +149,54 @@ Tujuannya supaya pilot Obonk Solo bisa memakai bahan sungguhan.
 - Excel rekomendasi lama menandai 10 supplier bersama Odoo 12 (yang tidak terikat ke perusahaan) sebagai "hanya Batam". Aturannya sudah diperbaiki, dan `rencana_impor.py` tetap mengimpor supplier tersebut walau dari Excel lama. Bila back office sudah mulai mengisi Excel lama, baris supplier itu perlu dicek ulang.
 - Odoo 20 tidak punya lagi satuan beli terpisah (`uom_po_id`); kemasan beli menjadi `uom_ids` ("Packagings"). Harga supplier dicatat per satuan produk.
 - User integrasi tidak boleh membaca external ID (`ir.model.data`), jadi uji kering tanpa key admin tidak bisa melihat data yang sudah diimpor sebelumnya.
+
+## POS restoran dan QR order (30 Nov 2026)
+
+**Alur yang diminta:**
+
+```
+Pelanggan scan QR di meja dan memesan
+  → service station mengonfirmasi ke pelanggan
+  → layar dapur dan bar
+  → menu yang sudah keluar dari dapur masuk ke tagihan kasir
+```
+
+**Keputusan:** tagihan, pembayaran, pajak, dan stok tetap di kasir **Odoo POS Restaurant** (Community). Aplikasi mengisi bagian yang tidak ada di Odoo Community:
+- QR order dengan langkah konfirmasi service station. QR self-order bawaan Odoo langsung masuk ke kasir, tanpa konfirmasi.
+- Layar dapur/bar. Preparation display hanya ada di Enterprise.
+
+**Temuan dari kode Odoo 20 di staging:**
+- `pos.order.sync_from_ui` adalah method publik, dan QR self-order Odoo juga memakainya.
+  - Pesanan draft ber-`table_id` digabung ke tagihan terbuka meja itu (`pos_restaurant._get_open_order`).
+  - Baris ber-`uuid` yang sudah ada menjadi update, sehingga aman diulang.
+  - Setelah itu Odoo memanggil `notify_synchronisation`, sehingga layar kasir ikut diperbarui.
+- Syaratnya: ada sesi kasir yang terbuka, dan Odoo tidak punya printer dapur (preparation printer), supaya kasir tidak diminta mengirim ke dapur lagi.
+- Kolom wajib di `pos.order` (`amount_*`) dan `pos.order.line` (`price_subtotal*`) harus diisi oleh pengirim. Perhitungan harga diuji di tahap tagihan (P5).
+- Perusahaan anak di staging memakai jurnal dan pajak perusahaan induk (PT Koki). Metode bayar butuh `type` yang diisi eksplisit.
+
+**Data menu Odoo 12 belum siap dibawa:**
+- 533 menu aktif di POS, semuanya di perusahaan PT KOKI, dengan harga produk Rp1. Harga sebenarnya ada di daftar harga per outlet, yang belum diekspor.
+- Saus dan cara masak tertanam di nama, misalnya 232 menu steak bakar seperti "SIRLOIN WAGYU ALA BALI".
+- Menu Odoo 20 dirancang ulang oleh back office menjadi produk + pilihan tanpa varian (kematangan, saus) + daftar harga per kasir. Pengembangan aplikasi memakai menu UJI di staging.
+
+**Tahapan, satu branch per tahap:**
+
+| Tahap | Isi | Status |
+|---|---|---|
+| P1 Menu & meja | POS Restaurant + menu UJI di staging, `odoo:sinkron-menu`, back office Menu dan Meja & QR, halaman menu dari QR (baca saja) | Dibangun 30 Nov 2026 |
+| P2 Pesan dari meja | Keranjang, pilihan, catatan, `client_ref`, harga dihitung server, rate limit, status pesanan | |
+| P3 Service station | Pesanan baru berbunyi; konfirmasi, ubah, atau tolak; menu habis | |
+| P4 Layar dapur & bar | Per stasiun (kategori POS → dapur/bar), timer, tombol siap/keluar. Polling 3–5 detik dulu | |
+| P5 Tagihan ke kasir | Writer + job: baris yang keluar dari dapur → `sync_from_ui` ke meja | |
+| P6 Pilot Obonk Solo | Menu sungguhan, perangkat (tablet service station, layar dapur dan bar, Wi-Fi, stiker QR), pelatihan | |
+
+**Keputusan bersama finance sebelum P6:** kasir outlet pilot pindah dari Odoo 12 ke Odoo 20. Ini sama dengan mulai memakai Odoo 20 untuk akuntansi outlet itu.
+
+**Hasil P1 di staging:**
+- Modul `point_of_sale` dan `pos_restaurant` terpasang.
+- Kasir "POS OBONK SOLO" dibuat dalam mode restoran: 10 meja, PB1 10%, daftar harga Solo, dan 8 menu UJI dengan pilihan. Satu paket dibuat untuk menguji bahwa paket dilewati.
+- Sinkron membaca semuanya dengan user integrasi (hak Point of Sale: User).
+- Harga Sirloin mengikuti daftar harga Solo: Rp179.000, tampil Rp196.900 dengan PB1.
 
 ## Temuan pilot Obonk Solo (21 Nov 2026)
 

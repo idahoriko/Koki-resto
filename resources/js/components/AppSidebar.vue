@@ -4,7 +4,7 @@ import NavUser from '@/components/NavUser.vue';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/vue3';
-import { Inbox, LayoutGrid, Tablet } from 'lucide-vue-next';
+import { Inbox, LayoutGrid, QrCode, Tablet, UtensilsCrossed } from 'lucide-vue-next';
 import { computed } from 'vue';
 import AppLogo from './AppLogo.vue';
 
@@ -14,6 +14,8 @@ const mainNavItems = computed<NavItem[]>(() => [
     { title: 'Hari ini', href: '/dashboard', icon: LayoutGrid },
     // How many inputs wait for a decision (shared by HandleInertiaRequests for roles that decide).
     { title: 'Persetujuan', href: '/persetujuan', icon: Inbox, badge: page.props.heldCount ?? undefined },
+    { title: 'Menu', href: '/menu', icon: UtensilsCrossed },
+    { title: 'Meja & QR', href: '/meja', icon: QrCode },
     { title: 'Perangkat', href: '/perangkat', icon: Tablet },
 ]);
 </script>

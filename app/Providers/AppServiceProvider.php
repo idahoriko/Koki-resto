@@ -41,6 +41,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // Back office roles that may approve or reject held inputs.
         Gate::define('decide-submissions', fn (User $user) => in_array($user->role, ['back_office', 'admin'], true));
+        // Station per POS category, menu sync, QR stickers. The menu itself is managed in Odoo.
+        Gate::define('manage-menu', fn (User $user) => in_array($user->role, ['back_office', 'admin'], true));
         //
     }
 }
