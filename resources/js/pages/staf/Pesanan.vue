@@ -8,7 +8,7 @@ type Waiting = { id: number; table: string; placed_at: string; time: string; tot
 type Recent = {
     id: number;
     table: string;
-    status: 'confirmed' | 'rejected';
+    status: 'confirmed' | 'rejected' | 'cancelled';
     decided_by: string | null;
     time: string;
     reason: string | null;
@@ -16,6 +16,8 @@ type Recent = {
     summary: string;
     out: number;
     dishes: number;
+    kitchen_cancelled: string[];
+    billed: { id: number; name: string; qty: number }[];
 };
 
 const props = defineProps<{
@@ -23,12 +25,15 @@ const props = defineProps<{
     staff: string;
     ordering: boolean;
     reasons: string[];
+    voidReasons: string[];
+    managers: { id: number; name: string }[];
     waiting: Waiting[];
     recent: Recent[];
     menu: { id: number; name: string; items: { id: number; name: string; sold_out: boolean }[] }[];
 }>();
 
 const tab = ref<'baru' | 'selesai' | 'habis'>('baru');
+const STATUS: Record<Recent['status'], string> = { confirmed: 'Dikonfirmasi', rejected: 'Ditolak', cancelled: 'Dibatalkan tamu' };
 const rupiah = (n: number) => 'Rp' + Math.round(n).toLocaleString('id-ID');
 const soldOutCount = computed(() => props.menu.reduce((n, c) => n + c.items.filter((i) => i.sold_out).length, 0));
 
@@ -165,6 +170,36 @@ const reject = (o: Waiting) => {
     );
 };
 
+// Cancelling a dish already on the bill: the outlet's manager approves with their PIN.
+type Billed = Recent['billed'][number];
+const voiding = ref<{ table: string; line: Billed } | null>(null);
+const voidForm = reactive({ qty: 1, reason: '', other: '', manager_id: null as number | null, pin: '' });
+const voidErrors = ref<Record<string, string>>({});
+const voidBusy = ref(false);
+const startVoid = (table: string, line: Billed) => {
+    voiding.value = { table, line };
+    Object.assign(voidForm, { qty: 1, reason: '', other: '', manager_id: props.managers.length === 1 ? props.managers[0].id : null, pin: '' });
+    voidErrors.value = {};
+};
+const sendVoid = () => {
+    if (!voiding.value) return;
+    const reason = voidForm.reason === 'Lainnya' ? voidForm.other.trim() : voidForm.reason;
+    voidBusy.value = true;
+    router.post(
+        route('staf.orders.void', voiding.value.line.id),
+        { qty: voidForm.qty, reason, manager_id: voidForm.manager_id, pin: voidForm.pin },
+        {
+            preserveScroll: true,
+            onSuccess: () => (voiding.value = null),
+            onError: (e) => {
+                voidErrors.value = e;
+                voidForm.pin = '';
+            },
+            onFinish: () => (voidBusy.value = false),
+        },
+    );
+};
+
 const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
     router.post(route('staf.menu.soldout', item.id), { sold_out: !item.sold_out }, { preserveScroll: true });
 </script>
@@ -269,11 +304,15 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                         <b>{{ o.table }} · {{ o.time }}</b>
                         <small>{{ o.summary }}</small>
                         <small v-if="o.status === 'rejected' && o.reason" class="line-note">Alasan: {{ o.reason }}</small>
+                        <small v-for="(c, n) in o.kitchen_cancelled" :key="n" class="line-note bad-note">Dibatalkan dapur: {{ c }}</small>
+                        <span v-if="o.billed.length" class="billed">
+                            <button v-for="b in o.billed" :key="b.id" type="button" class="void-link" @click="startVoid(o.table, b)">
+                                Batalkan {{ b.name }} di tagihan
+                            </button>
+                        </span>
                     </div>
                     <div class="recent-side">
-                        <span class="pill" :class="o.status === 'confirmed' ? 'ok' : 'bad'">{{
-                            o.status === 'confirmed' ? 'Dikonfirmasi' : 'Ditolak'
-                        }}</span>
+                        <span class="pill" :class="o.status === 'confirmed' ? 'ok' : 'bad'">{{ STATUS[o.status] }}</span>
                         <small>{{ o.decided_by }}</small>
                         <small v-if="o.status === 'confirmed'">{{ o.out === o.dishes ? 'semua keluar' : `${o.out}/${o.dishes} keluar` }}</small>
                     </div>
@@ -297,6 +336,58 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
             </section>
             <p v-if="!menu.length" class="card hint">Belum ada menu untuk outlet ini.</p>
         </template>
+
+        <div v-if="voiding" class="sheet-back" @click.self="voiding = null">
+            <div class="card sheet" role="dialog" aria-modal="true" :aria-label="`Batalkan ${voiding.line.name} di tagihan`">
+                <p class="sheet-title">Batalkan {{ voiding.line.name }}</p>
+                <p class="hint">{{ voiding.table }} · sudah masuk tagihan kasir. Perlu persetujuan manager; tercatat di laporan pembatalan.</p>
+                <div class="row">
+                    <span class="flabel">Porsi dibatalkan</span>
+                    <div class="stepper" role="group" aria-label="Porsi dibatalkan">
+                        <button type="button" aria-label="Kurangi" :disabled="voidForm.qty <= 1" @click="voidForm.qty--">−</button>
+                        <span>{{ voidForm.qty }}</span>
+                        <button type="button" aria-label="Tambah" :disabled="voidForm.qty >= voiding.line.qty" @click="voidForm.qty++">+</button>
+                    </div>
+                </div>
+                <p class="flabel">Alasan</p>
+                <div class="chips">
+                    <button
+                        v-for="r in [...voidReasons, 'Lainnya']"
+                        :key="r"
+                        type="button"
+                        class="chip"
+                        :aria-pressed="voidForm.reason === r"
+                        @click="voidForm.reason = r"
+                    >
+                        {{ r }}
+                    </button>
+                </div>
+                <input v-if="voidForm.reason === 'Lainnya'" v-model="voidForm.other" class="input" maxlength="200" placeholder="Tulis alasannya" />
+                <p v-if="voidErrors.reason" class="err">{{ voidErrors.reason }}</p>
+                <template v-if="managers.length">
+                    <label class="field">
+                        <span class="flabel">Manager yang menyetujui</span>
+                        <select v-model="voidForm.manager_id" class="input">
+                            <option :value="null" disabled>Pilih manager</option>
+                            <option v-for="m in managers" :key="m.id" :value="m.id">{{ m.name }}</option>
+                        </select>
+                    </label>
+                    <p v-if="voidErrors.manager_id" class="err">{{ voidErrors.manager_id }}</p>
+                    <label class="field">
+                        <span class="flabel">PIN manager</span>
+                        <input v-model="voidForm.pin" class="input" type="password" inputmode="numeric" autocomplete="off" maxlength="12" />
+                    </label>
+                    <p v-if="voidErrors.pin" class="err" role="alert">{{ voidErrors.pin }}</p>
+                </template>
+                <p v-else class="note-fail">Belum ada manager (staf peran lead) di outlet ini. Minta back office menambahkannya.</p>
+                <div class="sheet-actions">
+                    <button type="button" class="ghost" @click="voiding = null">Kembali</button>
+                    <button type="button" class="btn bad" :disabled="voidBusy || !managers.length || !voidForm.pin" @click="sendVoid">
+                        Batalkan {{ voidForm.qty }} porsi
+                    </button>
+                </div>
+            </div>
+        </div>
     </StaffLayout>
 </template>
 
@@ -454,6 +545,49 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
 }
 .recent li:first-child {
     border-top: 0;
+}
+.billed {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-top: 4px;
+}
+.void-link {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--bad);
+}
+.sheet-back {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgb(0 0 0 / 0.45);
+}
+.sheet {
+    display: grid;
+    gap: 10px;
+    width: 100%;
+    max-width: 460px;
+}
+.sheet-title {
+    font-size: 19px;
+    font-weight: 800;
+}
+.row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.sheet-actions {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+}
+.bad-note {
+    color: var(--bad) !important;
 }
 .recent-side {
     display: flex;

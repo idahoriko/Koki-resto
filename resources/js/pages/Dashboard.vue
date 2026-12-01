@@ -22,6 +22,8 @@ type Card = {
     /** The largest flagged difference of this week's approved count, e.g. "Selisih Tenderloin −2,1 kg". */
     count_flag: string | null;
     deliveries: { done: number; due: number; late: number };
+    /** Dishes cancelled in the kitchen or at the cashier today; unapproved = deleted straight in the Odoo cashier. */
+    cancelled: { qty: number; value: number; unapproved: number };
     alert: boolean;
 };
 
@@ -88,6 +90,10 @@ function pills(c: Card): { label: string; tone: Tone | 'muted' }[] {
             : { label: 'Tidak ada kiriman', tone: 'muted' as const },
         ...(d.late ? [{ label: `${d.late} kiriman terlambat`, tone: 'bad' as const }] : []),
         ...(c.failed ? [{ label: `${c.failed} gagal ke Odoo`, tone: 'bad' as const }] : []),
+        ...(c.cancelled.qty
+            ? [{ label: `Batal ${c.cancelled.qty} porsi · Rp${c.cancelled.value.toLocaleString('id-ID')}`, tone: 'wait' as const }]
+            : []),
+        ...(c.cancelled.unapproved ? [{ label: `${c.cancelled.unapproved} dihapus di kasir tanpa persetujuan`, tone: 'bad' as const }] : []),
     ];
 }
 

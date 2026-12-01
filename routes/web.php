@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ApprovalController;
+use App\Http\Controllers\CancellationReportController;
 use App\Http\Controllers\CustomerMenuController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeviceController;
@@ -72,11 +73,13 @@ Route::prefix('staf')->name('staf.')->group(function () {
             Route::get('pesanan', [StaffGuestOrderController::class, 'index'])->name('orders.index');
             Route::post('pesanan/{order}/konfirmasi', [StaffGuestOrderController::class, 'confirm'])->whereNumber('order')->name('orders.confirm');
             Route::post('pesanan/{order}/tolak', [StaffGuestOrderController::class, 'reject'])->whereNumber('order')->name('orders.reject');
+            Route::post('pesanan/baris/{line}/batal-kasir', [StaffGuestOrderController::class, 'voidLine'])->whereNumber('line')->name('orders.void');
             Route::post('menu/{item}/habis', [StaffGuestOrderController::class, 'soldOut'])->whereNumber('item')->name('menu.soldout');
             // Kitchen and bar screens (POS P4): confirmed dishes per station until marked out.
             Route::get('layar/{station}', [KitchenDisplayController::class, 'index'])->whereIn('station', MenuCategory::STATIONS)->name('display.index');
             Route::post('layar/{station}/keluar', [KitchenDisplayController::class, 'out'])->whereIn('station', MenuCategory::STATIONS)->name('display.out');
             Route::post('layar/{station}/kembalikan', [KitchenDisplayController::class, 'back'])->whereIn('station', MenuCategory::STATIONS)->name('display.back');
+            Route::post('layar/{station}/batal', [KitchenDisplayController::class, 'cancel'])->whereIn('station', MenuCategory::STATIONS)->name('display.cancel');
         });
     });
 });
@@ -86,6 +89,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('persetujuan/{submission}/setujui', [ApprovalController::class, 'approve'])->name('approvals.approve');
     Route::post('persetujuan/{submission}/tolak', [ApprovalController::class, 'reject'])->name('approvals.reject');
     Route::get('persetujuan/{submission}/foto', [ApprovalController::class, 'photo'])->name('approvals.photo');
+    Route::get('pembatalan', [CancellationReportController::class, 'index'])->name('cancellations.index');
+    Route::get('pembatalan/unduh', [CancellationReportController::class, 'download'])->name('cancellations.download');
 });
 
 // Restaurant POS: menu and tables copied from each outlet's Odoo restaurant cashier, and the QR stickers.
@@ -106,4 +111,5 @@ Route::where(['code' => '[a-z0-9]{6,16}', 'ref' => '[0-9a-fA-F-]{36}'])->group(f
     Route::get('m/{code}', [CustomerMenuController::class, 'show'])->middleware('throttle:60,1')->name('guest.menu');
     Route::post('m/{code}/pesan', [GuestOrderController::class, 'store'])->middleware('throttle:guest-order')->name('guest.order.store');
     Route::get('m/{code}/pesanan/{ref}', [GuestOrderController::class, 'show'])->middleware('throttle:guest-order-status')->name('guest.order');
+    Route::post('m/{code}/pesanan/{ref}/batal', [GuestOrderController::class, 'cancel'])->middleware('throttle:guest-order')->name('guest.order.cancel');
 });

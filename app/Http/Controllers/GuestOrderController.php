@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\DiningTable;
 use App\Models\GuestOrder;
 use App\Models\GuestOrderLine;
+use App\Ordering\CancelGuestOrder;
 use App\Ordering\PlaceGuestOrder;
 use App\Support\Money;
 use App\Tenancy\CurrentTenant;
@@ -51,6 +52,25 @@ class GuestOrderController extends Controller
         return redirect()->route('guest.order', [$table->qr_code, $order->client_ref]);
     }
 
+    /** The guest cancels the whole order while it waits for the service station; after that, a waiter is needed. */
+    public function cancel(Request $request, string $code, string $ref, CurrentTenant $tenant, CancelGuestOrder $cancel): Response
+    {
+        $table = DiningTable::fromQrCode($code);
+        if (! $table) {
+            return CustomerMenuController::notFound($request);
+        }
+        $tenant->set($table->tenant_id);
+        $order = GuestOrder::where('dining_table_id', $table->id)->where('client_ref', strtolower($ref))->first();
+        if (! $order) {
+            return CustomerMenuController::notFound($request, 'Pesanan ini tidak ditemukan untuk meja ini.');
+        }
+
+        $why = $cancel->byGuest($order);
+        $back = redirect()->route('guest.order', [$table->qr_code, $order->client_ref]);
+
+        return $why ? $back->withErrors(['order' => $why]) : $back;
+    }
+
     public function show(Request $request, string $code, string $ref, CurrentTenant $tenant): Response
     {
         $table = DiningTable::fromQrCode($code);
@@ -59,7 +79,7 @@ class GuestOrderController extends Controller
         }
         $tenant->set($table->tenant_id);
 
-        $order = GuestOrder::where('dining_table_id', $table->id)->where('client_ref', strtolower($ref))->with('lines')->first();
+        $order = GuestOrder::where('dining_table_id', $table->id)->where('client_ref', strtolower($ref))->with(['lines', 'cancellations'])->first();
         if (! $order) {
             return CustomerMenuController::notFound($request, 'Pesanan ini tidak ditemukan untuk meja ini.');
         }
@@ -72,6 +92,7 @@ class GuestOrderController extends Controller
                 'client_ref' => $order->client_ref,
                 'status' => $order->status,
                 'reason' => $order->status === GuestOrder::REJECTED ? $order->decision_note : null,
+                'can_cancel' => $order->status === GuestOrder::WAITING,
                 'placed_at' => $order->created_at->timezone(config('app.display_timezone'))->format('H.i'),
                 'item_count' => $order->item_count,
                 'total' => Money::clean($order->total),
@@ -80,6 +101,9 @@ class GuestOrderController extends Controller
                     'qty' => $l->qty,
                     'ordered_qty' => $l->ordered_qty,
                     'ready' => $l->prepared_at !== null,
+                    // Portions cancelled once the order was in the kitchen, with why, for the guest to see.
+                    'cancelled' => $order->cancellations->where('guest_order_line_id', $l->id)->whereIn('stage', ['dapur', 'kasir'])
+                        ->map(fn ($c) => ['qty' => $c->qty, 'by' => $c->stage === 'dapur' ? 'dapur' : 'kasir', 'reason' => $c->reason])->values(),
                     'options' => array_map(fn ($o) => $o['value'], $l->options),
                     'note' => $l->note,
                     'subtotal' => Money::clean($l->display_price * $l->qty),

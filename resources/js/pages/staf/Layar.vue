@@ -12,6 +12,8 @@ const props = defineProps<{
     staff: string;
     station: 'dapur' | 'bar';
     undoMinutes: number;
+    cancelReasons: string[];
+    canCancel: boolean;
     tickets: Ticket[];
     done: Done[];
 }>();
@@ -95,6 +97,35 @@ const send = (url: string, ids: number[]) => {
 const out = (ids: number[]) => send(route('staf.display.out', props.station), ids);
 const putBack = (ids: number[]) => send(route('staf.display.back', props.station), ids);
 const shown = (t: Ticket) => t.lines.filter((l) => !leaving.value.has(l.id));
+// Cancelling portions the kitchen or bar will not make: how many, why, and whether the dish is now sold out.
+const cancelling = ref<{ ticket: Ticket; line: Line } | null>(null);
+const cancelQty = ref(1);
+const cancelReason = ref('');
+const cancelOther = ref('');
+const cancelSoldOut = ref(false);
+const cancelError = ref<string | null>(null);
+const startCancel = (ticket: Ticket, line: Line) => {
+    cancelling.value = { ticket, line };
+    cancelQty.value = line.qty;
+    cancelReason.value = '';
+    cancelOther.value = '';
+    cancelSoldOut.value = false;
+    cancelError.value = null;
+};
+const sendCancel = () => {
+    if (!cancelling.value) return;
+    const reason = cancelReason.value === 'Lainnya' ? cancelOther.value.trim() : cancelReason.value;
+    if (!reason) {
+        cancelError.value = 'Pilih atau tulis alasan membatalkan.';
+        return;
+    }
+    router.post(
+        route('staf.display.cancel', props.station),
+        { line_id: cancelling.value.line.id, qty: cancelQty.value, reason, sold_out: cancelSoldOut.value },
+        { preserveScroll: true, onSuccess: () => (cancelling.value = null), onError: (e) => (cancelError.value = Object.values(e)[0] ?? null) },
+    );
+};
+
 const dishCount = computed(() => props.tickets.reduce((n, t) => n + t.lines.reduce((m, l) => m + l.qty, 0), 0));
 </script>
 
@@ -141,6 +172,7 @@ const dishCount = computed(() => props.tickets.reduce((n, t) => n + t.lines.redu
                                 </span>
                                 <span class="tick" aria-hidden="true">✓</span>
                             </button>
+                            <button v-if="canCancel" type="button" class="cancel-link" @click="startCancel(t, l)">Batalkan</button>
                         </li>
                     </ul>
                     <button type="button" class="btn" @click="out(shown(t).map((l) => l.id))">
@@ -168,6 +200,41 @@ const dishCount = computed(() => props.tickets.reduce((n, t) => n + t.lines.redu
                 </li>
             </ul>
         </template>
+
+        <div v-if="cancelling" class="sheet-back" @click.self="cancelling = null">
+            <div class="card sheet" role="dialog" aria-modal="true" :aria-label="`Batalkan ${cancelling.line.name}`">
+                <p class="sheet-title">Batalkan {{ cancelling.line.name }}</p>
+                <p class="hint">{{ cancelling.ticket.table }} · tamu dan pelayan akan melihat alasannya.</p>
+                <div class="row">
+                    <span class="flabel">Porsi dibatalkan</span>
+                    <div class="stepper" role="group" aria-label="Porsi dibatalkan">
+                        <button type="button" aria-label="Kurangi" :disabled="cancelQty <= 1" @click="cancelQty--">−</button>
+                        <span>{{ cancelQty }}</span>
+                        <button type="button" aria-label="Tambah" :disabled="cancelQty >= cancelling.line.qty" @click="cancelQty++">+</button>
+                    </div>
+                </div>
+                <p class="flabel">Alasan</p>
+                <div class="chips">
+                    <button
+                        v-for="r in [...cancelReasons, 'Lainnya']"
+                        :key="r"
+                        type="button"
+                        class="chip"
+                        :aria-pressed="cancelReason === r"
+                        @click="cancelReason = r"
+                    >
+                        {{ r }}
+                    </button>
+                </div>
+                <input v-if="cancelReason === 'Lainnya'" v-model="cancelOther" class="input" maxlength="200" placeholder="Tulis alasannya" />
+                <label class="check"><input v-model="cancelSoldOut" type="checkbox" /> Tandai menu ini habis sampai tutup hari ini</label>
+                <p v-if="cancelError" class="err" role="alert">{{ cancelError }}</p>
+                <div class="sheet-actions">
+                    <button type="button" class="ghost" @click="cancelling = null">Kembali</button>
+                    <button type="button" class="btn bad" @click="sendCancel">Batalkan {{ cancelQty }} porsi</button>
+                </div>
+            </div>
+        </div>
     </StaffLayout>
 </template>
 
@@ -318,6 +385,70 @@ const dishCount = computed(() => props.tickets.reduce((n, t) => n + t.lines.redu
 .done small {
     color: var(--muted);
     font-size: 14px;
+}
+.cancel-link {
+    margin: -4px 0 8px 50px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--bad);
+}
+.sheet-back {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgb(0 0 0 / 0.45);
+}
+.sheet {
+    display: grid;
+    gap: 10px;
+    width: 100%;
+    max-width: 460px;
+}
+.sheet-title {
+    font-size: 19px;
+    font-weight: 800;
+}
+.row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.stepper {
+    display: flex;
+    align-items: center;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+}
+.stepper button {
+    width: 40px;
+    height: 40px;
+    font-size: 20px;
+    color: var(--api);
+}
+.stepper button:disabled {
+    opacity: 0.3;
+}
+.stepper span {
+    min-width: 28px;
+    text-align: center;
+    font-weight: 800;
+}
+.check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+}
+.sheet-actions {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+}
+.btn.bad {
+    background: var(--bad);
 }
 .ghost {
     flex: none;

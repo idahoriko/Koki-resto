@@ -72,6 +72,8 @@ class DecideGuestOrder
                 'decided_at' => now(),
                 'decision_note' => $reason,
             ])->save();
+            // On the cancellations report with the other cancellations.
+            app(CancelGuestOrder::class)->recordRefusal($order, $staff, $reason);
 
             return null;
         });
@@ -79,7 +81,11 @@ class DecideGuestOrder
 
     private function already(GuestOrder $order): string
     {
-        $what = $order->status === GuestOrder::CONFIRMED ? 'dikonfirmasi' : 'ditolak';
+        $what = match ($order->status) {
+            GuestOrder::CONFIRMED => 'dikonfirmasi',
+            GuestOrder::CANCELLED => 'dibatalkan tamu',
+            default => 'ditolak',
+        };
         $who = $order->decidedBy?->name;
 
         return "Pesanan {$order->table->label()} sudah {$what}".($who ? " oleh {$who}" : '').'.';

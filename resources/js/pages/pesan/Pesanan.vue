@@ -2,26 +2,59 @@
 import CustomerLayout from '@/layouts/CustomerLayout.vue';
 import { rememberOrder, rupiah, settleCart } from '@/lib/guestCart';
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-type Line = { name: string; qty: number; ordered_qty: number | null; options: string[]; note: string | null; subtotal: number; ready: boolean };
+type Cancelled = { qty: number; by: 'dapur' | 'kasir'; reason: string | null };
+type Line = {
+    name: string;
+    qty: number;
+    ordered_qty: number | null;
+    options: string[];
+    note: string | null;
+    subtotal: number;
+    ready: boolean;
+    cancelled: Cancelled[];
+};
 
 const props = defineProps<{
     outlet: { name: string; brand: string | null; theme: string; tax_included: boolean };
     table: string;
     code: string;
-    order: { client_ref: string; status: string; reason: string | null; placed_at: string; item_count: number; total: number; lines: Line[] };
+    order: {
+        client_ref: string;
+        status: string;
+        reason: string | null;
+        can_cancel: boolean;
+        placed_at: string;
+        item_count: number;
+        total: number;
+        lines: Line[];
+    };
+    errors?: Record<string, string>;
 }>();
 
 const obonk = computed(() => props.outlet.theme === 'obonk');
 const waiting = computed(() => props.order.status === 'waiting');
 const rejected = computed(() => props.order.status === 'rejected');
-const out = computed(() => props.order.lines.filter((l) => l.ready).length);
+const cancelled = computed(() => props.order.status === 'cancelled');
+// Dishes still coming: not every portion cancelled.
+const active = computed(() => props.order.lines.filter((l) => l.qty > 0));
+const cancelledQty = (l: Line) => l.cancelled.reduce((n, c) => n + c.qty, 0);
+const confirmedQty = (l: Line) => l.qty + cancelledQty(l);
+
+// The guest cancels the whole order while it waits for the service station.
+const cancelling = ref(false);
+const cancelOrder = () => {
+    if (!confirm('Batalkan pesanan ini? Pesanan belum dimasak, jadi bisa dibatalkan sekarang.')) return;
+    cancelling.value = true;
+    router.post(route('guest.order.cancel', [props.code, props.order.client_ref]), {}, { onFinish: () => (cancelling.value = false) });
+};
+const out = computed(() => active.value.filter((l) => l.ready).length);
 
 // The service station confirms the order with the guest; this page follows it without a reload.
 const { stop } = usePoll(5000, { only: ['order'] }, { autoStart: true });
 // A refused order will not change any more.
-watch(rejected, (r) => r && stop(), { immediate: true });
+watch([rejected, cancelled], ([r, c]) => (r || c) && stop(), { immediate: true });
 // A missed check (weak signal, too many checks) is tried again on the next one, without an error window.
 const offInvalid = router.on('invalid', (e) => e.preventDefault());
 const offException = router.on('exception', (e) => e.preventDefault());
@@ -42,7 +75,7 @@ onBeforeUnmount(() => {
     <CustomerLayout :title="outlet.name" :subtitle="table" :theme="outlet.theme">
         <section class="cover">
             <img v-if="obonk" src="/brand/obonk/emblem-emas.png" alt="" class="emblem" />
-            <p class="tagline">Pesanan<br />{{ waiting ? 'terkirim' : rejected ? 'tidak diproses' : 'diterima' }}</p>
+            <p class="tagline">Pesanan<br />{{ waiting ? 'terkirim' : cancelled ? 'dibatalkan' : rejected ? 'tidak diproses' : 'diterima' }}</p>
             <p class="where">{{ outlet.name }} · {{ table }} · {{ order.placed_at }}</p>
         </section>
 
@@ -53,6 +86,13 @@ onBeforeUnmount(() => {
                     <div>
                         <p class="status-title">Menunggu konfirmasi pelayan</p>
                         <p class="status-text">Pelayan akan datang ke {{ table }} untuk memastikan pesanan Anda sebelum dimasak. Mohon ditunggu.</p>
+                    </div>
+                </template>
+                <template v-else-if="cancelled">
+                    <span class="dot bad" aria-hidden="true" />
+                    <div>
+                        <p class="status-title">Pesanan dibatalkan</p>
+                        <p class="status-text">Anda membatalkan pesanan ini sebelum dimasak. Silakan pesan lagi bila perlu.</p>
                     </div>
                 </template>
                 <template v-else-if="rejected">
@@ -68,28 +108,46 @@ onBeforeUnmount(() => {
                 <template v-else>
                     <span class="dot ok" aria-hidden="true" />
                     <div>
-                        <p class="status-title">{{ out === order.lines.length ? 'Semua pesanan sudah keluar' : 'Pesanan dikonfirmasi' }}</p>
+                        <p class="status-title">
+                            {{
+                                !active.length
+                                    ? 'Semua menu dibatalkan'
+                                    : out === active.length
+                                      ? 'Semua pesanan sudah keluar'
+                                      : 'Pesanan dikonfirmasi'
+                            }}
+                        </p>
                         <p class="status-text">
-                            <template v-if="out === order.lines.length">Selamat menikmati.</template>
-                            <template v-else-if="out">{{ out }} dari {{ order.lines.length }} menu sudah keluar, sisanya sedang disiapkan.</template>
+                            <template v-if="!active.length">Dapur tidak bisa membuat pesanan ini. Silakan hubungi pelayan.</template>
+                            <template v-else-if="out === active.length">Selamat menikmati.</template>
+                            <template v-else-if="out">{{ out }} dari {{ active.length }} menu sudah keluar, sisanya sedang disiapkan.</template>
                             <template v-else>Pesanan Anda sedang disiapkan. Selamat menikmati.</template>
                         </p>
                     </div>
                 </template>
             </div>
 
+            <p v-if="errors?.order" class="error" role="alert">{{ errors.order }}</p>
+            <button v-if="order.can_cancel" type="button" class="cancel" :disabled="cancelling" @click="cancelOrder">Batalkan pesanan</button>
+            <p v-else-if="order.status === 'confirmed' && active.length" class="hint">
+                Pesanan sudah masuk dapur. Untuk membatalkan, panggil pelayan.
+            </p>
+
             <section class="receipt">
                 <h2>Pesanan Anda</h2>
                 <ul>
-                    <li v-for="(l, i) in order.lines" :key="i">
+                    <li v-for="(l, i) in order.lines" :key="i" :class="{ gone: l.qty === 0 }">
                         <span class="qty">{{ l.qty }}×</span>
                         <div class="what">
                             <strong>{{ l.name }}</strong>
                             <small v-if="l.options.length">{{ l.options.join(' · ') }}</small>
                             <small v-if="l.note" class="note">“{{ l.note }}”</small>
-                            <small v-if="l.ordered_qty && l.ordered_qty > l.qty" class="note"
-                                >Dipesan {{ l.ordered_qty }}, dikonfirmasi {{ l.qty }}</small
-                            >
+                            <small v-if="l.ordered_qty && l.ordered_qty > confirmedQty(l)" class="note">
+                                Dipesan {{ l.ordered_qty }}, dikonfirmasi {{ confirmedQty(l) }}
+                            </small>
+                            <small v-for="(c, n) in l.cancelled" :key="n" class="note cancelled">
+                                {{ c.qty }} dibatalkan {{ c.by }}<template v-if="c.reason">: {{ c.reason }}</template>
+                            </small>
                         </div>
                         <span class="price">
                             {{ rupiah(l.subtotal) }}
@@ -241,6 +299,42 @@ onBeforeUnmount(() => {
     align-items: flex-end;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+}
+.gone .what strong,
+.gone .qty {
+    text-decoration: line-through;
+    opacity: 0.6;
+}
+.cancelled {
+    color: #b3261e !important;
+}
+.error {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #fde8e6;
+    color: #b42318;
+    font-size: 14px;
+    font-weight: 600;
+}
+.cancel {
+    width: 100%;
+    margin-top: 12px;
+    padding: 12px;
+    border: 1.5px solid #b3261e;
+    border-radius: 12px;
+    background: var(--surface);
+    color: #b3261e;
+    font-weight: 700;
+}
+.cancel:disabled {
+    opacity: 0.6;
+}
+.hint {
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--page-muted);
+    text-align: center;
 }
 .ready {
     margin-top: 2px;

@@ -19,3 +19,4 @@ Schedule::command('odoo:sinkron-produk')->hourly()->withoutOverlapping();
 
 // Menu, prices and tables of each outlet's restaurant cashier, for the QR menu on the tables.
 Schedule::command('odoo:sinkron-menu')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('odoo:cek-tagihan')->everyFifteenMinutes()->withoutOverlapping();

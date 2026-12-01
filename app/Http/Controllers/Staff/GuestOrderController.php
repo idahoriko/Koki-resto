@@ -7,10 +7,15 @@ use App\Models\GuestOrder;
 use App\Models\GuestOrderLine;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
+use App\Models\StaffMember;
+use App\Ordering\CancelGuestOrder;
 use App\Ordering\DecideGuestOrder;
 use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -21,7 +26,7 @@ use Inertia\Response;
  */
 class GuestOrderController extends Controller
 {
-    public const REJECT_REASONS = ['Tamu tidak ada di meja', 'Pesanan dobel', 'Menu habis', 'Dibatalkan tamu'];
+    public const REJECT_REASONS = ['Tamu tidak ada di meja', 'Salah meja', 'Pesanan dobel', 'Menu habis', 'Dibatalkan tamu'];
 
     public function index(Request $request): Response
     {
@@ -36,6 +41,10 @@ class GuestOrderController extends Controller
             'staff' => $staff->name,
             'ordering' => (bool) $device->outlet->qr_ordering,
             'reasons' => self::REJECT_REASONS,
+            'voidReasons' => CancelGuestOrder::CASHIER_REASONS,
+            // Whose PIN approves cancelling a dish already on the bill.
+            'managers' => StaffMember::where('outlet_id', $device->outlet_id)->where('role', CancelGuestOrder::MANAGER_ROLE)
+                ->where('active', true)->orderBy('name')->get(['id', 'name']),
             'waiting' => fn () => GuestOrder::with(['lines', 'table'])
                 ->where('outlet_id', $device->outlet_id)->where('status', GuestOrder::WAITING)
                 ->orderBy('created_at')->orderBy('id')->limit(50)->get()
@@ -54,8 +63,8 @@ class GuestOrderController extends Controller
                         'unit' => Money::clean($l->display_price),
                     ]),
                 ]),
-            'recent' => fn () => GuestOrder::with(['lines', 'table', 'decidedBy'])
-                ->where('outlet_id', $device->outlet_id)->whereIn('status', [GuestOrder::CONFIRMED, GuestOrder::REJECTED])
+            'recent' => fn () => GuestOrder::with(['lines', 'table', 'decidedBy', 'cancellations'])
+                ->where('outlet_id', $device->outlet_id)->whereIn('status', [GuestOrder::CONFIRMED, GuestOrder::REJECTED, GuestOrder::CANCELLED])
                 ->where('decided_at', '>=', now()->subHours(3))
                 ->latest('decided_at')->limit(30)->get()
                 ->map(fn (GuestOrder $o) => [
@@ -66,10 +75,16 @@ class GuestOrderController extends Controller
                     'time' => $o->decided_at->timezone($tz)->format('H.i'),
                     'reason' => $o->decision_note,
                     'total' => Money::clean($o->total),
-                    'summary' => $o->lines->map(fn (GuestOrderLine $l) => "{$l->qty}× {$l->name}")->implode(', '),
+                    'summary' => $o->lines->filter(fn (GuestOrderLine $l) => $l->qty > 0 || $o->status !== GuestOrder::CONFIRMED)
+                        ->map(fn (GuestOrderLine $l) => ($o->status === GuestOrder::CONFIRMED ? $l->qty : $l->ordered_qty ?? $l->qty)."× {$l->name}")->implode(', '),
+                    // Dishes the kitchen or bar cancelled, for the waiter to tell the guest.
+                    // Dishes on the table's bill, which a manager's PIN can cancel.
+                    'billed' => $o->status === GuestOrder::CONFIRMED ? $o->lines->filter(fn (GuestOrderLine $l) => $l->billed_at && $l->qty > 0)
+                        ->map(fn (GuestOrderLine $l) => ['id' => $l->id, 'name' => $l->name, 'qty' => $l->qty])->values() : [],
+                    'kitchen_cancelled' => $o->cancellations->where('stage', 'dapur')->map(fn ($c) => "{$c->qty}× {$c->name}: {$c->reason}")->values(),
                     // How many dishes the kitchen and bar marked out, for the waiter taking them to the table.
                     'out' => $o->lines->whereNotNull('prepared_at')->count(),
-                    'dishes' => $o->lines->count(),
+                    'dishes' => $o->lines->whereNull('cancelled_at')->count(),
                 ]),
             'menu' => MenuCategory::whereIn('id', $menu->keys())->orderBy('sequence')->orderBy('name')->get()
                 ->map(fn (MenuCategory $c) => [
@@ -105,6 +120,47 @@ class GuestOrderController extends Controller
         $already = $decide->reject($guestOrder, $request->attributes->get('staff'), $data['reason']);
 
         return redirect()->route('staf.orders.index')->with('notice', $already ?? "Pesanan {$guestOrder->table->label()} ditolak.");
+    }
+
+    /**
+     * Portions already on the table's bill, cancelled with the PIN of the outlet's manager (staff role lead). The
+     * bill in the Odoo cashier follows through a queued void that also leaves a note there.
+     */
+    public function voidLine(Request $request, int $line, CancelGuestOrder $cancel): RedirectResponse
+    {
+        $data = $request->validate([
+            'qty' => ['required', 'integer', 'min:1', 'max:20'],
+            'reason' => ['required', 'string', 'max:200'],
+            'manager_id' => ['required', 'integer'],
+            'pin' => ['required', 'string', 'max:12'],
+        ], [
+            'reason.required' => 'Pilih atau tulis alasan membatalkan.',
+            'manager_id.required' => 'Pilih manager yang menyetujui.',
+            'pin.required' => 'Masukkan PIN manager.',
+        ]);
+        $device = $request->attributes->get('device');
+        $guestLine = GuestOrderLine::with('order.table')->whereKey($line)
+            ->whereHas('order', fn ($q) => $q->where('outlet_id', $device->outlet_id))->firstOrFail();
+
+        $manager = StaffMember::where('outlet_id', $device->outlet_id)->where('role', CancelGuestOrder::MANAGER_ROLE)
+            ->where('active', true)->find($data['manager_id']);
+        if (! $manager) {
+            throw ValidationException::withMessages(['manager_id' => 'Pilih manager outlet ini.']);
+        }
+        $key = "void-pin:{$device->id}:{$manager->id}";
+        if (RateLimiter::tooManyAttempts($key, config('staff.pin_attempts'))) {
+            throw ValidationException::withMessages(['pin' => 'Terlalu banyak PIN salah. Coba lagi dalam '.RateLimiter::availableIn($key).' detik.']);
+        }
+        if (! $manager->pin_hash || ! Hash::check($data['pin'], $manager->pin_hash)) {
+            RateLimiter::hit($key, 60);
+            throw ValidationException::withMessages(['pin' => 'PIN manager salah.']);
+        }
+        RateLimiter::clear($key);
+
+        $why = $cancel->atCashier($guestLine, $request->attributes->get('staff'), $manager, (int) $data['qty'], $data['reason']);
+
+        return back()->with('notice', $why
+            ?? "{$guestLine->order->table->label()}: {$data['qty']}× {$guestLine->name} dibatalkan dari tagihan, disetujui {$manager->name}.");
     }
 
     /** Sold out until the outlet closes today (local time); the next day the dish is back by itself. */

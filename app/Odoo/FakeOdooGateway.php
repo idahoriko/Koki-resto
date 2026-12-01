@@ -228,8 +228,24 @@ class FakeOdooGateway implements OdooGateway
         } else {
             $id = $this->create('pos.order', [...$order, 'config_id' => $config, 'pos_reference' => 'Order 00001-001-'.str_pad((string) (count($this->records['pos.order'] ?? []) + 1), 4, '0', STR_PAD_LEFT)], $context);
         }
-        foreach ($lines as [, , $vals]) {
-            $same = collect($this->records['pos.order.line'] ?? [])->first(fn ($l) => $m2o($l['order_id']) === $id && ($l['uuid'] ?? null) === $vals['uuid']);
+        foreach ($lines as $command) {
+            [$op, $lineId] = $command;
+            $vals = $command[2] ?? [];
+            $mine = fn ($l) => $m2o($l['order_id']) === $id;
+            if ($op === 2 || $op === 1) {
+                // An update or delete of a line no longer on this order is skipped, as Odoo does.
+                $line = $this->records['pos.order.line'][$lineId] ?? null;
+                if ($line && $mine($line)) {
+                    if ($op === 2) {
+                        unset($this->records['pos.order.line'][$lineId]);
+                    } else {
+                        $this->records['pos.order.line'][$lineId] = [...$line, ...$vals];
+                    }
+                }
+
+                continue;
+            }
+            $same = collect($this->records['pos.order.line'] ?? [])->first(fn ($l) => $mine($l) && ($l['uuid'] ?? null) === $vals['uuid']);
             if ($same) {
                 $this->records['pos.order.line'][$same['id']] = [...$same, ...$vals];
             } else {

@@ -3,6 +3,7 @@
 namespace App\BackOffice;
 
 use App\Models\ExpectedReceipt;
+use App\Models\GuestOrderCancellation;
 use App\Models\Outlet;
 use App\Models\Submission;
 use App\Staff\SubmissionSummary;
@@ -58,8 +59,11 @@ class OutletOverview
             ->where(fn ($q) => $q->whereNull('scheduled_at')->orWhere('scheduled_at', '<', $this->today->copy()->addDay()->utc()))
             ->orderBy('scheduled_at')->get();
         $late = $open->filter(fn (ExpectedReceipt $r) => $r->scheduled_at?->lt($this->today));
+        // Dishes cancelled in the kitchen or at the cashier today; guests' own cancellations and refusals are on the report.
+        $cancelled = GuestOrderCancellation::whereIn('stage', ['dapur', 'kasir', 'kasir_odoo'])
+            ->where('happened_at', '>=', $this->today->copy()->utc())->get(['outlet_id', 'stage', 'qty', 'value']);
 
-        $cards = $outlets->map(function (Outlet $o) use ($held, $failed, $wasteToday, $wasteWeek, $counts, $receipts, $open, $late) {
+        $cards = $outlets->map(function (Outlet $o) use ($held, $failed, $wasteToday, $wasteWeek, $counts, $receipts, $open, $late, $cancelled) {
             $count = $counts->get($o->id);
             $flag = $count ? $this->countFlag($count) : null;
             $doneToday = $receipts->where('outlet_id', $o->id)->filter(fn (Submission $s) => $s->recorded_at->gte($this->today))->count();
@@ -79,12 +83,18 @@ class OutletOverview
                 'count' => $this->countStatus($count),
                 'count_flag' => $flag,
                 'deliveries' => $deliveries,
+                'cancelled' => [
+                    'qty' => (int) $cancelled->where('outlet_id', $o->id)->sum('qty'),
+                    'value' => (int) round($cancelled->where('outlet_id', $o->id)->sum('value')),
+                    'unapproved' => $cancelled->where('outlet_id', $o->id)->where('stage', 'kasir_odoo')->count(),
+                ],
             ];
 
             return [...$card, 'alert' => $card['failed'] > 0
                 || $flag !== null
                 || $card['waste_today'] > config('odoo.waste_approval_threshold')
                 || $deliveries['late'] > 0
+                || $card['cancelled']['unapproved'] > 0
                 || $card['held'] > 1];
         });
 
@@ -188,7 +198,7 @@ class OutletOverview
             'value' => match ($s->type) {
                 SubmissionType::Waste, SubmissionType::PurchaseRequest => isset($p['estimated_value']) ? (int) $p['estimated_value'] : null,
                 SubmissionType::StockCount => isset($p['total_value_difference']) ? (int) $p['total_value_difference'] : null,
-                SubmissionType::Receipt, SubmissionType::TableBill => null,
+                SubmissionType::Receipt, SubmissionType::TableBill, SubmissionType::TableBillVoid => null,
             },
             'when' => ($s->staffMember?->name ?? 'Back office').', '.$this->when($s->recorded_at, 'l j M H.i'),
         ];

@@ -1,8 +1,10 @@
 <?php
 
 use App\Models\GuestOrder;
+use App\Models\GuestOrderCancellation;
 use App\Models\GuestOrderLine;
 use App\Models\MenuCategory;
+use App\Models\MenuItem;
 use App\Ordering\DecideGuestOrder;
 use App\Tenancy\CurrentTenant;
 
@@ -173,4 +175,67 @@ it('asks for the PIN first', function () {
     onScreen($this, $token)->post('/staf/layar/dapur/keluar', ['line_ids' => [kitchenLine('Sirloin Wagyu')->id]])->assertRedirect('/staf');
 
     expect(kitchenLine('Sirloin Wagyu')->prepared_at)->toBeNull();
+});
+
+describe('cancelling in the kitchen', function () {
+    beforeEach(function () {
+        $this->token = kitchenScreen($this);
+        $this->cancel = fn (array $data) => onScreen($this, $this->token)->post('/staf/layar/dapur/batal', [
+            'line_id' => kitchenLine('Sirloin Wagyu')->id, 'qty' => 1, 'reason' => 'Bahan habis', ...$data,
+        ]);
+    });
+
+    it('cancels portions of a dish not out yet, with a reason the guest sees', function () {
+        ($this->cancel)([])->assertSessionHas('notice', 'Meja 5: 1× Sirloin Wagyu dibatalkan (Bahan habis).');
+
+        expect(kitchenLine('Sirloin Wagyu'))->qty->toBe(1)->ordered_qty->toBe(2)->cancelled_at->toBeNull()
+            ->and((float) GuestOrder::withoutTenancy()->find($this->order->id)->total)->toBe(196900.0 + 33000.0);
+        $c = GuestOrderCancellation::withoutTenancy()->sole();
+        expect($c->only('stage', 'name', 'qty', 'reason', 'cancelled_by'))->toBe(['stage' => 'dapur', 'name' => 'Sirloin Wagyu', 'qty' => 1,
+            'reason' => 'Bahan habis', 'cancelled_by' => $this->cook->id])
+            ->and((float) $c->value)->toBe(196900.0);
+
+        $this->get("/m/{$this->table->qr_code}/pesanan/{$this->order->client_ref}")
+            ->assertInertia(fn ($page) => $page->where('order.lines.0.qty', 1)
+                ->where('order.lines.0.cancelled', [['qty' => 1, 'by' => 'dapur', 'reason' => 'Bahan habis']]));
+    });
+
+    it('takes a dish off the screen once every portion is cancelled, and marks it sold out on request', function () {
+        ($this->cancel)(['qty' => 2, 'sold_out' => true])->assertSessionHas('notice', 'Meja 5: 2× Sirloin Wagyu dibatalkan (Bahan habis). Ditandai habis hari ini.');
+
+        expect(kitchenLine('Sirloin Wagyu'))->qty->toBe(0)->cancelled_at->not->toBeNull()
+            ->and(MenuItem::withoutTenancy()->find($this->sirloin->id)->isSoldOut())->toBeTrue();
+        onScreen($this, $this->token)->get('/staf/layar/dapur')->assertInertia(fn ($page) => $page->has('tickets', 0));
+        onScreen($this, $this->token)->post('/staf/layar/dapur/keluar', ['line_ids' => [kitchenLine('Sirloin Wagyu')->id]])
+            ->assertSessionHas('notice', 'Menu itu sudah keluar atau bukan untuk layar ini.');
+    });
+
+    it('lets only kitchen and bar staff cancel', function () {
+        $waiterToken = (function () {
+            [, $token] = makeDevice($this->t, 'kitchen');
+            onScreen($this, $token)->post('/staf/masuk', ['staff_member_id' => $this->waiter->id, 'pin' => '1357']);
+
+            return $token;
+        })();
+
+        onScreen($this, $waiterToken)->get('/staf/layar/dapur')->assertInertia(fn ($page) => $page->where('canCancel', false));
+        onScreen($this, $waiterToken)->post('/staf/layar/dapur/batal', ['line_id' => kitchenLine('Sirloin Wagyu')->id, 'qty' => 1, 'reason' => 'Tamu batal'])
+            ->assertSessionHas('notice', 'Pembatalan di dapur hanya oleh koki atau bartender.');
+
+        expect(kitchenLine('Sirloin Wagyu')->qty)->toBe(2);
+    });
+
+    it('does not cancel a dish already out, more portions than ordered, or another station\'s dish', function () {
+        ($this->cancel)(['qty' => 3])->assertSessionHas('notice', 'Paling banyak 2 porsi Sirloin Wagyu yang bisa dibatalkan.');
+        onScreen($this, $this->token)->post('/staf/layar/dapur/batal', ['line_id' => kitchenLine('Teh Manis Es')->id, 'qty' => 1, 'reason' => 'x'])
+            ->assertSessionHas('notice', 'Menu itu bukan untuk layar ini.');
+        onScreen($this, $this->token)->post('/staf/layar/dapur/keluar', ['line_ids' => [kitchenLine('Sirloin Wagyu')->id]]);
+        ($this->cancel)([])->assertSessionHas('notice', 'Menu itu sudah keluar, sudah dibatalkan, atau belum masuk dapur.');
+
+        expect(GuestOrderCancellation::withoutTenancy()->count())->toBe(0);
+    });
+
+    it('asks for a reason', function () {
+        ($this->cancel)(['reason' => ''])->assertSessionHasErrors('reason');
+    });
 });

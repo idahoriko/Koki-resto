@@ -22,6 +22,8 @@ use Illuminate\Support\Str;
  */
 class TableBillWriter implements SubmissionWriter
 {
+    use BillsTableLines;
+
     public function write(Submission $submission, OdooGateway $odoo): OdooResult
     {
         $lines = GuestOrderLine::with(['order.table', 'order.outlet'])
@@ -89,35 +91,6 @@ class TableBillWriter implements SubmissionWriter
         $name = $odoo->searchRead('pos.order', [['id', '=', $orderId]], ['pos_reference'], 1, $ctx)[0]['pos_reference'] ?? null;
 
         return new OdooResult('pos.order', $orderId, $name ?: null);
-    }
-
-    /**
-     * An Odoo order line as the cashier makes it: price before tax with the options' extras, the product's taxes,
-     * the chosen option values, and subtotals with and without tax.
-     *
-     * @return array<string, mixed>
-     */
-    private function lineValues(GuestOrderLine $line): array
-    {
-        $taxes = $line->menuItem?->taxes ?? throw new OdooException("{$line->name} sudah tidak ada di menu; pajaknya tidak diketahui.");
-        $included = array_sum(array_map(fn ($t) => $t['included'] ? $t['amount'] : 0, $taxes)) / 100;
-        $excluded = array_sum(array_map(fn ($t) => $t['included'] ? 0 : $t['amount'], $taxes)) / 100;
-        $untaxed = (float) $line->price * $line->qty / (1 + $included);
-        $values = array_column($line->options, 'value');
-
-        return array_filter([
-            'product_id' => $line->odoo_product_id,
-            'qty' => $line->qty,
-            'price_unit' => (float) $line->price,
-            'discount' => 0,
-            'price_subtotal' => round($untaxed, 2),
-            'price_subtotal_incl' => round($untaxed * (1 + $included + $excluded), 2),
-            'tax_ids' => [[6, 0, array_map(fn ($t) => (int) $t['id'], $taxes)]],
-            'attribute_value_ids' => [[6, 0, array_map(fn ($o) => (int) $o['value_id'], $line->options)]],
-            'full_product_name' => $values ? "{$line->name} (".implode(', ', $values).')' : $line->name,
-            'uuid' => $line->uuid,
-            'note' => $line->note,
-        ], fn ($v) => $v !== null);
     }
 
     /** @return array<string, array{id: int, order_id: int}> keyed by line uuid */

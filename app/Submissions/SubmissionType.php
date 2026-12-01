@@ -9,4 +9,5 @@ enum SubmissionType: string
     case Waste = 'waste';               // catat waste -> stock.scrap
     case PurchaseRequest = 'purchase_request'; // minta barang -> purchase.order (RFQ draft)
     case TableBill = 'table_bill';      // menu keluar dari dapur/bar -> baris tagihan meja (pos.order draft) di kasir Odoo
+    case TableBillVoid = 'table_bill_void'; // batal di kasir dengan PIN manager -> hapus/kurangi baris tagihan meja + catatan
 }

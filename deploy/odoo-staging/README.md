@@ -89,3 +89,5 @@ Diterapkan 2 Des 2026 ke POS OBONK SOLO, BALI, BUARAN, dan JATIWARINGIN.
 
 Untuk P5 dibuka sesi kasir **POS OBONK SOLO/00001** (admin, kas awal 0). Di Meja 5 ada tagihan draft **260-1-000001** berisi menu UJI dari aplikasi. Sesi dan tagihan ini sengaja dibiarkan supaya bisa dilihat di layar kasir. Hapus tagihannya dari kasir (atau minta lewat Claude) sebelum menutup sesi.
 
+Uji pembatalan 5 Des 2026 pada tagihan yang sama: satu baris uji dihapus dan satu dikurangi, satu kentang dibatalkan lewat aplikasi dengan PIN manager (catatan di tagihan), dan baris kentang yang tersisa dihapus untuk menguji `odoo:cek-tagihan`. Tagihan 260-1-000001 sekarang berisi 3 baris UJI (Rp415.800) dan masih draft.
+

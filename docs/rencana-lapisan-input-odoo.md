@@ -225,6 +225,20 @@ Pelanggan scan QR di meja dan memesan
 - Diuji di staging 4 Des 2026 dengan sesi kasir POS OBONK SOLO/00001. Tagihan Meja 5 (260-1-000001) menerima menu dari aplikasi dengan pilihan dan catatan, dan totalnya sama dengan jumlah semua baris.
 - Temuan Odoo 20: saat bergabung ke tagihan meja yang terbuka, Odoo menulis total yang dikirim, bukan menghitung ulang. Penghitung harga bawaan QR order Odoo (`recompute_prices`) juga menghargai ulang baris kasir dan menghapus diskonnya, jadi aplikasi menghitung total gabungan sendiri.
 
+**Pembatalan (5 Des 2026):**
+
+| Tahap | Siapa | Cara |
+|---|---|---|
+| Belum dikonfirmasi pelayan | Tamu | Tombol "Batalkan pesanan" di HP (seluruh pesanan) |
+| Belum dikonfirmasi pelayan | Pelayan | Tolak dengan alasan |
+| Di dapur/bar, belum keluar | Koki/bartender (atau lead) | "Batalkan" per menu di layar dapur/bar, bisa sebagian porsi, dengan alasan dan opsi tandai habis |
+| Sudah di tagihan kasir | Pelayan/kasir + PIN manager (staf peran lead) | Di service station. Aplikasi menghapus atau mengurangi baris tagihan Odoo dan menulis catatan di tagihan |
+
+- Menu yang tidak kunjung keluar tidak pernah ditagih. Koki membatalkannya dengan alasan; yang dibiarkan muncul di laporan sebagai "Belum keluar".
+- Penghapusan langsung di kasir Odoo tetap bisa terjadi, karena peran kasir Odoo tidak bisa dibatasi tanpa modul tambahan. Aplikasi mengecek tagihan tiap 15 menit dan mencatatnya sebagai "tanpa persetujuan".
+- Semua pembatalan ada di menu **Pembatalan** back office (per outlet/hari, nilai, alasan, siapa, persetujuan; bisa diunduh CSV untuk finance). Penjualan Odoo sudah tidak memuat menu yang batal.
+- Diuji di staging 5 Des 2026: pembatalan dengan PIN manager mengurangi baris di tagihan 260-1-000001, dan Odoo mencatatnya beserta catatan aplikasi. Penghapusan yang ditirukan langsung di Odoo terdeteksi `odoo:cek-tagihan`.
+
 ## Temuan pilot Obonk Solo (21 Nov 2026)
 
 Uji coba pertama di staging dengan satu HP dan staf uji: terima barang, waste, hitung stok, dan minta barang masuk ke Odoo tanpa error. Satu bug ditemukan dan diperbaiki: waste 1,4 kg dicatat dan **ditahan** sebelum hitung stok, lalu keduanya disetujui. Hitung stok membandingkan dengan stok Odoo yang belum dipotong waste itu, sehingga waste terpotong dua kali (stok −0,4 kg, seharusnya 1 kg). Hal yang sama berlaku untuk terima barang yang tertunda dan hitung stok yang berurutan. Sekarang hitung stok hanya bisa disetujui setelah input yang dicatat sebelum jam hitung diputuskan, dan selisihnya dihitung ulang terhadap stok Odoo yang memuat input-input itu. Bila waste ditolak, kekurangannya tetap muncul sebagai selisih hitung.

@@ -26,6 +26,9 @@ class GuestOrder extends Model
 
     public const REJECTED = 'rejected';
 
+    /** Cancelled by the guest before the service station confirmed it. */
+    public const CANCELLED = 'cancelled';
+
     protected $fillable = [
         'tenant_id', 'outlet_id', 'dining_table_id', 'client_ref', 'status', 'item_count', 'total', 'distance_m', 'location_accuracy_m',
         'decided_by', 'decided_at', 'decision_note',
@@ -55,6 +58,11 @@ class GuestOrder extends Model
     public function decidedBy(): BelongsTo
     {
         return $this->belongsTo(StaffMember::class, 'decided_by');
+    }
+
+    public function cancellations(): HasMany
+    {
+        return $this->hasMany(GuestOrderCancellation::class)->orderBy('id');
     }
 
     public function lines(): HasMany

@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Jobs\PushSubmissionToOdoo;
 use App\Models\GuestOrder;
 use App\Models\GuestOrderLine;
+use App\Models\MenuItem;
 use App\Models\Submission;
+use App\Ordering\CancelGuestOrder;
 use App\Submissions\SubmissionStatus;
 use App\Submissions\SubmissionType;
 use Illuminate\Database\Eloquent\Builder;
@@ -36,7 +38,7 @@ class KitchenDisplayController extends Controller
     {
         $device = $request->attributes->get('device');
         $tz = config('app.display_timezone');
-        $waiting = fn ($q) => $q->where('station', $station)->whereNull('prepared_at');
+        $waiting = fn ($q) => $q->where('station', $station)->whereNull('prepared_at')->whereNull('cancelled_at');
         $recent = fn ($q) => $q->where('station', $station)->where('prepared_at', '>=', now()->subMinutes(self::UNDO_MINUTES));
 
         return Inertia::render('staf/Layar', [
@@ -44,6 +46,8 @@ class KitchenDisplayController extends Controller
             'staff' => $request->attributes->get('staff')->name,
             'station' => $station,
             'undoMinutes' => self::UNDO_MINUTES,
+            'cancelReasons' => CancelGuestOrder::KITCHEN_REASONS,
+            'canCancel' => in_array($request->attributes->get('staff')->role, CancelGuestOrder::KITCHEN_ROLES, true),
             'tickets' => fn () => GuestOrder::with(['table', 'decidedBy', 'lines' => $waiting])
                 ->where('outlet_id', $device->outlet_id)->where('status', GuestOrder::CONFIRMED)
                 ->whereHas('lines', $waiting)
@@ -81,7 +85,7 @@ class KitchenDisplayController extends Controller
     /** Dishes out of the kitchen or bar: they leave the screen and, later, go on the table's bill. */
     public function out(Request $request, string $station): RedirectResponse
     {
-        $lines = $this->lines($request, $station)->whereNull('prepared_at')
+        $lines = $this->lines($request, $station)->whereNull('prepared_at')->whereNull('cancelled_at')
             ->whereHas('order', fn ($q) => $q->where('status', GuestOrder::CONFIRMED))->get();
         if ($lines->isEmpty()) {
             return back()->with('notice', 'Menu itu sudah keluar atau bukan untuk layar ini.');
@@ -117,6 +121,38 @@ class KitchenDisplayController extends Controller
         });
 
         return back()->with('notice', self::summary($lines, 'keluar'));
+    }
+
+    /**
+     * Portions the kitchen or bar will not make (ran out, the guest changed their mind): only kitchen and bar staff,
+     * only before the dish is out. "Habis" also marks the dish sold out for the rest of the day.
+     */
+    public function cancel(Request $request, string $station, CancelGuestOrder $cancel): RedirectResponse
+    {
+        $data = $request->validate([
+            'line_id' => ['required', 'integer'],
+            'qty' => ['required', 'integer', 'min:1', 'max:20'],
+            'reason' => ['required', 'string', 'max:200'],
+            'sold_out' => ['boolean'],
+        ], ['reason.required' => 'Pilih atau tulis alasan membatalkan.']);
+        $device = $request->attributes->get('device');
+        $line = GuestOrderLine::with('order.table')->whereKey($data['line_id'])->where('station', $station)
+            ->whereHas('order', fn ($q) => $q->where('outlet_id', $device->outlet_id))->first();
+        if (! $line) {
+            return back()->with('notice', 'Menu itu bukan untuk layar ini.');
+        }
+
+        $why = $cancel->inKitchen($line, $request->attributes->get('staff'), (int) $data['qty'], $data['reason']);
+        if ($why) {
+            return back()->with('notice', $why);
+        }
+        if ($data['sold_out'] ?? false) {
+            MenuItem::where('outlet_id', $device->outlet_id)->whereKey($line->menu_item_id)
+                ->update(['sold_out_until' => now(config('app.display_timezone'))->endOfDay()->utc()]);
+        }
+
+        return back()->with('notice', "{$line->order->table->label()}: {$data['qty']}× {$line->name} dibatalkan ({$data['reason']})."
+            .(($data['sold_out'] ?? false) ? ' Ditandai habis hari ini.' : ''));
     }
 
     /** A wrong tap: the dish goes back on the screen, for a while after it was marked out. */

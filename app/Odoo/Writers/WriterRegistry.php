@@ -14,6 +14,7 @@ class WriterRegistry
             SubmissionType::Receipt => ReceiptWriter::class,
             SubmissionType::StockCount => StockCountWriter::class,
             SubmissionType::TableBill => TableBillWriter::class,
+            SubmissionType::TableBillVoid => TableBillVoidWriter::class,
         });
     }
 }

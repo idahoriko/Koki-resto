@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * options: [{name, value_id, value, price_extra, display_extra}].
  * qty: what the service station confirmed; ordered_qty: what the guest asked for.
  * station: the kitchen or the bar screen (its menu category's when ordered); prepared_at/by: marked out there.
+ * cancelled_at: every portion cancelled (GuestOrderCancellation keeps who, why and how many).
  * bill_submission_id: the queued table bill (Submission table_bill) that puts it on the table's bill in Odoo POS;
  * billed_at, odoo_order_id, odoo_line_id: it is there (App\Odoo\Writers\TableBillWriter).
  */
@@ -24,7 +25,7 @@ class GuestOrderLine extends Model
 
     protected $fillable = [
         'tenant_id', 'guest_order_id', 'menu_item_id', 'odoo_product_id', 'uuid', 'name', 'qty', 'ordered_qty', 'price', 'display_price', 'options', 'note',
-        'station', 'prepared_at', 'prepared_by', 'bill_submission_id', 'billed_at', 'odoo_order_id', 'odoo_line_id',
+        'station', 'prepared_at', 'prepared_by', 'cancelled_at', 'bill_submission_id', 'billed_at', 'odoo_order_id', 'odoo_line_id',
     ];
 
     protected function casts(): array
@@ -37,6 +38,7 @@ class GuestOrderLine extends Model
             'display_price' => 'decimal:2',
             'options' => 'array',
             'prepared_at' => 'datetime',
+            'cancelled_at' => 'datetime',
             'billed_at' => 'datetime',
             'odoo_order_id' => 'integer',
             'odoo_line_id' => 'integer',

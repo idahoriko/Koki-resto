@@ -32,7 +32,7 @@ class HomeController extends Controller
             'recent' => Submission::with('staffMember:id,name')
                 ->where('outlet_id', $device->outlet_id)
                 // Table bills follow every dish out of the kitchen; they show on the kitchen screen, not here.
-                ->where('type', '!=', SubmissionType::TableBill)
+                ->whereNotIn('type', [SubmissionType::TableBill, SubmissionType::TableBillVoid])
                 ->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay()->utc())
                 ->latest()
                 ->limit(10)

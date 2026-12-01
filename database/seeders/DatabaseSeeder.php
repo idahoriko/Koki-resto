@@ -86,7 +86,7 @@ class DatabaseSeeder extends Seeder
                 }
             }
 
-            foreach ([['Dewi', 'kitchen'], ['Andi', 'warehouse']] as [$name, $role]) {
+            foreach ([['Dewi', 'kitchen'], ['Andi', 'warehouse'], ['Budi', 'lead']] as [$name, $role]) {
                 StaffMember::firstOrCreate(
                     ['outlet_id' => $outlets[0]->id, 'name' => $name],
                     ['role' => $role, 'pin_hash' => '1234'],
