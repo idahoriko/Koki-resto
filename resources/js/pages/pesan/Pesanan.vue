@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { useLiveScreen } from '@/composables/useLiveScreen';
 import CustomerLayout from '@/layouts/CustomerLayout.vue';
 import { rememberOrder, rupiah, settleCart } from '@/lib/guestCart';
-import { Head, Link, router, usePoll } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { computed, onMounted, ref, watch } from 'vue';
 
 type Cancelled = { qty: number; by: 'dapur' | 'kasir'; reason: string | null };
 type Line = {
@@ -51,22 +52,15 @@ const cancelOrder = () => {
 };
 const out = computed(() => active.value.filter((l) => l.ready).length);
 
-// The service station confirms the order with the guest; this page follows it without a reload.
-const { stop } = usePoll(5000, { only: ['order'] }, { autoStart: true });
+// The service station confirms the order with the guest; this page follows it without a reload. A missed check (weak
+// signal, too many checks) is tried again on the next one, without an error window; after a while the guest is told.
+const { stale, since, stop } = useLiveScreen(5000, ['order']);
 // A refused order will not change any more.
 watch([rejected, cancelled], ([r, c]) => (r || c) && stop(), { immediate: true });
-// A missed check (weak signal, too many checks) is tried again on the next one, without an error window.
-const offInvalid = router.on('invalid', (e) => e.preventDefault());
-const offException = router.on('exception', (e) => e.preventDefault());
 
 onMounted(() => {
     settleCart(props.code, props.order.client_ref);
     rememberOrder(props.code, props.order.client_ref);
-});
-onBeforeUnmount(() => {
-    stop();
-    offInvalid();
-    offException();
 });
 </script>
 
@@ -127,6 +121,9 @@ onBeforeUnmount(() => {
                 </template>
             </div>
 
+            <p v-if="stale" class="stale" role="status">
+                Status belum diperbarui sejak {{ since }}. Cek sinyal internet; halaman ini diperbarui sendiri.
+            </p>
             <p v-if="errors?.order" class="error" role="alert">{{ errors.order }}</p>
             <button v-if="order.can_cancel" type="button" class="cancel" :disabled="cancelling" @click="cancelOrder">Batalkan pesanan</button>
             <p v-else-if="order.status === 'confirmed' && active.length" class="hint">
@@ -249,6 +246,14 @@ onBeforeUnmount(() => {
     margin-top: 2px;
     font-size: 14px;
     color: var(--page-muted);
+}
+.stale {
+    margin-top: 10px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 13px;
 }
 .receipt {
     margin-top: 16px;

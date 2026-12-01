@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import ConnectionBanner from '@/components/staf/ConnectionBanner.vue';
+import { useLiveScreen } from '@/composables/useLiveScreen';
 import StaffLayout from '@/layouts/StaffLayout.vue';
-import { Head, router, usePoll } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 type Line = { id: number; name: string; qty: number; options: string[]; note: string | null };
@@ -20,11 +22,6 @@ const props = defineProps<{
 
 const title = computed(() => (props.station === 'bar' ? 'Layar bar' : 'Layar dapur'));
 const tab = ref<'antrian' | 'keluar'>('antrian');
-
-// Dishes confirmed by the service station arrive without a reload, with a sound.
-const { stop } = usePoll(4000, { only: ['tickets', 'done'] });
-const offInvalid = router.on('invalid', (e) => e.preventDefault());
-const offException = router.on('exception', (e) => e.preventDefault());
 
 const soundOn = ref(false);
 let audio: AudioContext | null = null;
@@ -58,6 +55,28 @@ const enableSound = async () => {
         /* the screen may dim; dishes still arrive */
     }
 };
+// A low falling tone, unlike the new-order sound: the screen stopped refreshing.
+const alarm = () => {
+    if (!audio) return;
+    const t = audio.currentTime;
+    [0, 0.45].forEach((d) => {
+        const osc = audio!.createOscillator();
+        const gain = audio!.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(520, t + d);
+        osc.frequency.exponentialRampToValueAtTime(260, t + d + 0.4);
+        gain.gain.setValueAtTime(0.0001, t + d);
+        gain.gain.exponentialRampToValueAtTime(0.35, t + d + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.42);
+        osc.connect(gain).connect(audio!.destination);
+        osc.start(t + d);
+        osc.stop(t + d + 0.45);
+    });
+};
+
+// Dishes confirmed by the service station arrive without a reload, with a sound. A screen that stopped refreshing
+// says so with a red banner and, once sound is on, an alarm every half minute.
+const { stale, since } = useLiveScreen(4000, ['tickets', 'done'], { onStale: alarm });
 
 let known = new Set(props.tickets.map((t) => t.id));
 watch(
@@ -68,20 +87,15 @@ watch(
         if (fresh.length) beep();
     },
 );
-watch(
-    () => props.tickets.length,
-    (n) => (document.title = n ? `(${n}) ${title.value}` : title.value),
-    { immediate: true },
-);
+watch([() => props.tickets.length, stale], ([n, off]) => (document.title = (off ? '⚠ ' : '') + (n ? `(${n}) ${title.value}` : title.value)), {
+    immediate: true,
+});
 
 // Minutes since the service station confirmed each order.
 const now = ref(Date.now());
 let clock: ReturnType<typeof setInterval> | undefined;
 onMounted(() => (clock = setInterval(() => (now.value = Date.now()), 15000)));
 onBeforeUnmount(() => {
-    stop();
-    offInvalid();
-    offException();
     clearInterval(clock);
     wakeLock?.release().catch(() => {});
     audio?.close().catch(() => {});
@@ -132,6 +146,7 @@ const dishCount = computed(() => props.tickets.reduce((n, t) => n + t.lines.redu
 <template>
     <StaffLayout :outlet="outlet" :staff-name="staff" :title="title" wide>
         <Head :title="title" />
+        <ConnectionBanner v-if="stale" :since="since" what="Pesanan" />
 
         <div class="bar">
             <div class="chips" role="tablist">

@@ -240,6 +240,13 @@ Pelanggan scan QR di meja dan memesan
 - Semua pembatalan ada di menu **Pembatalan** back office (per outlet/hari, nilai, alasan, siapa, persetujuan; bisa diunduh CSV untuk finance). Penjualan Odoo sudah tidak memuat menu yang batal.
 - Diuji di staging 5 Des 2026: pembatalan dengan PIN manager mengurangi baris di tagihan 260-1-000001, dan Odoo mencatatnya beserta catatan aplikasi. Penghapusan yang ditirukan langsung di Odoo terdeteksi `odoo:cek-tagihan`.
 
+**Persiapan P6, uji internal di staging (6 Des 2026):**
+
+Keputusan: pilot pertama adalah uji internal satu shift di Obonk Solo dengan perangkat sungguhan dan staf sebagai tamu. Tagihan masuk ke kasir Odoo 20 staging; penjualan resmi tetap di Odoo 12, jadi belum butuh keputusan finance. Menu sungguhan dibuat sebagai draf dari e-menu Solo 2025 dan dibandingkan dengan daftar harga Solo di Odoo 12.
+
+- Menu Staf di back office dipasang (lihat "Akses dan audit"), supaya staf pilot dan PIN-nya dibuat tanpa perintah di server.
+- Layar service station, dapur/bar, dan status pesanan tamu kini memberi tahu bila tidak tersambung: banner merah "Tidak tersambung sejak …" setelah 15 detik tanpa pembaruan atau saat perangkat offline, dengan bunyi peringatan tiap 30 detik. Sebelumnya layar tampak normal padahal pesanan baru tidak masuk.
+
 ## Temuan pilot Obonk Solo (21 Nov 2026)
 
 Uji coba pertama di staging dengan satu HP dan staf uji: terima barang, waste, hitung stok, dan minta barang masuk ke Odoo tanpa error. Satu bug ditemukan dan diperbaiki: waste 1,4 kg dicatat dan **ditahan** sebelum hitung stok, lalu keduanya disetujui. Hitung stok membandingkan dengan stok Odoo yang belum dipotong waste itu, sehingga waste terpotong dua kali (stok −0,4 kg, seharusnya 1 kg). Hal yang sama berlaku untuk terima barang yang tertunda dan hitung stok yang berurutan. Sekarang hitung stok hanya bisa disetujui setelah input yang dicatat sebelum jam hitung diputuskan, dan selisihnya dihitung ulang terhadap stok Odoo yang memuat input-input itu. Bila waste ditolak, kekurangannya tetap muncul sebagai selisih hitung.

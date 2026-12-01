@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import ConnectionBanner from '@/components/staf/ConnectionBanner.vue';
+import { useLiveScreen } from '@/composables/useLiveScreen';
 import StaffLayout from '@/layouts/StaffLayout.vue';
-import { Head, router, usePoll } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 
 type Line = { id: number; name: string; qty: number; options: string[]; note: string | null; unit: number };
@@ -37,11 +39,6 @@ const STATUS: Record<Recent['status'], string> = { confirmed: 'Dikonfirmasi', re
 const rupiah = (n: number) => 'Rp' + Math.round(n).toLocaleString('id-ID');
 const soldOutCount = computed(() => props.menu.reduce((n, c) => n + c.items.filter((i) => i.sold_out).length, 0));
 
-// New orders arrive without a reload; a sound and the tab title tell staff across the counter.
-const { stop } = usePoll(4000, { only: ['waiting', 'recent'] });
-const offInvalid = router.on('invalid', (e) => e.preventDefault());
-const offException = router.on('exception', (e) => e.preventDefault());
-
 const soundOn = ref(false);
 let audio: AudioContext | null = null;
 let wakeLock: { release: () => Promise<void> } | null = null;
@@ -76,6 +73,34 @@ const enableSound = async () => {
         /* the screen may dim; orders still arrive */
     }
 };
+// A low falling tone, unlike the new-order sound: the screen stopped refreshing.
+const alarm = () => {
+    if (!audio) return;
+    const t = audio.currentTime;
+    [0, 0.45].forEach((d) => {
+        const osc = audio!.createOscillator();
+        const gain = audio!.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(520, t + d);
+        osc.frequency.exponentialRampToValueAtTime(260, t + d + 0.4);
+        gain.gain.setValueAtTime(0.0001, t + d);
+        gain.gain.exponentialRampToValueAtTime(0.35, t + d + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.42);
+        osc.connect(gain).connect(audio!.destination);
+        osc.start(t + d);
+        osc.stop(t + d + 0.45);
+    });
+};
+
+// New orders arrive without a reload; a sound and the tab title tell staff across the counter. A screen that stopped
+// refreshing says so with a red banner and, once sound is on, an alarm every half minute.
+const { stale, since } = useLiveScreen(4000, ['waiting', 'recent'], {
+    onStale: () => {
+        if (!soundOn.value) return;
+        alarm();
+        navigator.vibrate?.([400, 200, 400]);
+    },
+});
 
 let known = new Set(props.waiting.map((o) => o.id));
 watch(
@@ -90,8 +115,8 @@ watch(
     },
 );
 watch(
-    () => props.waiting.length,
-    (n) => (document.title = n ? `(${n}) Pesanan baru - Service station` : 'Service station'),
+    [() => props.waiting.length, stale],
+    ([n, off]) => (document.title = (off ? '⚠ ' : '') + (n ? `(${n}) Pesanan baru - Service station` : 'Service station')),
     { immediate: true },
 );
 
@@ -100,9 +125,6 @@ const now = ref(Date.now());
 let clock: ReturnType<typeof setInterval> | undefined;
 onMounted(() => (clock = setInterval(() => (now.value = Date.now()), 30000)));
 onBeforeUnmount(() => {
-    stop();
-    offInvalid();
-    offException();
     clearInterval(clock);
     wakeLock?.release().catch(() => {});
     audio?.close().catch(() => {});
@@ -207,6 +229,7 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
 <template>
     <StaffLayout :outlet="outlet" :staff-name="staff" title="Service station" wide>
         <Head title="Service station" />
+        <ConnectionBanner v-if="stale" :since="since" what="Pesanan" />
 
         <div class="bar">
             <div class="chips" role="tablist">
