@@ -79,6 +79,25 @@ Isi `pos-uji.py` (aman diulang):
 
 Catatan Odoo 20: `pos.payment.method` butuh `type` (`cash`/`bank`/`pay_later`) yang diisi eksplisit saat dibuat lewat kode. Mode restoran membuat denah bawaan bernama kasir dengan satu meja.
 
+## Draf menu Obonk Solo (6 Des 2026)
+
+`menu-solo.py` menulis draf menu sungguhan dari `database/data/menu-obonk-solo-2025.json` (e-menu Solo 2025, Obonk + Senyawa). Aman diulang (external ID `__import__.koki_menu_solo_*`); JSON ditempelkan di depan skrip:
+
+```bash
+cd deploy/odoo-staging
+{ printf 'MENU_JSON = r"""'; cat ../../database/data/menu-obonk-solo-2025.json; printf '"""\n'; cat menu-solo.py; } \
+  | ssh root@<vps> 'docker exec -i koki-odoo odoo shell -d koki_staging --no-http'
+```
+
+Hasil di staging 6 Des 2026:
+- 19 kategori POS dan 97 menu (56 Obonk, 41 Senyawa) dengan PB1 10% di luar harga, deskripsi untuk halaman tamu, dan harga di daftar harga "Harga Obonk Solo";
+- pilihan tanpa varian Kematangan, Saus, Ukuran (Reguler + selisih harga), Rasa, Penyajian, urut seperti e-menu;
+- kasir POS OBONK SOLO menampilkan harga **sebelum** pajak (`iface_tax_included = subtotal`), seperti e-menu;
+- 10 produk UJI (termasuk paketnya) diarsipkan; tagihan uji 260-1-000001 tetap memuat baris UJI-nya;
+- meja tetap Lantai 1, meja 1–10.
+
+Temuan: harga e-menu sama dengan daftar harga kasir Odoo 12 Solo ("Update Pricelist Umum Obonk Solo Maret 2025"), dan PB1 di Odoo 12 di luar harga, jadi harga cetak adalah harga sebelum pajak. Produk yang menghapus produk lain dari kasir gagal bila produk itu bagian dari paket (`_check_combo_inclusions`); karena itu UJI diarsipkan, bukan dikeluarkan dari kasir.
+
 ## Logo Obonk di kasir (2 Des 2026)
 
 Kasir Obonk memakai logo Obonk, bukan logo bawaan Odoo. Logo ini tampil di struk, layar masuk kasir, dan layar pelanggan. `logo-obonk.py` memasang `public/brand/obonk/logo-merah.png` sebagai logo perusahaan **POS OBONK ...** saja. Perusahaan outlet untuk stok dan pembelian, PT Koki, dan Bebek H. Slamet tidak diubah. Skrip aman dijalankan ulang (cara menjalankan ada di kepala skrip), dan kasir memakai logo baru setelah dimuat ulang.

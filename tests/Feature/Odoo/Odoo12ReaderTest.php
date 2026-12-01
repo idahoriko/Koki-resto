@@ -96,6 +96,26 @@ it('exports master data to CSV files and skips modules that are not installed', 
     File::deleteDirectory($folder);
 });
 
+it('exports only the datasets asked for, such as the cashier menu and its prices', function () {
+    fakeOdoo12([
+        'product.product.fields_get' => ['name' => [], 'pos_categ_id' => ['type' => 'many2one'], 'available_in_pos' => ['type' => 'boolean']],
+        'product.product.search_read' => [['id' => 9, 'name' => 'SIRLOIN WAGYU ALA BALI', 'pos_categ_id' => [4, 'STEAK WAGYU']]],
+        'product.pricelist.item.fields_get' => ['pricelist_id' => ['type' => 'many2one'], 'fixed_price' => []],
+        'product.pricelist.item.search_read' => [['id' => 1, 'pricelist_id' => [3, 'SOLO'], 'fixed_price' => 185000.0]],
+    ]);
+    $folder = storage_path('framework/testing/odoo12-'.uniqid());
+    config(['odoo12.url' => 'https://odoo12.test', 'odoo12.database' => 'obonk', 'odoo12.username' => 'analis', 'odoo12.password' => 'rahasia']);
+
+    $this->artisan('odoo12:ekspor', ['--folder' => $folder, '--data' => 'menu_kasir,daftar_harga'])->assertSuccessful();
+
+    expect(file_get_contents("{$folder}/menu_kasir.csv"))->toBe("id,name,pos_categ_id,pos_categ_id_nama\n9,\"SIRLOIN WAGYU ALA BALI\",4,\"STEAK WAGYU\"\n")
+        ->and(file_get_contents("{$folder}/daftar_harga.csv"))->toBe("id,pricelist_id,pricelist_id_nama,fixed_price\n1,3,SOLO,185000\n")
+        ->and(file_exists("{$folder}/produk.csv"))->toBeFalse()
+        ->and(file_exists("{$folder}/hpp_per_perusahaan.csv"))->toBeFalse();
+
+    File::deleteDirectory($folder);
+});
+
 it('exports product cost per outlet company with force_company', function () {
     Http::fake(['odoo12.test/jsonrpc' => function (Request $request) {
         $p = $request->data()['params'];

@@ -34,9 +34,10 @@ class MenuCategory extends Model
         return $this->hasMany(MenuItem::class);
     }
 
-    /** Drinks go to the bar, everything else to the kitchen ("Steak" is not "tea"). */
+    /** Drinks go to the bar, everything else to the kitchen ("Steak" is not "tea"; "Milk Shake" and "Mocktail" are drinks). */
     public static function defaultStation(string $name): string
     {
-        return preg_match('/\b(minum\w*|jus|juice|kopi|coffee|teh|tea|drinks?|beverages?|bar)\b/i', $name) ? 'bar' : 'dapur';
+        return preg_match('/\b(minum\w*|jus|juice|kopi|coffee|teh|tea|drinks?|beverages?|bar|shakes?|floats?|squash|mocktails?|espresso|latte|milk|seduhan)\b/i', $name)
+            ? 'bar' : 'dapur';
     }
 }

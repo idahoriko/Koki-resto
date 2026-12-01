@@ -247,6 +247,10 @@ Keputusan: pilot pertama adalah uji internal satu shift di Obonk Solo dengan per
 - Menu Staf di back office dipasang (lihat "Akses dan audit"), supaya staf pilot dan PIN-nya dibuat tanpa perintah di server.
 - Layar service station, dapur/bar, dan status pesanan tamu kini memberi tahu bila tidak tersambung: banner merah "Tidak tersambung sejak …" setelah 15 detik tanpa pembaruan atau saat perangkat offline, dengan bunyi peringatan tiap 30 detik. Sebelumnya layar tampak normal padahal pesanan baru tidak masuk.
 - Laporan **Layanan meja** di back office: per outlet dan hari, berapa pesanan masuk dan bagaimana akhirnya, berapa menit sampai pelayan memutuskan dan sampai menu keluar dari dapur dan bar (median, 9 dari 10, terlama), tagihan yang terkirim atau gagal, pembatalan, pesanan per jam, dan daftar pesanan. Dipakai untuk menilai uji internal dan memutuskan lanjut ke tamu sungguhan.
+- **Draf menu sungguhan Obonk Solo** di Odoo 20 staging, dari e-menu Solo 2025: 97 menu (56 Obonk, 41 Senyawa) sebagai produk + pilihan (Kematangan, Saus, Ukuran, Rasa, Penyajian) + daftar harga kasir Solo. Menu UJI diarsipkan.
+  - Harga 56 menu Obonk (66 baris termasuk ukuran dan rasa) **sama persis** dengan daftar harga kasir Odoo 12 Solo, dan PB1 di Odoo 12 di luar harga. Jadi harga e-menu adalah harga sebelum pajak; kasir Odoo 20 staging dan halaman tamu menampilkan harga sebelum pajak seperti e-menu, total di akhir termasuk PB1.
+  - "Pilihan cara memasak" di e-menu ditentukan saus: Barbeque (ala Obonk, lyonnaise potato), Mushroom dan Blackpepper (pan seared). Di Odoo 12 saus dulu tertanam di nama produk (SIRLOIN WAGYU BBQ, harga Rp1), sekarang dijual sebagai menu polos.
+  - Perlu keputusan back office sebelum dipakai sungguhan (Excel banding, sheet "Keputusan back office"): Kematangan untuk steak sapi (tidak ada di e-menu maupun Odoo 12), saus Salmon, gaya Rib Lokal, menu Senyawa yang tidak ada di kasir Odoo 12 Solo, harga tampil sebelum pajak, 11 tambahan yang hanya di kasir (es batu, dus, ice cream, dsb.), dan jumlah meja (data meja Odoo 12 tidak terbaca).
 
 ## Temuan pilot Obonk Solo (21 Nov 2026)
 

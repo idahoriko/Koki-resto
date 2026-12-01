@@ -13,7 +13,8 @@ class Odoo12Ekspor extends Command
 {
     protected $signature = 'odoo12:ekspor
         {--folder= : Folder tujuan (bawaan storage/app/private/odoo12/<waktu>)}
-        {--cek : Hanya cek hak baca per data, tanpa menyimpan file}';
+        {--cek : Hanya cek hak baca per data, tanpa menyimpan file}
+        {--data= : Hanya data ini, dipisah koma (mis. menu_kasir,daftar_harga)}';
 
     protected $description = 'Ambil data induk Odoo 12 (hanya-baca) ke file CSV: produk, satuan, supplier, BoM, gudang, stok';
 
@@ -30,10 +31,21 @@ class Odoo12Ekspor extends Command
         return $this->option('cek') ? $this->check($odoo) : $this->export($odoo);
     }
 
+    /** All datasets, or only those named in --data. */
+    private function datasets(): array
+    {
+        $all = Odoo12Datasets::all();
+        if (! $this->option('data')) {
+            return $all;
+        }
+
+        return array_intersect_key($all, array_flip(array_map('trim', explode(',', $this->option('data')))));
+    }
+
     private function check(Odoo12Reader $odoo): int
     {
         $rows = [];
-        foreach (Odoo12Datasets::all() as $name => $d) {
+        foreach ($this->datasets() as $name => $d) {
             try {
                 $rows[] = [$name, $d['model'], '✓', number_format($odoo->count($d['model'], $d['domain']), 0, ',', '.')];
             } catch (Throwable $e) {
@@ -51,7 +63,7 @@ class Odoo12Ekspor extends Command
         File::ensureDirectoryExists($folder);
 
         $summary = [];
-        foreach (Odoo12Datasets::all() as $name => $d) {
+        foreach ($this->datasets() as $name => $d) {
             try {
                 $types = $odoo->fieldTypes($d['model']);
                 $fields = $odoo->availableFields($d['model'], $d['fields']);
@@ -65,7 +77,9 @@ class Odoo12Ekspor extends Command
             }
         }
 
-        $summary[] = $this->exportCostPerCompany($odoo, "{$folder}/hpp_per_perusahaan.csv");
+        if (! $this->option('data')) {
+            $summary[] = $this->exportCostPerCompany($odoo, "{$folder}/hpp_per_perusahaan.csv");
+        }
 
         File::put("{$folder}/RINGKASAN.md", $this->summary($summary));
         $this->info("Selesai. File ada di {$folder}");

@@ -37,7 +37,22 @@ class Odoo12Datasets
             'stok' => ['model' => 'stock.quant', 'domain' => [['location_id.usage', '=', 'internal']], 'archived' => false, 'group' => 'Inventory: User',
                 'fields' => ['company_id', 'product_id', 'location_id', 'quantity', 'reserved_quantity']],
             'outlet_pos' => ['model' => 'pos.config', 'domain' => [], 'archived' => true, 'group' => 'Point of Sale: User',
-                'fields' => ['company_id', 'name', 'stock_location_id', 'picking_type_id', 'active']],
+                'fields' => ['company_id', 'name', 'stock_location_id', 'picking_type_id', 'pricelist_id', 'iface_tax_included', 'active']],
+            // The cashier menu, for the draft menu of Odoo 20 (tools/odoo12/banding_menu.py). Sauces and cooking styles
+            // are part of the product name in Odoo 12; prices are in each outlet's pricelist (list_price is Rp1).
+            'menu_kasir' => ['model' => 'product.product', 'domain' => [['available_in_pos', '=', true]], 'archived' => false, 'group' => 'Point of Sale: User',
+                'fields' => ['company_id', 'name', 'default_code', 'pos_categ_id', 'list_price', 'taxes_id', 'product_tmpl_id', 'description_sale', 'active']],
+            'kategori_pos' => ['model' => 'pos.category', 'domain' => [], 'archived' => false, 'group' => 'Point of Sale: User',
+                'fields' => ['name', 'parent_id', 'sequence']],
+            'daftar_harga' => ['model' => 'product.pricelist.item', 'domain' => [], 'archived' => false, 'group' => 'Sales: User',
+                'fields' => ['pricelist_id', 'company_id', 'applied_on', 'product_tmpl_id', 'product_id', 'categ_id', 'compute_price', 'fixed_price',
+                    'percent_price', 'price_discount', 'price_surcharge', 'base', 'base_pricelist_id', 'min_quantity', 'date_start', 'date_end']],
+            'pajak' => ['model' => 'account.tax', 'domain' => [['type_tax_use', '=', 'sale']], 'archived' => true, 'group' => 'Accounting: Billing',
+                'fields' => ['company_id', 'name', 'amount', 'amount_type', 'price_include', 'active']],
+            'lantai' => ['model' => 'restaurant.floor', 'domain' => [], 'archived' => false, 'group' => 'Point of Sale: User',
+                'fields' => ['name', 'pos_config_id', 'sequence']],
+            'meja' => ['model' => 'restaurant.table', 'domain' => [], 'archived' => true, 'group' => 'Point of Sale: User',
+                'fields' => ['name', 'floor_id', 'seats', 'active']],
         ];
     }
 }

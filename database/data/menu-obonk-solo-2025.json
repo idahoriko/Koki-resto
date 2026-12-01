@@ -1,0 +1,755 @@
+{
+  "source": "E-menu (SOLO) OBONK Steak & Senyawa 2025",
+  "prices": "Rupiah sebelum PB1 10%, seperti tercetak di e-menu (dalam ribuan). Harga Obonk sama dengan daftar harga kasir Odoo 12 Solo \"Update Pricelist Umum Obonk Solo Maret 2025\".",
+  "options": {
+    "kematangan": {
+      "name": "Kematangan",
+      "values": [
+        "Rare",
+        "Medium Rare",
+        "Medium",
+        "Medium Well",
+        "Well Done"
+      ]
+    },
+    "saus": {
+      "name": "Saus",
+      "values": [
+        "Barbeque",
+        "Mushroom",
+        "Blackpepper"
+      ]
+    },
+    "saus_salmon": {
+      "name": "Saus",
+      "values": [
+        "Barbeque",
+        "Mushroom"
+      ]
+    },
+    "rasa_shake": {
+      "name": "Rasa",
+      "values": [
+        "Vanilla",
+        "Chocolate",
+        "Strawberry"
+      ]
+    },
+    "rasa_squash": {
+      "name": "Rasa",
+      "values": [
+        "Lime",
+        "Orange"
+      ]
+    },
+    "rasa_crepes": {
+      "name": "Rasa",
+      "values": [
+        "Vanilla",
+        "Chocolate"
+      ]
+    },
+    "penyajian": {
+      "name": "Penyajian",
+      "values": [
+        "Es",
+        "Hangat"
+      ]
+    }
+  },
+  "categories": [
+    {
+      "name": "Steak Wagyu & Import",
+      "brand": "Obonk",
+      "station": "dapur",
+      "items": [
+        {
+          "name": "Sirloin Wagyu",
+          "price": 203000,
+          "description": "Potongan daging sapi wagyu yang dikenal empuk dari bagian has luar, memiliki lemak menempel pada bagian dagingnya, dibakar dengan pilihan cara memasak dan saus spesial.",
+          "options": [
+            "kematangan",
+            "saus"
+          ]
+        },
+        {
+          "name": "Ribeye Wagyu",
+          "price": 203000,
+          "description": "Potongan daging sapi wagyu yang dikenal empuk dari bagian rusuk/iga yang lembut berlemak dan lebih beraroma, dibakar dengan pilihan cara memasak dan saus spesial.",
+          "options": [
+            "kematangan",
+            "saus"
+          ]
+        },
+        {
+          "name": "Tenderloin Wagyu",
+          "price": 214000,
+          "description": "Potongan daging sapi wagyu bagian has dalam yang memiliki tekstur lembut dan berlemak, dibakar dengan pilihan cara memasak dan saus spesial.",
+          "options": [
+            "kematangan",
+            "saus"
+          ]
+        },
+        {
+          "name": "Sirloin Import",
+          "price": 122000,
+          "description": "Potongan daging sapi import bagian has luar yang memiliki tekstur juicy serta lemak yang menempel pada bagian daging, dibakar dengan pilihan cara memasak dan saus spesial.",
+          "options": [
+            "kematangan",
+            "saus"
+          ]
+        },
+        {
+          "name": "Tenderloin Import",
+          "price": 133000,
+          "description": "Potongan daging sapi import bagian has dalam yang memiliki tekstur lembut dan sedikit lemak, dibakar dengan pilihan cara memasak dan saus spesial.",
+          "options": [
+            "kematangan",
+            "saus"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Steak Meltique",
+      "brand": "Obonk",
+      "station": "dapur",
+      "items": [
+        {
+          "name": "Sirloin Meltique",
+          "price": 91000,
+          "description": "Potongan daging sapi meltique dari bagian has luar, yang memiliki lemak menempel pada bagian dagingnya, dibakar dengan pilihan cara memasak dan saus spesial.",
+          "options": [
+            {
+              "name": "Ukuran",
+              "values": [
+                "Small",
+                [
+                  "Reguler",
+                  23000
+                ]
+              ]
+            },
+            "kematangan",
+            "saus"
+          ]
+        },
+        {
+          "name": "Obonk Special Cut",
+          "price": 80000,
+          "description": "Potongan daging sapi meltique khas Obonk yang memiliki tekstur empuk seperti tenderloin, dibakar dengan pilihan cara memasak dan saus spesial.",
+          "options": [
+            {
+              "name": "Ukuran",
+              "values": [
+                "Small",
+                [
+                  "Reguler",
+                  18000
+                ]
+              ]
+            },
+            "kematangan",
+            "saus"
+          ]
+        },
+        {
+          "name": "Picanha Meltique",
+          "price": 68000,
+          "description": "Potongan daging sapi meltique bagian rump cap yang sangat populer di Brazil, bentuknya seperti sirloin, dibakar dengan pilihan cara memasak dan saus spesial.",
+          "options": [
+            {
+              "name": "Ukuran",
+              "values": [
+                "Small",
+                [
+                  "Reguler",
+                  12000
+                ]
+              ]
+            },
+            "kematangan",
+            "saus"
+          ]
+        },
+        {
+          "name": "Rib Eye Meltique",
+          "price": 112000,
+          "description": "Potongan daging sapi meltique dari bagian rusuk/iga yang lembut berlemak dan lebih beraroma, dibakar dengan pilihan cara memasak dan saus spesial.",
+          "options": [
+            "kematangan",
+            "saus"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Steak Lokal",
+      "brand": "Obonk",
+      "station": "dapur",
+      "items": [
+        {
+          "name": "Rib Lokal",
+          "price": 91000,
+          "description": "Potongan daging sapi lokal bertulang yang dibakar dengan saus barbeque spesial."
+        },
+        {
+          "name": "Tenderloin Lokal",
+          "price": 68000,
+          "description": "Potongan daging has dalam yang biasa disebut tenderloin lokal, dibakar dengan pilihan cara memasak dan saus spesial.",
+          "options": [
+            "kematangan",
+            "saus"
+          ]
+        },
+        {
+          "name": "Chicken Breast",
+          "price": 51000,
+          "description": "Potongan daging ayam tidak bertulang pada bagian dada, dibakar dengan saus spesial pilihan.",
+          "options": [
+            "saus"
+          ]
+        },
+        {
+          "name": "Chicken Leg",
+          "price": 51000,
+          "description": "Potongan daging ayam tidak bertulang pada bagian paha, dibakar dengan saus spesial pilihan.",
+          "options": [
+            "saus"
+          ]
+        },
+        {
+          "name": "Mix Grill",
+          "price": 80000,
+          "description": "Kombinasi beef steak dan chicken steak, dibakar dengan pilihan cara memasak dan saus spesial.",
+          "options": [
+            "kematangan",
+            "saus"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Fish",
+      "brand": "Obonk",
+      "station": "dapur",
+      "items": [
+        {
+          "name": "Salmon",
+          "price": 98000,
+          "description": "Potongan daging ikan yang memiliki banyak protein berkualitas tinggi, dibakar dengan pilihan saus spesial.",
+          "options": [
+            "saus_salmon"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Steak Goreng / Crispy",
+      "brand": "Obonk",
+      "station": "dapur",
+      "items": [
+        {
+          "name": "Big Beef Crispy",
+          "price": 45000
+        },
+        {
+          "name": "Big Chicken Crispy",
+          "price": 34000
+        },
+        {
+          "name": "Mixed Crispy",
+          "price": 41000
+        },
+        {
+          "name": "Chicken Cheese",
+          "price": 39000
+        },
+        {
+          "name": "Chicken Cordon Bleu",
+          "price": 43000
+        },
+        {
+          "name": "Beef Cordon Bleu",
+          "price": 51000
+        }
+      ]
+    },
+    {
+      "name": "Menu Nasi",
+      "brand": "Obonk",
+      "station": "dapur",
+      "items": [
+        {
+          "name": "Nasi Sapi Mongol",
+          "price": 45000,
+          "description": "Nasi mentega dengan potongan daging seikoro empuk dimasak dengan saus barbeque spesial."
+        },
+        {
+          "name": "Nasi Portugis",
+          "price": 45000,
+          "description": "Nasi mentega dengan potongan daging shortplate lembut dimasak dengan saus barbeque spesial."
+        },
+        {
+          "name": "Nasi Cream Sapi Spesial",
+          "price": 45000,
+          "description": "Nasi mentega dengan potongan daging shortplate lembut dimasak dengan cream cheese yang gurih."
+        },
+        {
+          "name": "Nasi Stroganof",
+          "price": 45000,
+          "description": "Nasi mentega dengan potongan daging sapi creamy khas Rusia disajikan dengan jamur dan paprika."
+        },
+        {
+          "name": "Nasi Ribs",
+          "price": 45000,
+          "description": "Nasi mentega dengan potongan iga sapi bersaus barbeque spesial disajikan dengan kol, wortel dan japanese mayo yang segar."
+        },
+        {
+          "name": "Nasi Kari Katsu",
+          "price": 45000,
+          "description": "Nasi kari ala Jepang dengan katsu ayam yang renyah."
+        }
+      ]
+    },
+    {
+      "name": "Snack & Menu Tambahan",
+      "brand": "Obonk",
+      "station": "dapur",
+      "items": [
+        {
+          "name": "French Fries",
+          "price": 22000
+        },
+        {
+          "name": "Chicken Strips",
+          "price": 24000
+        },
+        {
+          "name": "Chicken Wings",
+          "price": 28000
+        },
+        {
+          "name": "Sweet Corn",
+          "price": 18000
+        },
+        {
+          "name": "Mix Veggie",
+          "price": 18000
+        },
+        {
+          "name": "Kentang Lokal",
+          "price": 22000
+        },
+        {
+          "name": "Mashed Potato",
+          "price": 22000
+        },
+        {
+          "name": "Sauce",
+          "price": 6000,
+          "options": [
+            "saus"
+          ]
+        },
+        {
+          "name": "Brown Sauce",
+          "price": 7000
+        },
+        {
+          "name": "Nasi",
+          "price": 6000
+        }
+      ]
+    },
+    {
+      "name": "Shake & Float",
+      "brand": "Obonk",
+      "station": "bar",
+      "items": [
+        {
+          "name": "Milk Shake Special",
+          "price": 26000,
+          "options": [
+            "rasa_shake"
+          ]
+        },
+        {
+          "name": "Milk Shake",
+          "price": 20000,
+          "options": [
+            "rasa_shake"
+          ]
+        },
+        {
+          "name": "Avocado Float",
+          "price": 26000
+        },
+        {
+          "name": "Cappuccino Float",
+          "price": 20000
+        }
+      ]
+    },
+    {
+      "name": "Juice",
+      "brand": "Obonk",
+      "station": "bar",
+      "items": [
+        {
+          "name": "Jus Jeruk",
+          "price": 20000
+        },
+        {
+          "name": "Jus Jambu",
+          "price": 20000
+        },
+        {
+          "name": "Jus Alpukat",
+          "price": 20000
+        },
+        {
+          "name": "Jus Melon",
+          "price": 20000
+        },
+        {
+          "name": "Jus Mangga",
+          "price": 20000
+        },
+        {
+          "name": "Jus Strawberry",
+          "price": 20000
+        },
+        {
+          "name": "Jus Sirsak",
+          "price": 20000
+        },
+        {
+          "name": "Jus Durian",
+          "price": 26000
+        }
+      ]
+    },
+    {
+      "name": "Minuman Lainnya",
+      "brand": "Obonk",
+      "station": "bar",
+      "items": [
+        {
+          "name": "Squash",
+          "price": 20000,
+          "options": [
+            "rasa_squash"
+          ]
+        },
+        {
+          "name": "Soda Gembira",
+          "price": 20000
+        },
+        {
+          "name": "Jeruk",
+          "price": 14000,
+          "options": [
+            "penyajian"
+          ]
+        },
+        {
+          "name": "Chocolate",
+          "price": 14000,
+          "options": [
+            "penyajian"
+          ]
+        },
+        {
+          "name": "Lime Tea",
+          "price": 14000,
+          "options": [
+            "penyajian"
+          ]
+        },
+        {
+          "name": "Teh",
+          "price": 6000,
+          "options": [
+            "penyajian"
+          ]
+        },
+        {
+          "name": "Air Mineral",
+          "price": 6000
+        }
+      ]
+    },
+    {
+      "name": "Pasta",
+      "brand": "Senyawa",
+      "station": "dapur",
+      "items": [
+        {
+          "name": "Pasta Tuna Fungi",
+          "price": 28000,
+          "description": "Pasta fettucini dipadukan dengan ikan tuna, freshmilk, cream serta potongan jamur kancing."
+        },
+        {
+          "name": "Pasta Napolitan",
+          "price": 28000,
+          "description": "Pasta fettucini dipadukan dengan saus napolitan dan daging sapi."
+        },
+        {
+          "name": "Pasta Blue Cheese",
+          "price": 28000,
+          "description": "Pasta fettucini dipadukan dengan blue cheese, freshmilk, cream serta potongan ayam."
+        },
+        {
+          "name": "Pasta Salmon Aglio e Olio",
+          "price": 28000,
+          "description": "Pasta fettucini dipadukan dengan olive oil, bawang putih, cabai, paprika, jamur kancing serta potongan salmon."
+        }
+      ]
+    },
+    {
+      "name": "Dessert",
+      "brand": "Senyawa",
+      "station": "dapur",
+      "items": [
+        {
+          "name": "Pannacota",
+          "price": 21000,
+          "description": "Hidangan penutup khas Italia dari cream yang dimasak dan diberi campuran kopi."
+        },
+        {
+          "name": "Cheese Cake",
+          "price": 21000,
+          "description": "Hidangan penutup dari kulit pai dan cream cheese yang manis, gurih dan bertekstur lembut."
+        },
+        {
+          "name": "Mousse",
+          "price": 21000,
+          "description": "Hidangan penutup khas Prancis dengan rasa coklat."
+        },
+        {
+          "name": "Cream Brulee",
+          "price": 19000,
+          "description": "Hidangan penutup dari Prancis dengan whipped cream premium, susu dan telur."
+        },
+        {
+          "name": "Granola Mille Crepes",
+          "price": 21000,
+          "description": "Kudapan khas Prancis dari lapisan crepes berpadu dengan whipped cream premium dan taburan granola.",
+          "options": [
+            "rasa_crepes"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Salad",
+      "brand": "Senyawa",
+      "station": "dapur",
+      "items": [
+        {
+          "name": "Potato Salad",
+          "price": 25000,
+          "description": "Salad dari gulungan kentang dan daging dengan perpaduan apel dan saus tar-tar."
+        },
+        {
+          "name": "Thai Beef Salad",
+          "price": 25000,
+          "description": "Paduan gurihnya kecap ikan, asamnya jeruk nipis bersatu padu dengan segarnya sayur dan daging panggang yang ditaburi kacang tanah."
+        }
+      ]
+    },
+    {
+      "name": "Kudapan",
+      "brand": "Senyawa",
+      "station": "dapur",
+      "items": [
+        {
+          "name": "Fish and Chips",
+          "price": 25000,
+          "description": "Ikan dori dengan skin potato yang dipotong dan disajikan dengan saus tar-tar dan jeruk nipis."
+        },
+        {
+          "name": "Poutine",
+          "price": 21000,
+          "description": "Kudapan khas Kanada dari french fries yang renyah berpadu dengan keju mozarella dan saus spesial."
+        },
+        {
+          "name": "Bitterballen",
+          "price": 21000,
+          "description": "Kudapan khas Belanda dengan isian keju."
+        }
+      ]
+    },
+    {
+      "name": "Mixed Meat",
+      "brand": "Senyawa",
+      "station": "dapur",
+      "items": [
+        {
+          "name": "Salisbury",
+          "price": 41000,
+          "description": "Olahan campuran daging sapi dan ayam yang disajikan dengan lyonnaise potato, grilled tomato, grilled terong dan barbeque sauce."
+        },
+        {
+          "name": "Meat Balls",
+          "price": 41000,
+          "description": "Olahan campuran daging sapi dan ayam yang disajikan dengan gratin potato, red cabbage, broccoli, strawberry jam dan mushroom brown sauce."
+        },
+        {
+          "name": "Meat Loaf",
+          "price": 41000,
+          "description": "Olahan campuran daging sapi, ayam dan hati sapi disajikan dengan mashed potato, red cabbage, broccoli dan hollandaise sauce."
+        }
+      ]
+    },
+    {
+      "name": "Mocktail",
+      "brand": "Senyawa",
+      "station": "bar",
+      "items": [
+        {
+          "name": "Mojito",
+          "price": 19000,
+          "description": "Paduan perasan jeruk, irisan jeruk, sirup mint, sirup rum, soda dan daun mint."
+        },
+        {
+          "name": "Layer of Fruity",
+          "price": 19000,
+          "description": "Paduan buah dari jambu, apel dan jeruk yang menyegarkan."
+        },
+        {
+          "name": "Gao",
+          "price": 21000,
+          "description": "Paduan jahe, kencur, perasan dan irisan jeruk, serta soda yang menyegarkan."
+        },
+        {
+          "name": "Caramel Mint Orange",
+          "price": 19000,
+          "description": "Paduan perasan jeruk yang fresh dengan caramel dan lychee sirup."
+        },
+        {
+          "name": "Coffee Orange Ginger",
+          "price": 17000,
+          "description": "Paduan kopi dengan perasan jeruk serta jahe dan harum lembutnya vanilla."
+        },
+        {
+          "name": "Coconut Coffee",
+          "price": 17000,
+          "description": "Paduan kopi dengan air kelapa yang segar, butterscotch dan nata de coco."
+        }
+      ]
+    },
+    {
+      "name": "Espresso Base",
+      "brand": "Senyawa",
+      "station": "bar",
+      "items": [
+        {
+          "name": "Kopi Susu Senyawa",
+          "price": 25000,
+          "description": "Espresso yang dipadukan dengan susu dan flavor pilihan."
+        },
+        {
+          "name": "Caffe Latte",
+          "price": 23000,
+          "description": "Espresso yang dipadukan dengan gurihnya steamed milk dengan foam tipis."
+        },
+        {
+          "name": "Cappuccino",
+          "price": 23000,
+          "description": "Espresso yang dipadukan dengan gurihnya steamed milk dengan foam tebal."
+        },
+        {
+          "name": "Caramel Machiato",
+          "price": 23000,
+          "description": "Espresso yang dipadukan dengan gurihnya steamed milk dan manisnya caramel sirup."
+        },
+        {
+          "name": "Kopi Susu Gula Aren",
+          "price": 21000,
+          "description": "Espresso yang dipadukan dengan steamed milk, manisnya gula aren dan cream."
+        },
+        {
+          "name": "Moccacino",
+          "price": 25000,
+          "description": "Espresso yang dipadukan dengan coklat dan steamed milk."
+        }
+      ]
+    },
+    {
+      "name": "Signature Drinks",
+      "brand": "Senyawa",
+      "station": "bar",
+      "items": [
+        {
+          "name": "Berry Corn",
+          "price": 25000,
+          "description": "Selai blueberry yang diblend bersama sereal jagung dan strawberry ice cream."
+        },
+        {
+          "name": "Dragon Purple",
+          "price": 25000,
+          "description": "Buah naga dicampur dengan strawberry ice cream hingga menimbulkan rasa manis dan creamy."
+        },
+        {
+          "name": "Supreme Choco Delight",
+          "price": 25000,
+          "description": "Seduhan blended dengan rasa coklat yang gurih dari granola dan cream."
+        },
+        {
+          "name": "Kopi Corn",
+          "price": 28000,
+          "description": "Kopi dengan sensasi rasa jagung disajikan secara dingin dengan topping pop corn."
+        },
+        {
+          "name": "Kopi Keju",
+          "price": 28000,
+          "description": "Kopi dengan sensasi rasa keju disajikan secara dingin dengan topping marshmallow."
+        }
+      ]
+    },
+    {
+      "name": "Milk Based",
+      "brand": "Senyawa",
+      "station": "bar",
+      "items": [
+        {
+          "name": "Chocolate Senyawa",
+          "price": 23000,
+          "description": "Chocolate dengan cream dan steamed milk yang creamy."
+        },
+        {
+          "name": "Red Velvet Latte",
+          "price": 23000,
+          "description": "Red velvet dengan cream dan steamed milk yang creamy."
+        },
+        {
+          "name": "Matcha Latte",
+          "price": 23000,
+          "description": "Matcha dengan cream dan steamed milk yang creamy."
+        },
+        {
+          "name": "Taro Latte",
+          "price": 23000,
+          "description": "Taro dengan cream dan steamed milk yang creamy."
+        },
+        {
+          "name": "Hazelnut Latte",
+          "price": 23000,
+          "description": "Hazelnut dengan cream dan steamed milk yang creamy."
+        },
+        {
+          "name": "Jahe Kencur Latte",
+          "price": 21000,
+          "description": "Jahe dan kencur dengan cream dan steamed milk yang creamy."
+        },
+        {
+          "name": "Kunyit Asem Latte",
+          "price": 21000,
+          "description": "Kunyit dan asem dengan cream dan steamed milk yang creamy."
+        }
+      ]
+    }
+  ]
+}

@@ -59,22 +59,26 @@ class DatabaseSeeder extends Seeder
                 ]);
             }
 
-            // Example restaurant menu (the Obonk Solo e-menu, prices in thousands) and tables for the first two Obonk
-            // outlets, as `odoo:sinkron-menu` copies them from an Odoo restaurant cashier that shows prices with PB1 10%.
-            $categories = collect(ObonkMenu::CATEGORIES)->mapWithKeys(fn ($c, $i) => [
-                $c[0] => MenuCategory::updateOrCreate(['odoo_pos_category_id' => $i + 1], ['name' => $c[0], 'sequence' => $i + 1, 'station' => $c[1], 'active' => true]),
+            // Example restaurant menu (the Obonk Solo e-menu 2025, Obonk and Senyawa) and tables for the first two Obonk
+            // outlets, as `odoo:sinkron-menu` copies them from an Odoo restaurant cashier that shows prices before PB1 10%,
+            // like the printed e-menu (the draft cashier on staging does the same).
+            $categories = collect(ObonkMenu::categories())->mapWithKeys(fn ($c, $i) => [
+                $c['name'] => MenuCategory::updateOrCreate(['odoo_pos_category_id' => $i + 1], ['name' => $c['name'], 'sequence' => $i + 1, 'station' => $c['station'], 'active' => true]),
             ]);
             MenuCategory::whereNotIn('id', $categories->pluck('id'))->update(['active' => false]);
             foreach ($outlets->take(2) as $o => $outlet) {
-                $outlet->forceFill(['pos_tax_included' => true, 'qr_ordering' => true])->save();
+                $outlet->forceFill(['pos_tax_included' => false, 'qr_ordering' => true])->save();
                 $ids = [];
                 foreach (ObonkMenu::items() as $seq => $item) {
                     $odooId = 2001 + $seq;
                     $ids[] = $odooId;
+                    $options = array_map(fn ($option) => [...$option, 'values' => array_map(
+                        fn ($v) => [...$v, 'display_extra' => $v['price_extra']], $option['values'],
+                    )], $item['options']);
                     MenuItem::updateOrCreate(['outlet_id' => $outlet->id, 'odoo_product_id' => $odooId], [
                         'odoo_template_id' => $odooId, 'menu_category_id' => $categories[$item['category']]->id, 'name' => $item['name'],
-                        'description' => $item['description'], 'price' => round($item['shown'] / 1.1, 2), 'display_price' => $item['shown'],
-                        'sequence' => $seq, 'active' => true, 'options' => $item['options'],
+                        'description' => $item['description'], 'price' => $item['price'], 'display_price' => $item['price'],
+                        'sequence' => $seq, 'active' => true, 'options' => $options,
                         'taxes' => [['id' => 1, 'name' => 'PB1 10%', 'amount' => 10, 'included' => false]],
                     ]);
                 }
