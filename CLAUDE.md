@@ -127,7 +127,7 @@ npm run test:js                    # tes unit front-end (vitest), mis. antrean p
 
 ## Belum dibangun
 
-- POS restoran tahap berikutnya: P6 pilot Obonk Solo. Aplikasi belum tahu tagihan sudah dibayar (hanya penghapusan/pengurangan baris yang dibaca balik). Refund setelah bayar tetap di kasir Odoo dan belum masuk laporan pembatalan. Biaya bahan menu yang batal setelah dimasak belum dicatat sebagai waste (butuh resep/BoM, F3).
+- POS restoran tahap berikutnya: P6 pilot Obonk Solo. Uji internal di staging siap dijalankan (dokumen panduan dan checklist ditautkan di dokumen rencana); tamu sungguhan menunggu keputusan finance (kasir Solo pindah ke Odoo 20) dan keputusan menu back office. Aplikasi belum tahu tagihan sudah dibayar (hanya penghapusan/pengurangan baris yang dibaca balik). Refund setelah bayar tetap di kasir Odoo dan belum masuk laporan pembatalan. Biaya bahan menu yang batal setelah dimasak belum dicatat sebagai waste (butuh resep/BoM, F3).
 - Menu sungguhan di Odoo 20 produksi: draf Obonk Solo sudah ada di staging (`menu-solo.py`) dan menunggu keputusan back office di Excel banding (Kematangan, saus Salmon, Rib Lokal, menu Senyawa, harga tampil sebelum pajak, tambahan kasir, jumlah meja). Outlet lain belum. Paket (combo) dan foto menu belum didukung aplikasi.
 - Pemberitahuan selisih penerimaan ke purchasing di luar aplikasi (aktivitas Odoo atau email). Di dalam aplikasi sudah tampil di beranda back office.
 - Mode offline fase 2: membuka halaman staf tanpa sinyal (cache halaman/service worker), dengan memperhatikan sesi tablet bersama.

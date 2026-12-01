@@ -110,3 +110,5 @@ Untuk P5 dibuka sesi kasir **POS OBONK SOLO/00001** (admin, kas awal 0). Di Meja
 
 Uji pembatalan 5 Des 2026 pada tagihan yang sama: satu baris uji dihapus dan satu dikurangi, satu kentang dibatalkan lewat aplikasi dengan PIN manager (catatan di tagihan), dan baris kentang yang tersisa dihapus untuk menguji `odoo:cek-tagihan`. Tagihan 260-1-000001 sekarang berisi 3 baris UJI (Rp415.800) dan masih draft.
 
+Uji menu sungguhan 6 Des 2026 (P6) pada tagihan yang sama: Sirloin Meltique (Reguler, Medium, Barbeque) Rp114.000 dan Teh (Es) Rp6.000 dari aplikasi, dengan PB1. Tagihan 260-1-000001 sekarang berisi 5 baris (3 UJI lama, 2 menu sungguhan), total Rp547.800, masih draft. Bersihkan sebelum uji internal (checklist pilot).
+
