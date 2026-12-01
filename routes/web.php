@@ -19,6 +19,7 @@ use App\Http\Controllers\Staff\SessionController;
 use App\Http\Controllers\Staff\StockCountController;
 use App\Http\Controllers\Staff\WasteController;
 use App\Http\Controllers\SubmissionController;
+use App\Http\Controllers\TableServiceReportController;
 use App\Http\Middleware\EnsureStaffSignedIn;
 use App\Http\Middleware\ResolveStaffDevice;
 use App\Models\MenuCategory;
@@ -97,6 +98,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('persetujuan/{submission}/foto', [ApprovalController::class, 'photo'])->name('approvals.photo');
     Route::get('pembatalan', [CancellationReportController::class, 'index'])->name('cancellations.index');
     Route::get('pembatalan/unduh', [CancellationReportController::class, 'download'])->name('cancellations.download');
+    Route::get('layanan', [TableServiceReportController::class, 'index'])->name('table-service.index');
 });
 
 // Restaurant POS: menu and tables copied from each outlet's Odoo restaurant cashier, and the QR stickers.

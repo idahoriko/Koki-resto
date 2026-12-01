@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ReportFilters;
 use App\Models\GuestOrder;
 use App\Models\GuestOrderCancellation;
 use App\Models\GuestOrderLine;
@@ -10,7 +11,6 @@ use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,13 +24,15 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class CancellationReportController extends Controller
 {
+    use ReportFilters;
+
     /** A confirmed dish neither out nor cancelled after this long shows under "Belum keluar". */
     public const NOT_OUT_MINUTES = 60;
 
     public function index(Request $request): Response
     {
         Gate::authorize('decide-submissions');
-        [$outlets, $outlet, $day] = $this->filters($request);
+        [$outlets, $outlet, $day] = $this->reportFilters($request);
         $rows = $this->query($outlet, $day)->get();
         $tz = config('app.display_timezone');
 
@@ -75,7 +77,7 @@ class CancellationReportController extends Controller
     public function download(Request $request): StreamedResponse
     {
         Gate::authorize('decide-submissions');
-        [, $outlet, $day] = $this->filters($request);
+        [, $outlet, $day] = $this->reportFilters($request);
         $rows = $this->query($outlet, $day)->get();
         $tz = config('app.display_timezone');
 
@@ -92,21 +94,6 @@ class CancellationReportController extends Controller
             }
             fclose($out);
         }, "pembatalan-{$day->format('Y-m-d')}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
-    }
-
-    /** @return array{0: Collection, 1: ?Outlet, 2: CarbonImmutable} */
-    private function filters(Request $request): array
-    {
-        $outlets = Outlet::orderBy('name')->get(['id', 'name']);
-        // An outlet id from the browser counts only when it is one of the tenant's.
-        $outlet = $request->filled('outlet') ? $outlets->firstWhere('id', (int) $request->input('outlet')) : null;
-        $tz = config('app.display_timezone');
-        $date = $request->input('tanggal');
-        $day = is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)
-            ? CarbonImmutable::createFromFormat('!Y-m-d', $date, $tz)
-            : CarbonImmutable::now($tz)->startOfDay();
-
-        return [$outlets, $outlet, $day];
     }
 
     private function query(?Outlet $outlet, CarbonImmutable $day): Builder

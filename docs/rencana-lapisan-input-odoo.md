@@ -246,6 +246,7 @@ Keputusan: pilot pertama adalah uji internal satu shift di Obonk Solo dengan per
 
 - Menu Staf di back office dipasang (lihat "Akses dan audit"), supaya staf pilot dan PIN-nya dibuat tanpa perintah di server.
 - Layar service station, dapur/bar, dan status pesanan tamu kini memberi tahu bila tidak tersambung: banner merah "Tidak tersambung sejak …" setelah 15 detik tanpa pembaruan atau saat perangkat offline, dengan bunyi peringatan tiap 30 detik. Sebelumnya layar tampak normal padahal pesanan baru tidak masuk.
+- Laporan **Layanan meja** di back office: per outlet dan hari, berapa pesanan masuk dan bagaimana akhirnya, berapa menit sampai pelayan memutuskan dan sampai menu keluar dari dapur dan bar (median, 9 dari 10, terlama), tagihan yang terkirim atau gagal, pembatalan, pesanan per jam, dan daftar pesanan. Dipakai untuk menilai uji internal dan memutuskan lanjut ke tamu sungguhan.
 
 ## Temuan pilot Obonk Solo (21 Nov 2026)
 
