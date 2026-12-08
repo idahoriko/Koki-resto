@@ -102,6 +102,8 @@ Temuan: harga e-menu sama dengan daftar harga kasir Odoo 12 Solo ("Update Pricel
 
 User integrasi (`integrasi-koki-resto`) ditambah grup **Point of Sale / Administrator** (menulis `restaurant.table`) dan **Products / Create** (`product.group_product_manager`: `product.template`, pilihan, dan `product.pricelist.item`). Point of Sale / Administrator saja tidak cukup untuk produk dan daftar harga. Grup lain (Inventory / Administrator, Purchase / User, Point of Sale / User) tetap.
 
+Uji 8 Des 2026 dari aplikasi staging: Meja 11 ditambah (2 kursi), diubah jadi 3 kursi, lalu dikeluarkan lagi (`restaurant.table` 12 diarsipkan; denah tetap 10 meja · 40 kursi). Menu "UJI Kelola Steak" (template 957, pilihan disalin dari Sirloin Meltique) dibuat lewat persetujuan, harganya diubah Rp99.000 → Rp105.000, lalu dihapus (diarsipkan); "UJI Kelola Steak 2" (958) menguji urutan pilihan lalu diarsipkan. Setiap perubahan meninggalkan catatan ber-`APP:` di chatter produk.
+
 ## Logo Obonk di kasir (2 Des 2026)
 
 Kasir Obonk memakai logo Obonk, bukan logo bawaan Odoo. Logo ini tampil di struk, layar masuk kasir, dan layar pelanggan. `logo-obonk.py` memasang `public/brand/obonk/logo-merah.png` sebagai logo perusahaan **POS OBONK ...** saja. Perusahaan outlet untuk stok dan pembelian, PT Koki, dan Bebek H. Slamet tidak diubah. Skrip aman dijalankan ulang (cara menjalankan ada di kepala skrip), dan kasir memakai logo baru setelah dimuat ulang.
