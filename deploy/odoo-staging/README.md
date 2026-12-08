@@ -98,6 +98,20 @@ Hasil di staging 6 Des 2026:
 
 Temuan: harga e-menu sama dengan daftar harga kasir Odoo 12 Solo ("Update Pricelist Umum Obonk Solo Maret 2025"), dan PB1 di Odoo 12 di luar harga, jadi harga cetak adalah harga sebelum pajak. Produk yang menghapus produk lain dari kasir gagal bila produk itu bagian dari paket (`_check_combo_inclusions`); karena itu UJI diarsipkan, bukan dikeluarkan dari kasir.
 
+## Gabung isi pilihan ganda (8 Des 2026)
+
+Aplikasi belum bisa menggabungkan atau menghapus isi daftar pilihan, jadi isi ganda digabung dengan `gabung-pilihan.py` (aman diulang). Tanpa `JALANKAN=1` hanya uji kering:
+
+```bash
+cd deploy/odoo-staging
+ssh root@<vps> 'docker exec -i koki-odoo odoo shell -d koki_staging --no-http' < gabung-pilihan.py
+ssh root@<vps> 'docker exec -i -e JALANKAN=1 koki-odoo odoo shell -d koki_staging --no-http' < gabung-pilihan.py
+```
+
+Isi yang dipakai paling banyak menu aktif disimpan dan diberi nama akhir, jadi id pilihan di menu dan pesanan tetap. Menu aktif yang memakai isi lain dipindah ke isi itu (harga tambahan ikut). Isi lain diberi akhiran " (ganda)" lalu diarsipkan. Menu arsip tidak diubah, karena melepas isi dari menu membuat Odoo menghapus pilihan itu juga dari baris penjualan lama. Sesudahnya jalankan sinkron menu aplikasi.
+
+Hasil 8 Des 2026, kelompok Saus: isi 28 "Barbeque" (15 menu) menjadi **BBQ**, isi 29 "Blackpepper" (14 menu) menjadi **Black Pepper**; isi 10 "BBQ" dan 12 "Black Pepper" dari `pos-uji.py` (hanya di menu UJI yang diarsipkan) menjadi "… (ganda)" dan diarsipkan. Setelah sinkron, 97 menu Solo di aplikasi cocok dengan daftar dan halaman tamu menampilkan BBQ / Mushroom / Black Pepper.
+
 ## Hak user integrasi untuk kelola meja dan menu (8 Des 2026)
 
 User integrasi (`integrasi-koki-resto`) ditambah grup **Point of Sale / Administrator** (menulis `restaurant.table`) dan **Products / Create** (`product.group_product_manager`: `product.template`, pilihan, dan `product.pricelist.item`). Point of Sale / Administrator saja tidak cukup untuk produk dan daftar harga. Grup lain (Inventory / Administrator, Purchase / User, Point of Sale / User) tetap.

@@ -7,6 +7,10 @@ patch(PosStore.prototype, {
         const result = await super.afterProcessServerData(...arguments);
         const obonk = /^POS OBONK/i.test(this.company?.name || "");
         document.body.classList.toggle("koki-obonk", obonk);
+        // Tables as a grid by number (kanban) unless this tablet already chose with the # button.
+        if (obonk && !localStorage.getItem("floorPlanStyle")) {
+            localStorage.setItem("floorPlanStyle", "kanban");
+        }
         if (obonk && !document.getElementById("koki-obonk-font")) {
             const link = Object.assign(document.createElement("link"), {
                 id: "koki-obonk-font",
