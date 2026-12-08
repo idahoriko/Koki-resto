@@ -10,6 +10,7 @@ defineProps<{
     staff: { name: string; role: string | null };
     receipts: { open: number; next: string | null };
     guestOrders: { open: boolean; waiting: number };
+    canManage: boolean;
     recent: { id: string; title: string; who: string | null; at: string; status: { key: string; label: string } }[];
 }>();
 
@@ -71,6 +72,10 @@ function drop(item: OutboxItem) {
             <Link :href="route('staf.request.create')" class="bigbtn">
                 <i class="ic">M</i>
                 <div><b>Minta barang</b><span>Ajukan ke purchasing</span></div>
+            </Link>
+            <Link v-if="canManage" :href="route('staf.tables.index')" class="bigbtn">
+                <i class="ic">MJ</i>
+                <div><b>Kelola meja</b><span>Tambah meja, ubah kursi, kartu QR</span></div>
             </Link>
         </div>
 

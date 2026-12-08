@@ -31,7 +31,7 @@ class CancelGuestOrder
     public const KITCHEN_REASONS = ['Bahan habis', 'Tamu batal', 'Salah pesanan'];
 
     /** Staff role whose PIN approves a cancellation on the bill. */
-    public const MANAGER_ROLE = 'lead';
+    public const MANAGER_ROLE = StaffMember::MANAGER_ROLE;
 
     public const CASHIER_REASONS = ['Tamu batal', 'Salah input', 'Komplain rasa'];
 

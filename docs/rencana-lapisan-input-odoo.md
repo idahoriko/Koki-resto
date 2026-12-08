@@ -253,6 +253,13 @@ Keputusan: pilot pertama adalah uji internal satu shift di Obonk Solo dengan per
   - "Pilihan cara memasak" di e-menu ditentukan saus: Barbeque (ala Obonk, lyonnaise potato), Mushroom dan Blackpepper (pan seared). Di Odoo 12 saus dulu tertanam di nama produk (SIRLOIN WAGYU BBQ, harga Rp1), sekarang dijual sebagai menu polos.
   - Perlu keputusan back office sebelum dipakai sungguhan (Excel banding, sheet "Keputusan back office"): Kematangan untuk steak sapi (tidak ada di e-menu maupun Odoo 12), saus Salmon, gaya Rib Lokal, menu Senyawa yang tidak ada di kasir Odoo 12 Solo, harga tampil sebelum pajak, 11 tambahan yang hanya di kasir (es batu, dus, ice cream, dsb.), dan jumlah meja (data meja Odoo 12 tidak terbaca).
 
+**Kelola meja dan menu oleh kepala outlet (8 Des 2026):**
+
+Keputusan: kepala outlet (staf peran Kepala outlet, dengan PIN) mengelola meja, kursi, dan menu dari HP atau tablet staf; aplikasi menulis perubahannya ke Odoo supaya kasir ikut berubah. Menu baru, ubah harga, dan hapus menu menunggu persetujuan back office; menu kosong, nama/deskripsi/kategori, serta meja dan kursi langsung berlaku. Obonk Solo punya 40 kursi; denah staging 10 meja × 4 kursi, dan kepala outlet menyesuaikannya sendiri.
+
+- **Kelola meja**: tambah meja, ubah nomor dan jumlah kursi, keluarkan meja dari denah, cetak kartu QR. Perubahan langsung dikirim ke denah kasir Odoo; meja yang masih punya pesanan belum ditagih tidak bisa dikeluarkan. Meja baru mendapat kartu QR setelah tersalin (beberapa detik setelah terkirim).
+- User integrasi Odoo staging diberi grup **Point of Sale / Administrator** (meja) dan **Products / Create** (produk, daftar harga, pilihan menu). Untuk produksi ini berarti key API integrasi bisa membuat dan mengubah produk; key itu tetap hanya di server aplikasi.
+
 ## Temuan pilot Obonk Solo (21 Nov 2026)
 
 Uji coba pertama di staging dengan satu HP dan staf uji: terima barang, waste, hitung stok, dan minta barang masuk ke Odoo tanpa error. Satu bug ditemukan dan diperbaiki: waste 1,4 kg dicatat dan **ditahan** sebelum hitung stok, lalu keduanya disetujui. Hitung stok membandingkan dengan stok Odoo yang belum dipotong waste itu, sehingga waste terpotong dua kali (stok −0,4 kg, seharusnya 1 kg). Hal yang sama berlaku untuk terima barang yang tertunda dan hitung stok yang berurutan. Sekarang hitung stok hanya bisa disetujui setelah input yang dicatat sebelum jam hitung diputuskan, dan selisihnya dihitung ulang terhadap stok Odoo yang memuat input-input itu. Bila waste ditolak, kekurangannya tetap muncul sebagai selisih hitung.

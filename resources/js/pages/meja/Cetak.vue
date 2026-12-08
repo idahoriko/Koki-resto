@@ -5,7 +5,12 @@ import { onMounted, ref } from 'vue';
 
 type Table = { id: number; label: string; floor_name: string; qr_url: string };
 
-const props = defineProps<{ outlet: { id: number; name: string; brand: string | null } | null; tables: Table[] }>();
+const props = defineProps<{
+    outlet: { id: number; name: string; brand: string | null } | null;
+    tables: Table[];
+    // Back office's Meja & QR, or the manager's Kelola meja on a staff device.
+    back: { href: string; label: string };
+}>();
 
 // QR images are drawn in the browser; the code never leaves the page.
 const images = ref<Record<number, string>>({});
@@ -26,7 +31,7 @@ const print = () => window.print();
     <Head :title="`QR meja ${outlet?.name ?? ''}`" />
     <div class="sheet-page">
         <div class="toolbar no-print">
-            <Link :href="route('tables.index', { outlet: outlet?.id })">← Meja & QR</Link>
+            <Link :href="back.href">← {{ back.label }}</Link>
             <span>{{ tables.length }} meja · {{ outlet?.name }}</span>
             <button type="button" class="print" @click="print">Cetak</button>
         </div>

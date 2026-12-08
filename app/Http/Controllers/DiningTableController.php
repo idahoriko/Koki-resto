@@ -54,6 +54,7 @@ class DiningTableController extends Controller
 
         return Inertia::render('meja/Cetak', [
             'outlet' => $outlet?->only('id', 'name', 'brand'),
+            'back' => ['href' => route('tables.index', ['outlet' => $outlet?->id]), 'label' => 'Meja & QR'],
             'tables' => $outlet ? DiningTable::where('outlet_id', $outlet->id)->where('active', true)->orderBy('floor_name')->orderBy('number')->get()
                 ->map(fn (DiningTable $t) => ['id' => $t->id, 'label' => $t->label(), 'floor_name' => $t->floor_name, 'qr_url' => $t->qrUrl()]) : [],
         ]);

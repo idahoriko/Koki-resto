@@ -20,6 +20,9 @@ class StaffMember extends Model
         'lead' => 'Kepala outlet (manager)',
     ];
 
+    /** The outlet's manager: approves cancelling dishes on a bill, keeps the tables and menu from the staff screens. */
+    public const MANAGER_ROLE = 'lead';
+
     protected $fillable = ['tenant_id', 'outlet_id', 'name', 'role', 'pin_hash', 'active'];
 
     protected $hidden = ['pin_hash'];
@@ -27,6 +30,11 @@ class StaffMember extends Model
     protected function casts(): array
     {
         return ['active' => 'boolean', 'pin_hash' => 'hashed', 'pin_changed_at' => 'datetime'];
+    }
+
+    public function isManager(): bool
+    {
+        return $this->role === self::MANAGER_ROLE;
     }
 
     public function outlet(): BelongsTo

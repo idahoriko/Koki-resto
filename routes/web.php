@@ -17,6 +17,7 @@ use App\Http\Controllers\Staff\PurchaseRequestController;
 use App\Http\Controllers\Staff\ReceiptController;
 use App\Http\Controllers\Staff\SessionController;
 use App\Http\Controllers\Staff\StockCountController;
+use App\Http\Controllers\Staff\TableManageController;
 use App\Http\Controllers\Staff\WasteController;
 use App\Http\Controllers\SubmissionController;
 use App\Http\Controllers\TableServiceReportController;
@@ -87,6 +88,12 @@ Route::prefix('staf')->name('staf.')->group(function () {
             Route::post('layar/{station}/keluar', [KitchenDisplayController::class, 'out'])->whereIn('station', MenuCategory::STATIONS)->name('display.out');
             Route::post('layar/{station}/kembalikan', [KitchenDisplayController::class, 'back'])->whereIn('station', MenuCategory::STATIONS)->name('display.back');
             Route::post('layar/{station}/batal', [KitchenDisplayController::class, 'cancel'])->whereIn('station', MenuCategory::STATIONS)->name('display.cancel');
+            // The outlet's manager (staff role lead): tables and seats on the Odoo cashier's floor plan.
+            Route::get('kelola/meja', [TableManageController::class, 'index'])->name('tables.index');
+            Route::get('kelola/meja/cetak', [TableManageController::class, 'print'])->name('tables.print');
+            Route::post('kelola/meja', [TableManageController::class, 'store'])->name('tables.store');
+            Route::put('kelola/meja/{table}', [TableManageController::class, 'update'])->whereNumber('table')->name('tables.update');
+            Route::post('kelola/meja/{table}/nonaktif', [TableManageController::class, 'deactivate'])->whereNumber('table')->name('tables.deactivate');
         });
     });
 });

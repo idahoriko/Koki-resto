@@ -24,6 +24,8 @@ class HomeController extends Controller
         return Inertia::render('staf/Home', [
             'device' => ['name' => $device->name, 'kind' => $device->kind, 'outlet' => $device->outlet->name],
             'staff' => ['name' => $staff->name, 'role' => $staff->role],
+            // The outlet's manager keeps the tables (and the menu) from here.
+            'canManage' => $staff->isManager(),
             'receipts' => ['open' => (clone $open)->count(), 'next' => $open->value('supplier')],
             'guestOrders' => [
                 'open' => (bool) $device->outlet->qr_ordering,

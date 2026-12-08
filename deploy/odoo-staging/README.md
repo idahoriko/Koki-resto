@@ -98,6 +98,10 @@ Hasil di staging 6 Des 2026:
 
 Temuan: harga e-menu sama dengan daftar harga kasir Odoo 12 Solo ("Update Pricelist Umum Obonk Solo Maret 2025"), dan PB1 di Odoo 12 di luar harga, jadi harga cetak adalah harga sebelum pajak. Produk yang menghapus produk lain dari kasir gagal bila produk itu bagian dari paket (`_check_combo_inclusions`); karena itu UJI diarsipkan, bukan dikeluarkan dari kasir.
 
+## Hak user integrasi untuk kelola meja dan menu (8 Des 2026)
+
+User integrasi (`integrasi-koki-resto`) ditambah grup **Point of Sale / Administrator** (menulis `restaurant.table`) dan **Products / Create** (`product.group_product_manager`: `product.template`, pilihan, dan `product.pricelist.item`). Point of Sale / Administrator saja tidak cukup untuk produk dan daftar harga. Grup lain (Inventory / Administrator, Purchase / User, Point of Sale / User) tetap.
+
 ## Logo Obonk di kasir (2 Des 2026)
 
 Kasir Obonk memakai logo Obonk, bukan logo bawaan Odoo. Logo ini tampil di struk, layar masuk kasir, dan layar pelanggan. `logo-obonk.py` memasang `public/brand/obonk/logo-merah.png` sebagai logo perusahaan **POS OBONK ...** saja. Perusahaan outlet untuk stok dan pembelian, PT Koki, dan Bebek H. Slamet tidak diubah. Skrip aman dijalankan ulang (cara menjalankan ada di kepala skrip), dan kasir memakai logo baru setelah dimuat ulang.
