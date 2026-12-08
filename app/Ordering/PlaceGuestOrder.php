@@ -2,6 +2,7 @@
 
 namespace App\Ordering;
 
+use App\Models\Customer;
 use App\Models\DiningTable;
 use App\Models\GuestOrder;
 use App\Models\GuestOrderLine;
@@ -34,9 +35,10 @@ class PlaceGuestOrder
 
     /**
      * @param  array<int, array{item_id: int, qty: int, option_ids?: array<int, int>, note?: ?string}>  $lines
+     * @param  array{name: string, phone: string, consent?: bool}  $guest  who orders; phone already normalized (62…)
      * @param  array{lat: float, lng: float, accuracy: float}|null  $location  the phone's reading
      */
-    public function handle(DiningTable $table, string $clientRef, array $lines, ?array $location = null): GuestOrder
+    public function handle(DiningTable $table, string $clientRef, array $lines, array $guest, ?array $location = null): GuestOrder
     {
         if ($order = $this->sent($table, $clientRef)) {
             return $order;
@@ -78,10 +80,14 @@ class PlaceGuestOrder
         }
 
         try {
-            return DB::transaction(function () use ($table, $clientRef, $rows, $distance, $accuracy) {
+            return DB::transaction(function () use ($table, $clientRef, $rows, $distance, $accuracy, $guest) {
+                $customer = $this->customer($table, $guest);
                 $order = GuestOrder::create([
                     'outlet_id' => $table->outlet_id,
                     'dining_table_id' => $table->id,
+                    'customer_id' => $customer->id,
+                    'customer_name' => $customer->name,
+                    'customer_phone' => $customer->phone,
                     'client_ref' => $clientRef,
                     'status' => GuestOrder::WAITING,
                     'item_count' => array_sum(array_column($rows, 'qty')),
@@ -129,6 +135,25 @@ class PlaceGuestOrder
         }
 
         return [(int) round($distance), (int) round($accuracy)];
+    }
+
+    /**
+     * The tenant's guest with this phone number, made on their first order. The name follows the latest order;
+     * agreeing to promotions is kept once given and only the guest's own later "no" withdraws it.
+     *
+     * @param  array{name: string, phone: string, consent?: bool}  $guest
+     */
+    private function customer(DiningTable $table, array $guest): Customer
+    {
+        $customer = Customer::firstOrNew(['phone' => $guest['phone']], ['first_outlet_id' => $table->outlet_id]);
+        $customer->name = $guest['name'];
+        $customer->last_order_at = now();
+        if (array_key_exists('consent', $guest)) {
+            $customer->marketing_consent_at = $guest['consent'] ? ($customer->marketing_consent_at ?? now()) : null;
+        }
+        $customer->save();
+
+        return $customer;
     }
 
     /** The order this phone already sent with that ref, if any. A ref sent from another table is refused. */

@@ -20,6 +20,7 @@ beforeEach(function () {
         'price' => 10000, 'display_price' => 11000, 'options' => []]);
     $this->table = makeDiningTable($this->t, ['number' => 5]);
     $this->order = fn (array $lines, ?string $ref = null) => $this->post("/m/{$this->table->qr_code}/pesan", [
+        'guest' => ['name' => 'Tamu', 'phone' => '081200000001'],
         'client_ref' => $ref ?? (string) Str::uuid(),
         'lines' => $lines,
     ]);
@@ -78,7 +79,7 @@ it('refuses an order ref already sent from another table', function () {
     ($this->order)([['item_id' => $this->tea->id, 'qty' => 1, 'option_ids' => []]], $ref);
     $other = makeDiningTable($this->t, ['number' => 6]);
 
-    $this->post("/m/{$other->qr_code}/pesan", ['client_ref' => $ref, 'lines' => [['item_id' => $this->tea->id, 'qty' => 1, 'option_ids' => []]]])
+    $this->post("/m/{$other->qr_code}/pesan", ['guest' => ['name' => 'Tamu', 'phone' => '081200000001'], 'client_ref' => $ref, 'lines' => [['item_id' => $this->tea->id, 'qty' => 1, 'option_ids' => []]]])
         ->assertSessionHasErrors('order');
 
     expect(guestOrders()->sole()->dining_table_id)->toBe($this->table->id);
@@ -133,8 +134,8 @@ it('limits portions, lines and notes', function (array $line) {
 ]);
 
 it('refuses an empty order or a missing ref', function () {
-    $this->post("/m/{$this->table->qr_code}/pesan", ['client_ref' => (string) Str::uuid(), 'lines' => []])->assertSessionHasErrors('lines');
-    $this->post("/m/{$this->table->qr_code}/pesan", ['lines' => [['item_id' => $this->tea->id, 'qty' => 1, 'option_ids' => []]]])
+    $this->post("/m/{$this->table->qr_code}/pesan", ['guest' => ['name' => 'Tamu', 'phone' => '081200000001'], 'client_ref' => (string) Str::uuid(), 'lines' => []])->assertSessionHasErrors('lines');
+    $this->post("/m/{$this->table->qr_code}/pesan", ['guest' => ['name' => 'Tamu', 'phone' => '081200000001'], 'lines' => [['item_id' => $this->tea->id, 'qty' => 1, 'option_ids' => []]]])
         ->assertSessionHasErrors('client_ref');
 
     expect(guestOrders())->toBeEmpty();
@@ -197,6 +198,7 @@ describe('near the outlet', function () {
     beforeEach(function () {
         $this->t['outlet']->forceFill(['latitude' => -7.5677, 'longitude' => 110.8115, 'order_radius_m' => 150])->save();
         $this->near = fn (?array $location, ?string $ref = null) => $this->post("/m/{$this->table->qr_code}/pesan", array_filter([
+            'guest' => ['name' => 'Tamu', 'phone' => '081200000001'],
             'client_ref' => $ref ?? (string) Str::uuid(),
             'lines' => [['item_id' => $this->tea->id, 'qty' => 1, 'option_ids' => []]],
             'location' => $location,

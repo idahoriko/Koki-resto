@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Staff;
 
+use App\Customers\UpdateCustomerProfile;
 use App\Http\Controllers\Controller;
+use App\Models\Customer;
 use App\Models\GuestOrder;
 use App\Models\GuestOrderLine;
 use App\Models\MenuCategory;
@@ -15,6 +17,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -41,11 +44,16 @@ class GuestOrderController extends Controller
             'staff' => $staff->name,
             'ordering' => (bool) $device->outlet->qr_ordering,
             'reasons' => self::REJECT_REASONS,
+            'profileChoices' => [
+                'age_groups' => self::choices(Customer::AGE_GROUPS),
+                'genders' => self::choices(Customer::GENDERS),
+                'types' => self::choices(Customer::TYPES),
+            ],
             'voidReasons' => CancelGuestOrder::CASHIER_REASONS,
             // Whose PIN approves cancelling a dish already on the bill.
             'managers' => StaffMember::where('outlet_id', $device->outlet_id)->where('role', CancelGuestOrder::MANAGER_ROLE)
                 ->where('active', true)->orderBy('name')->get(['id', 'name']),
-            'waiting' => fn () => GuestOrder::with(['lines', 'table'])
+            'waiting' => fn () => GuestOrder::with(['lines', 'table', 'customer' => fn ($q) => $q->withCount(['orders' => fn ($o) => $o->where('status', GuestOrder::CONFIRMED)])])
                 ->where('outlet_id', $device->outlet_id)->where('status', GuestOrder::WAITING)
                 ->orderBy('created_at')->orderBy('id')->limit(50)->get()
                 ->map(fn (GuestOrder $o) => [
@@ -54,6 +62,7 @@ class GuestOrderController extends Controller
                     'placed_at' => $o->created_at->toIso8601String(),
                     'time' => $o->created_at->timezone($tz)->format('H.i'),
                     'total' => Money::clean($o->total),
+                    'customer' => self::customer($o),
                     'lines' => $o->lines->map(fn (GuestOrderLine $l) => [
                         'id' => $l->id,
                         'name' => $l->name,
@@ -63,7 +72,7 @@ class GuestOrderController extends Controller
                         'unit' => Money::clean($l->display_price),
                     ]),
                 ]),
-            'recent' => fn () => GuestOrder::with(['lines', 'table', 'decidedBy', 'cancellations'])
+            'recent' => fn () => GuestOrder::with(['lines', 'table', 'decidedBy', 'cancellations', 'customer' => fn ($q) => $q->withCount(['orders' => fn ($o) => $o->where('status', GuestOrder::CONFIRMED)])])
                 ->where('outlet_id', $device->outlet_id)->whereIn('status', [GuestOrder::CONFIRMED, GuestOrder::REJECTED, GuestOrder::CANCELLED])
                 ->where('decided_at', '>=', now()->subHours(3))
                 ->latest('decided_at')->limit(30)->get()
@@ -75,6 +84,7 @@ class GuestOrderController extends Controller
                     'time' => $o->decided_at->timezone($tz)->format('H.i'),
                     'reason' => $o->decision_note,
                     'total' => Money::clean($o->total),
+                    'customer' => self::customer($o),
                     'summary' => $o->lines->filter(fn (GuestOrderLine $l) => $l->qty > 0 || $o->status !== GuestOrder::CONFIRMED)
                         ->map(fn (GuestOrderLine $l) => ($o->status === GuestOrder::CONFIRMED ? $l->qty : $l->ordered_qty ?? $l->qty)."× {$l->name}")->implode(', '),
                     // Dishes the kitchen or bar cancelled, for the waiter to tell the guest.
@@ -95,16 +105,20 @@ class GuestOrderController extends Controller
         ]);
     }
 
-    public function confirm(Request $request, int $order, DecideGuestOrder $decide): RedirectResponse
+    public function confirm(Request $request, int $order, DecideGuestOrder $decide, UpdateCustomerProfile $profile): RedirectResponse
     {
         $data = $request->validate([
             'lines' => ['nullable', 'array', 'max:30'],
             'lines.*.id' => ['required', 'integer'],
             'lines.*.qty' => ['required', 'integer', 'min:0', 'max:20'],
+            ...self::profileRules(),
         ]);
         $guestOrder = $this->find($request, $order);
 
         $already = $decide->confirm($guestOrder, $request->attributes->get('staff'), $data['lines'] ?? []);
+        if (! $already && $guestOrder->customer && isset($data['customer'])) {
+            $profile->handle($guestOrder->customer, $request->attributes->get('staff'), $data['customer']);
+        }
 
         return redirect()->route('staf.orders.index')->with('notice', $already ?? "Pesanan {$guestOrder->table->label()} dikonfirmasi.");
     }
@@ -120,6 +134,58 @@ class GuestOrderController extends Controller
         $already = $decide->reject($guestOrder, $request->attributes->get('staff'), $data['reason']);
 
         return redirect()->route('staf.orders.index')->with('notice', $already ?? "Pesanan {$guestOrder->table->label()} ditolak.");
+    }
+
+    /** Staff complete or correct the guest's details later, from the list of decided orders. */
+    public function customerProfile(Request $request, int $order, UpdateCustomerProfile $profile): RedirectResponse
+    {
+        $data = $request->validate(['customer' => ['required', 'array'], ...self::profileRules()]);
+        $guestOrder = $this->find($request, $order);
+        if (! $guestOrder->customer) {
+            return back()->with('notice', 'Pesanan ini tidak punya data tamu.');
+        }
+
+        $profile->handle($guestOrder->customer, $request->attributes->get('staff'), $data['customer']);
+
+        return back()->with('notice', "Data tamu {$guestOrder->customer->name} disimpan.");
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    private static function profileRules(): array
+    {
+        return [
+            'customer' => ['nullable', 'array'],
+            'customer.age_group' => ['nullable', Rule::in(array_keys(Customer::AGE_GROUPS))],
+            'customer.gender' => ['nullable', Rule::in(array_keys(Customer::GENDERS))],
+            'customer.customer_type' => ['nullable', Rule::in(array_keys(Customer::TYPES))],
+            'customer.notes' => ['nullable', 'string', 'max:300'],
+        ];
+    }
+
+    /** @param  array<string, string>  $labels */
+    private static function choices(array $labels): array
+    {
+        return collect($labels)->map(fn ($label, $value) => ['value' => (string) $value, 'label' => $label])->values()->all();
+    }
+
+    /** The guest who ordered, as the waiter needs them at the table. */
+    private static function customer(GuestOrder $o): ?array
+    {
+        if (! $o->customer_name) {
+            return null;
+        }
+        $c = $o->customer;
+
+        return [
+            'name' => $o->customer_name,
+            'phone' => Customer::readablePhone($o->customer_phone),
+            // Earlier confirmed orders, so staff can greet a regular.
+            'visits' => $c ? max(0, $c->orders_count - ($o->status === GuestOrder::CONFIRMED ? 1 : 0)) : 0,
+            'age_group' => $c?->age_group,
+            'gender' => $c?->gender,
+            'customer_type' => $c?->customer_type,
+            'notes' => $c?->notes,
+        ];
     }
 
     /**

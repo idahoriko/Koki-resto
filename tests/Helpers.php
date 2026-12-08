@@ -208,7 +208,7 @@ function makeGuestOrder(array $t, DiningTable $table, array $lines, array $attrs
     return app(CurrentTenant::class)->run($t['tenant']->id, function () use ($table, $lines, $attrs) {
         $table = DiningTable::find($table->id);
         $table->outlet->forceFill(['qr_ordering' => true])->save();
-        $order = app(PlaceGuestOrder::class)->handle($table, (string) Str::uuid(), array_map(fn ($l) => ['option_ids' => [], ...$l], $lines));
+        $order = app(PlaceGuestOrder::class)->handle($table, (string) Str::uuid(), array_map(fn ($l) => ['option_ids' => [], ...$l], $lines), ['name' => 'Tamu', 'phone' => '6281200000001']);
         $order->forceFill($attrs)->save();
 
         return $order;

@@ -30,7 +30,7 @@ class GuestOrder extends Model
     public const CANCELLED = 'cancelled';
 
     protected $fillable = [
-        'tenant_id', 'outlet_id', 'dining_table_id', 'client_ref', 'status', 'item_count', 'total', 'distance_m', 'location_accuracy_m',
+        'tenant_id', 'outlet_id', 'dining_table_id', 'customer_id', 'customer_name', 'customer_phone', 'client_ref', 'status', 'item_count', 'total', 'distance_m', 'location_accuracy_m',
         'decided_by', 'decided_at', 'decision_note',
     ];
 
@@ -53,6 +53,11 @@ class GuestOrder extends Model
     public function table(): BelongsTo
     {
         return $this->belongsTo(DiningTable::class, 'dining_table_id');
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
     }
 
     public function decidedBy(): BelongsTo

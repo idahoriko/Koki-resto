@@ -8,8 +8,10 @@ use App\Models\GuestOrderLine;
 use App\Ordering\CancelGuestOrder;
 use App\Ordering\PlaceGuestOrder;
 use App\Support\Money;
+use App\Support\Phone;
 use App\Tenancy\CurrentTenant;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -29,6 +31,10 @@ class GuestOrderController extends Controller
 
         $data = $request->validate([
             'client_ref' => ['required', 'uuid'],
+            'guest' => ['required', 'array'],
+            'guest.name' => ['required', 'string', 'min:2', 'max:60'],
+            'guest.phone' => ['required', 'string', 'max:20'],
+            'guest.consent' => ['boolean'],
             'lines' => ['required', 'array', 'min:1', 'max:'.PlaceGuestOrder::MAX_LINES],
             'lines.*.item_id' => ['required', 'integer'],
             'lines.*.qty' => ['required', 'integer', 'min:1', 'max:'.PlaceGuestOrder::MAX_QTY],
@@ -40,6 +46,12 @@ class GuestOrderController extends Controller
             'location.lng' => ['required_with:location', 'numeric', 'between:-180,180'],
             'location.accuracy' => ['required_with:location', 'numeric', 'min:0'],
         ], [
+            'guest.required' => 'Isi nama dan nomor HP Anda.',
+            'guest.name.required' => 'Isi nama Anda.',
+            'guest.name.min' => 'Isi nama Anda.',
+            'guest.name.max' => 'Nama paling banyak 60 huruf.',
+            'guest.phone.required' => 'Isi nomor HP Anda.',
+            'guest.phone.max' => 'Nomor HP tidak dikenali. Contoh: 0812 3456 7890.',
             'lines.required' => 'Pesanan masih kosong.',
             'lines.max' => 'Pesanan terlalu banyak untuk sekali kirim. Kirim sebagian dulu.',
             'lines.*.qty.max' => 'Paling banyak '.PlaceGuestOrder::MAX_QTY.' porsi per menu. Untuk lebih, panggil pelayan.',
@@ -47,7 +59,16 @@ class GuestOrderController extends Controller
             'location.*' => 'Lokasi HP tidak terbaca. Coba kirim lagi.',
         ]);
 
-        $order = $place->handle($table, strtolower($data['client_ref']), $data['lines'], $data['location'] ?? null);
+        $phone = Phone::normalize($data['guest']['phone']);
+        if (! $phone) {
+            throw ValidationException::withMessages(['guest.phone' => 'Nomor HP tidak dikenali. Contoh: 0812 3456 7890.']);
+        }
+        $guest = ['name' => preg_replace('/\s+/', ' ', trim($data['guest']['name'])), 'phone' => $phone];
+        if (array_key_exists('consent', $data['guest'])) {
+            $guest['consent'] = (bool) $data['guest']['consent'];
+        }
+
+        $order = $place->handle($table, strtolower($data['client_ref']), $data['lines'], $guest, $data['location'] ?? null);
 
         return redirect()->route('guest.order', [$table->qr_code, $order->client_ref]);
     }

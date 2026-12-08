@@ -80,9 +80,9 @@ it('keeps a guest order with the tenant of the scanned table', function () {
     $ref = (string) Str::uuid();
 
     // A dish of tenant A ordered through tenant B's table is not on B's menu.
-    $this->post("/m/{$this->tableB->qr_code}/pesan", ['client_ref' => $ref, 'lines' => [['item_id' => $itemA->id, 'qty' => 1, 'option_ids' => []]]])
+    $this->post("/m/{$this->tableB->qr_code}/pesan", ['guest' => ['name' => 'Tamu', 'phone' => '081200000001'], 'client_ref' => $ref, 'lines' => [['item_id' => $itemA->id, 'qty' => 1, 'option_ids' => []]]])
         ->assertSessionHasErrors('lines.0');
-    $this->post("/m/{$this->tableA->qr_code}/pesan", ['client_ref' => $ref, 'lines' => [['item_id' => $itemA->id, 'qty' => 1, 'option_ids' => []]]])
+    $this->post("/m/{$this->tableA->qr_code}/pesan", ['guest' => ['name' => 'Tamu', 'phone' => '081200000001'], 'client_ref' => $ref, 'lines' => [['item_id' => $itemA->id, 'qty' => 1, 'option_ids' => []]]])
         ->assertRedirect();
 
     $order = GuestOrder::withoutTenancy()->sole();
@@ -91,7 +91,7 @@ it('keeps a guest order with the tenant of the scanned table', function () {
 
     // Tenant B's table neither shows nor takes over tenant A's order.
     $this->get("/m/{$this->tableB->qr_code}/pesanan/{$ref}")->assertNotFound();
-    $this->post("/m/{$this->tableB->qr_code}/pesan", ['client_ref' => $ref, 'lines' => [['item_id' => $itemA->id, 'qty' => 1, 'option_ids' => []]]])
+    $this->post("/m/{$this->tableB->qr_code}/pesan", ['guest' => ['name' => 'Tamu', 'phone' => '081200000001'], 'client_ref' => $ref, 'lines' => [['item_id' => $itemA->id, 'qty' => 1, 'option_ids' => []]]])
         ->assertSessionHasErrors();
     expect(GuestOrder::withoutTenancy()->count())->toBe(1);
 });
@@ -99,7 +99,7 @@ it('keeps a guest order with the tenant of the scanned table', function () {
 it('keeps guest orders out of reach without a tenant in context', function () {
     $this->a['outlet']->forceFill(['qr_ordering' => true])->save();
     $item = makeMenuItem($this->a, ['options' => []]);
-    $this->post("/m/{$this->tableA->qr_code}/pesan", ['client_ref' => (string) Str::uuid(), 'lines' => [['item_id' => $item->id, 'qty' => 1, 'option_ids' => []]]])
+    $this->post("/m/{$this->tableA->qr_code}/pesan", ['guest' => ['name' => 'Tamu', 'phone' => '081200000001'], 'client_ref' => (string) Str::uuid(), 'lines' => [['item_id' => $item->id, 'qty' => 1, 'option_ids' => []]]])
         ->assertRedirect();
     app(CurrentTenant::class)->set(null);
 

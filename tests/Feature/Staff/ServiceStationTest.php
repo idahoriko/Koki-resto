@@ -212,7 +212,7 @@ it('marks a dish sold out until the end of the day', function () {
 
     $this->get("/m/{$this->table->qr_code}")
         ->assertInertia(fn ($page) => $page->where('categories.0.items.1.sold_out', true));
-    $this->post("/m/{$this->table->qr_code}/pesan", ['client_ref' => (string) Str::uuid(), 'lines' => [['item_id' => $this->tea->id, 'qty' => 1, 'option_ids' => []]]])
+    $this->post("/m/{$this->table->qr_code}/pesan", ['guest' => ['name' => 'Tamu', 'phone' => '081200000001'], 'client_ref' => (string) Str::uuid(), 'lines' => [['item_id' => $this->tea->id, 'qty' => 1, 'option_ids' => []]]])
         ->assertSessionHasErrors(['lines.0' => 'Teh Manis Es sedang habis. Hapus dari pesanan, lalu kirim lagi.']);
 
     // The next day it is back.

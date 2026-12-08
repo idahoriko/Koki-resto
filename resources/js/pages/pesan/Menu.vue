@@ -86,6 +86,18 @@ const quickAdd = (d: MenuDish) => {
     say(`${d.name} masuk pesanan`);
 };
 
+// Who orders: name and phone are required (the outlet's guest list); promotions only with the guest's yes.
+// Remembered on this phone for the next order.
+const GUEST_KEY = 'koki_guest';
+const guest = ref<{ name: string; phone: string; consent: boolean }>({ name: '', phone: '', consent: false });
+try {
+    guest.value = { ...guest.value, ...JSON.parse(localStorage.getItem(GUEST_KEY) ?? '{}') };
+} catch {
+    /* nothing remembered */
+}
+const guestErrors = ref<Record<string, string>>({});
+const phoneOk = (p: string) => /^(\+?62|0)?8\d{7,12}$/.test(p.replace(/[\s-]/g, ''));
+
 // Sending the cart. The server prices it again from the menu.
 const showCart = ref(false);
 const sending = ref(false);
@@ -94,6 +106,15 @@ const locating = ref(false);
 const send = async () => {
     if (!cart.value.lines.length || sending.value || locating.value) return;
     error.value = null;
+    guestErrors.value = {};
+    if (guest.value.name.trim().length < 2) guestErrors.value.name = 'Isi nama Anda.';
+    if (!phoneOk(guest.value.phone)) guestErrors.value.phone = 'Isi nomor HP yang aktif, mis. 0812 3456 7890.';
+    if (Object.keys(guestErrors.value).length) return;
+    try {
+        localStorage.setItem(GUEST_KEY, JSON.stringify(guest.value));
+    } catch {
+        /* private browsing */
+    }
 
     // The outlet takes orders only from phones nearby: read this one's location first.
     let location: Reading | null = null;
@@ -128,6 +149,7 @@ const send = async () => {
         route('guest.order.store', props.code),
         {
             client_ref: cart.value.client_ref,
+            guest: { name: guest.value.name.trim(), phone: guest.value.phone, consent: guest.value.consent },
             lines: cart.value.lines.map((l) => ({ item_id: l.item_id, qty: l.qty, option_ids: l.option_ids, note: l.note || null })),
             location,
         },
@@ -135,8 +157,10 @@ const send = async () => {
             // Stay put on a refusal; the order page itself opens at the top.
             preserveScroll: (page) => Object.keys(page.props.errors ?? {}).length > 0,
             onStart: () => (sending.value = true),
-            onError: (errors) =>
-                (error.value = errors.order ?? errors.location ?? Object.values(errors)[0] ?? 'Pesanan belum terkirim. Coba kirim lagi.'),
+            onError: (errors) => {
+                guestErrors.value = { name: errors['guest.name'], phone: errors['guest.phone'] ?? errors.guest };
+                error.value = errors.order ?? errors.location ?? Object.values(errors)[0] ?? 'Pesanan belum terkirim. Coba kirim lagi.';
+            },
             onFinish: () => {
                 sending.value = false;
                 offInvalid();
@@ -361,7 +385,27 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
                     sebelum dimasak.
                     <template v-if="nearby">Saat mengirim, HP meminta izin lokasi untuk memastikan Anda berada di {{ outlet.name }}.</template>
                 </p>
-                <p v-if="error" class="error" role="alert">{{ error }}</p>
+                <div v-if="cart.lines.length" class="guest-form">
+                    <p class="field-title">Data pemesan</p>
+                    <label class="field">
+                        <span>Nama</span>
+                        <input v-model="guest.name" type="text" autocomplete="name" maxlength="60" placeholder="Nama Anda" />
+                        <small v-if="guestErrors.name" class="error">{{ guestErrors.name }}</small>
+                    </label>
+                    <label class="field">
+                        <span>Nomor HP (WhatsApp)</span>
+                        <input v-model="guest.phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="0812 3456 7890" />
+                        <small v-if="guestErrors.phone" class="error">{{ guestErrors.phone }}</small>
+                    </label>
+                    <label class="consent">
+                        <input v-model="guest.consent" type="checkbox" />
+                        <span>Saya mau menerima info promo {{ outlet.brand ?? outlet.name }} lewat WhatsApp.</span>
+                    </label>
+                    <small class="privacy"
+                        >Nama dan nomor HP dipakai untuk pesanan ini dan disimpan sebagai data pelanggan {{ outlet.brand ?? outlet.name }}.</small
+                    >
+                </div>
+                <p v-if="error && !guestErrors.name && !guestErrors.phone" class="error" role="alert">{{ error }}</p>
                 <button type="button" class="cta wide" :disabled="sending || locating || !cart.lines.length" @click="send">
                     {{ locating ? 'Memeriksa lokasi…' : sending ? 'Mengirim…' : 'Kirim pesanan' }}
                 </button>
@@ -666,6 +710,44 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
 }
 
 /* Sheets */
+.guest-form {
+    display: grid;
+    gap: 10px;
+    margin: 14px 0 6px;
+}
+.field-title {
+    font-weight: 700;
+    margin: 0;
+}
+.field {
+    display: grid;
+    gap: 4px;
+}
+.field span {
+    font-size: 13px;
+    opacity: 0.8;
+}
+.field input {
+    border: 1px solid currentColor;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 16px;
+    background: transparent;
+    color: inherit;
+}
+.consent {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    font-size: 14px;
+}
+.consent input {
+    margin-top: 3px;
+}
+.privacy {
+    font-size: 12px;
+    opacity: 0.7;
+}
 .sheet-back {
     position: fixed;
     inset: 0;

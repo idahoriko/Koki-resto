@@ -99,7 +99,7 @@ describe('unavailable until reopened', function () {
         expect(MenuItem::withoutTenancy()->find($this->sirloin->id)->isSoldOut())->toBeTrue();
 
         $table = makeDiningTable($this->t);
-        $this->post("/m/{$table->qr_code}/pesan", ['client_ref' => (string) Str::uuid(), 'lines' => [['item_id' => $this->sirloin->id, 'qty' => 1]]])
+        $this->post("/m/{$table->qr_code}/pesan", ['guest' => ['name' => 'Tamu', 'phone' => '081200000001'], 'client_ref' => (string) Str::uuid(), 'lines' => [['item_id' => $this->sirloin->id, 'qty' => 1]]])
             ->assertSessionHasErrors();
 
         ($this->boss)()->post("/staf/kelola/menu/{$this->sirloin->id}/kosong", ['kosong' => false])

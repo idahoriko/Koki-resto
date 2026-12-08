@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import ConnectionBanner from '@/components/staf/ConnectionBanner.vue';
+import GuestProfile, { type Choice, type Profile } from '@/components/staf/GuestProfile.vue';
 import { useLiveScreen } from '@/composables/useLiveScreen';
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { Head, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 
 type Line = { id: number; name: string; qty: number; options: string[]; note: string | null; unit: number };
-type Waiting = { id: number; table: string; placed_at: string; time: string; total: number; lines: Line[] };
+type Guest = Profile & { name: string; phone: string | null; visits: number };
+type Waiting = { id: number; table: string; placed_at: string; time: string; total: number; customer: Guest | null; lines: Line[] };
 type Recent = {
     id: number;
     table: string;
@@ -20,6 +22,7 @@ type Recent = {
     dishes: number;
     kitchen_cancelled: string[];
     billed: { id: number; name: string; qty: number }[];
+    customer: Guest | null;
 };
 
 const props = defineProps<{
@@ -27,6 +30,7 @@ const props = defineProps<{
     staff: string;
     ordering: boolean;
     reasons: string[];
+    profileChoices: { age_groups: Choice[]; genders: Choice[]; types: Choice[] };
     voidReasons: string[];
     managers: { id: number; name: string }[];
     waiting: Waiting[];
@@ -141,10 +145,23 @@ const changed = (o: Waiting) => o.lines.some((l) => qtyOf(o, l) !== l.qty);
 const totalOf = (o: Waiting) => o.lines.reduce((sum, l) => sum + l.unit * qtyOf(o, l), 0);
 const empty = (o: Waiting) => o.lines.every((l) => qtyOf(o, l) === 0);
 
+// The guest's details for CRM, per order; kept while the list refreshes.
+const profiles = reactive<Record<number, Profile>>({});
+const openProfile = ref<number | null>(null);
+const toggleProfile = (o: { id: number; customer: Guest | null }) => {
+    if (openProfile.value === o.id || !o.customer) return (openProfile.value = null);
+    const g = o.customer;
+    profiles[o.id] ??= { age_group: g.age_group, gender: g.gender, customer_type: g.customer_type, notes: g.notes };
+    openProfile.value = o.id;
+};
+const guestLine = (g: Guest) => [g.phone, g.visits ? `${g.visits}× pesan sebelumnya` : 'Tamu baru'].filter(Boolean).join(' · ');
+
 const busy = ref<number | null>(null);
 const errors = reactive<Record<number, string>>({});
 const done = (id: number) => {
     delete edits[id];
+    delete profiles[id];
+    if (openProfile.value === id) openProfile.value = null;
     delete errors[id];
     if (rejecting.value === id) rejecting.value = null;
 };
@@ -154,7 +171,21 @@ const confirm = (o: Waiting) => {
     const lines = o.lines.filter((l) => qtyOf(o, l) !== l.qty).map((l) => ({ id: l.id, qty: qtyOf(o, l) }));
     router.post(
         route('staf.orders.confirm', o.id),
-        { lines },
+        { lines, customer: profiles[o.id] ?? null },
+        {
+            preserveScroll: true,
+            onSuccess: () => done(o.id),
+            onError: (e) => (errors[o.id] = Object.values(e)[0] ?? 'Belum tersimpan. Coba lagi.'),
+            onFinish: () => (busy.value = null),
+        },
+    );
+};
+
+const saveProfile = (o: Recent) => {
+    busy.value = o.id;
+    router.post(
+        route('staf.orders.customer', o.id),
+        { customer: profiles[o.id] },
         {
             preserveScroll: true,
             onSuccess: () => done(o.id),
@@ -261,6 +292,16 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                         <strong class="table">{{ o.table }}</strong>
                         <span class="age">{{ o.time }} · {{ waited(o) ? `${waited(o)} menit` : 'baru saja' }}</span>
                     </header>
+                    <div v-if="o.customer" class="guest">
+                        <div>
+                            <b>{{ o.customer.name }}</b>
+                            <small>{{ guestLine(o.customer) }}</small>
+                        </div>
+                        <button type="button" class="ghost small" @click="toggleProfile(o)">
+                            {{ openProfile === o.id ? 'Tutup' : 'Data tamu' }}
+                        </button>
+                    </div>
+                    <GuestProfile v-if="o.customer && openProfile === o.id && profiles[o.id]" v-model="profiles[o.id]" :choices="profileChoices" />
                     <ul class="lines">
                         <li v-for="l in o.lines" :key="l.id" :class="{ removed: qtyOf(o, l) === 0 }">
                             <div class="line-main">
@@ -325,9 +366,19 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                 <li v-for="o in recent" :key="o.id">
                     <div class="line-main">
                         <b>{{ o.table }} · {{ o.time }}</b>
+                        <small v-if="o.customer">{{ o.customer.name }} · {{ guestLine(o.customer) }}</small>
                         <small>{{ o.summary }}</small>
                         <small v-if="o.status === 'rejected' && o.reason" class="line-note">Alasan: {{ o.reason }}</small>
                         <small v-for="(c, n) in o.kitchen_cancelled" :key="n" class="line-note bad-note">Dibatalkan dapur: {{ c }}</small>
+                        <button v-if="o.customer && openProfile !== o.id" type="button" class="void-link" @click="toggleProfile(o)">Data tamu</button>
+                        <template v-if="o.customer && openProfile === o.id && profiles[o.id]">
+                            <GuestProfile v-model="profiles[o.id]" :choices="profileChoices" />
+                            <p v-if="errors[o.id]" class="err" role="alert">{{ errors[o.id] }}</p>
+                            <span class="profile-actions">
+                                <button type="button" class="ghost small" @click="openProfile = null">Batal</button>
+                                <button type="button" class="btn small" :disabled="busy === o.id" @click="saveProfile(o)">Simpan data tamu</button>
+                            </span>
+                        </template>
                         <span v-if="o.billed.length" class="billed">
                             <button v-for="b in o.billed" :key="b.id" type="button" class="void-link" @click="startVoid(o.table, b)">
                                 Batalkan {{ b.name }} di tagihan
@@ -544,6 +595,30 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
 .reject {
     display: grid;
     gap: 8px;
+}
+.guest {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--line) 35%, transparent);
+}
+.guest div {
+    display: grid;
+}
+.guest small {
+    color: var(--muted);
+}
+.small {
+    padding: 6px 10px;
+    font-size: 13px;
+}
+.profile-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 6px;
 }
 .actions {
     display: grid;

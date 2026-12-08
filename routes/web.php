@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\CancellationReportController;
+use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerMenuController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeviceController;
@@ -82,6 +83,7 @@ Route::prefix('staf')->name('staf.')->group(function () {
             // Service station (POS P3): guest orders from the QR, confirmed or refused at the table; dishes sold out today.
             Route::get('pesanan', [StaffGuestOrderController::class, 'index'])->name('orders.index');
             Route::post('pesanan/{order}/konfirmasi', [StaffGuestOrderController::class, 'confirm'])->whereNumber('order')->name('orders.confirm');
+            Route::post('pesanan/{order}/pelanggan', [StaffGuestOrderController::class, 'customerProfile'])->whereNumber('order')->name('orders.customer');
             Route::post('pesanan/{order}/tolak', [StaffGuestOrderController::class, 'reject'])->whereNumber('order')->name('orders.reject');
             Route::post('pesanan/baris/{line}/batal-kasir', [StaffGuestOrderController::class, 'voidLine'])->whereNumber('line')->name('orders.void');
             Route::post('menu/{item}/habis', [StaffGuestOrderController::class, 'soldOut'])->whereNumber('item')->name('menu.soldout');
@@ -114,6 +116,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('pembatalan', [CancellationReportController::class, 'index'])->name('cancellations.index');
     Route::get('pembatalan/unduh', [CancellationReportController::class, 'download'])->name('cancellations.download');
     Route::get('layanan', [TableServiceReportController::class, 'index'])->name('table-service.index');
+    Route::get('pelanggan', [CustomerController::class, 'index'])->name('customers.index');
+    Route::get('pelanggan/unduh', [CustomerController::class, 'download'])->name('customers.download');
 });
 
 // Restaurant POS: menu and tables copied from each outlet's Odoo restaurant cashier, and the QR stickers.
