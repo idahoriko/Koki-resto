@@ -62,11 +62,12 @@ class MenuChangeWriter implements SubmissionWriter
             return (int) $found[0]['id'];
         }
 
-        // The choices of the dish it was modelled on, as no-variant attribute lines; their extra prices follow below.
+        // The choices of the dish it was modelled on, as no-variant attribute lines; their extra prices and the order
+        // guests pick from (Rare to Well Done) follow below.
         $source = (int) ($submission->payload['like']['odoo_template_id'] ?? 0);
         $lines = $source ? $odoo->searchRead('product.template.attribute.line', [['product_tmpl_id', '=', $source]], ['attribute_id', 'value_ids'], 0, $ctx) : [];
-        $extras = $source ? $odoo->searchRead('product.template.attribute.value', [['product_tmpl_id', '=', $source], ['price_extra', '!=', 0.0]],
-            ['product_attribute_value_id', 'price_extra'], 0, $ctx) : [];
+        $choices = $source ? $odoo->searchRead('product.template.attribute.value', [['product_tmpl_id', '=', $source]],
+            ['product_attribute_value_id', 'price_extra', 'sequence'], 0, $ctx) : [];
 
         $id = $odoo->create('product.template', [
             ...$this->fields($values),
@@ -83,12 +84,16 @@ class MenuChangeWriter implements SubmissionWriter
             ]], $lines),
         ], $ctx);
 
-        foreach ($extras as $extra) {
-            $value = $odoo->searchRead('product.template.attribute.value', [
-                ['product_tmpl_id', '=', $id], ['product_attribute_value_id', '=', self::id($extra['product_attribute_value_id'])],
-            ], ['id'], 1, $ctx)[0] ?? null;
+        foreach ($choices as $choice) {
+            $copy = array_filter([
+                'price_extra' => (float) ($choice['price_extra'] ?? 0) ?: null,
+                'sequence' => isset($choice['sequence']) ? (int) $choice['sequence'] : null,
+            ], fn ($v) => $v !== null);
+            $value = $copy ? ($odoo->searchRead('product.template.attribute.value', [
+                ['product_tmpl_id', '=', $id], ['product_attribute_value_id', '=', self::id($choice['product_attribute_value_id'])],
+            ], ['id'], 1, $ctx)[0] ?? null) : null;
             if ($value) {
-                $odoo->call('product.template.attribute.value', 'write', [(int) $value['id']], ['vals' => ['price_extra' => (float) $extra['price_extra']], 'context' => $ctx]);
+                $odoo->call('product.template.attribute.value', 'write', [(int) $value['id']], ['vals' => $copy, 'context' => $ctx]);
             }
         }
 

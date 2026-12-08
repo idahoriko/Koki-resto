@@ -27,8 +27,8 @@ beforeEach(function () {
         12 => ['id' => 12, 'product_tmpl_id' => [754, 'Sirloin Wagyu'], 'attribute_id' => [13, 'Ukuran'], 'value_ids' => [40, 41]],
     ];
     $this->odoo->records['product.template.attribute.value'] = [
-        101 => ['id' => 101, 'product_tmpl_id' => [754, 'Sirloin Wagyu'], 'attribute_line_id' => [11, 'Kematangan'], 'product_attribute_value_id' => [30, 'Medium'], 'price_extra' => 0.0],
-        102 => ['id' => 102, 'product_tmpl_id' => [754, 'Sirloin Wagyu'], 'attribute_line_id' => [11, 'Kematangan'], 'product_attribute_value_id' => [31, 'Well Done'], 'price_extra' => 0.0],
+        101 => ['id' => 101, 'product_tmpl_id' => [754, 'Sirloin Wagyu'], 'attribute_line_id' => [11, 'Kematangan'], 'product_attribute_value_id' => [30, 'Medium'], 'price_extra' => 0.0, 'sequence' => 1],
+        102 => ['id' => 102, 'product_tmpl_id' => [754, 'Sirloin Wagyu'], 'attribute_line_id' => [11, 'Kematangan'], 'product_attribute_value_id' => [31, 'Well Done'], 'price_extra' => 0.0, 'sequence' => 0],
         103 => ['id' => 103, 'product_tmpl_id' => [754, 'Sirloin Wagyu'], 'attribute_line_id' => [12, 'Ukuran'], 'product_attribute_value_id' => [40, 'Small'], 'price_extra' => 0.0],
         104 => ['id' => 104, 'product_tmpl_id' => [754, 'Sirloin Wagyu'], 'attribute_line_id' => [12, 'Ukuran'], 'product_attribute_value_id' => [41, 'Reguler'], 'price_extra' => 23000.0],
     ];
@@ -213,9 +213,10 @@ describe('changes back office approves first', function () {
             'pos_categ_ids' => [[6, 0, [5]]], 'taxes_id' => [[6, 0, [1]]], 'description_sale' => 'Wagyu bagian striploin.'])
             ->and($new['description'])->toContain("APP:{$change->id}")
             ->and($new['attribute_line_ids'])->toBe([[0, 0, ['attribute_id' => 8, 'value_ids' => [[6, 0, [30, 31]]]]], [0, 0, ['attribute_id' => 13, 'value_ids' => [[6, 0, [40, 41]]]]]]);
-        // The Reguler size costs the same extra as on the dish it was copied from.
-        expect(collect($this->odoo->records['product.template.attribute.value'])->where('product_tmpl_id', $new['id'])->firstWhere('product_attribute_value_id', 41)['price_extra'])
-            ->toBe(23000.0)
+        // The Reguler size costs the same extra as on the dish it was copied from, and the choices keep its order.
+        $values = collect($this->odoo->records['product.template.attribute.value'])->where('product_tmpl_id', $new['id'])->keyBy('product_attribute_value_id');
+        expect($values[41]['price_extra'])->toBe(23000.0)
+            ->and([$values[30]['sequence'], $values[31]['sequence']])->toBe([1, 0])
             ->and(collect($this->odoo->records['product.pricelist.item'])->firstWhere('product_tmpl_id', $new['id']))->toMatchArray(['fixed_price' => 215000, 'applied_on' => '1_product']);
 
         $change->forceFill(['status' => SubmissionStatus::Failed])->save();
