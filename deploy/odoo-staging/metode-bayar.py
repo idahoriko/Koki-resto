@@ -1,4 +1,4 @@
-# Metode bayar kasir Obonk Solo: QRIS dan Akun Saldo, di samping Tunai. Aman diulang.
+# Metode bayar kasir Obonk Solo: Tunai (jurnal kas perusahaan POS kasir), QRIS, dan Akun Saldo. Aman diulang.
 #
 #   ssh root@<vps> 'docker exec -i koki-odoo odoo shell -d koki_staging --no-http' < deploy/odoo-staging/metode-bayar.py
 #   ssh root@<vps> 'docker exec -i -e JALANKAN=1 koki-odoo odoo shell -d koki_staging --no-http' < deploy/odoo-staging/metode-bayar.py
@@ -26,7 +26,19 @@ if not journal:
     journal = Journal.create({'name': 'QRIS', 'code': 'QRIS', 'type': 'bank', 'company_id': company.id})
     print('jurnal dibuat: QRIS')
 
-wanted = [('QRIS', journal.id, 'bank'), ('Akun Saldo', False, 'pay_later')]
+# Tunai must use a cash journal of the cashier's own company: with the parent's (PT Koki) the cashier cannot write
+# the cash statement and every cash payment fails (Access Error on account.bank.statement, 8 Des 2026). Odoo only
+# lets the journal change with no open session of the cashier.
+cash = Journal.search([('code', '=', 'TUNAI'), ('company_id', '=', company.id)], limit=1)
+if not cash:
+    cash = Journal.create({'name': 'Tunai', 'code': 'TUNAI', 'type': 'cash', 'company_id': company.id})
+    print('jurnal dibuat: Tunai')
+
+wanted = [('Tunai', cash.id, 'cash'), ('QRIS', journal.id, 'bank'), ('Akun Saldo', False, 'pay_later')]
+if config.current_session_id:
+    tunai = Method.search([('name', '=', 'Tunai'), ('company_id', '=', company.id)], limit=1)
+    if tunai.journal_id != cash:
+        raise SystemExit(f'Sesi {config.current_session_id.name} masih terbuka: tutup dulu agar Tunai bisa pindah ke jurnal {company.name}.')
 methods = env['pos.payment.method']
 for name, journal_id, kind in wanted:
     method = Method.search([('name', '=', name), ('company_id', '=', company.id)], limit=1)
