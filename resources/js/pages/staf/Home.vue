@@ -73,6 +73,10 @@ function drop(item: OutboxItem) {
                 <i class="ic">M</i>
                 <div><b>Minta barang</b><span>Ajukan ke purchasing</span></div>
             </Link>
+            <Link v-if="canManage" :href="route('staf.menu.manage')" class="bigbtn">
+                <i class="ic">MN</i>
+                <div><b>Kelola menu</b><span>Menu kosong, harga, menu baru</span></div>
+            </Link>
             <Link v-if="canManage" :href="route('staf.tables.index')" class="bigbtn">
                 <i class="ic">MJ</i>
                 <div><b>Kelola meja</b><span>Tambah meja, ubah kursi, kartu QR</span></div>

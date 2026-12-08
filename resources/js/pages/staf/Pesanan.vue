@@ -31,7 +31,7 @@ const props = defineProps<{
     managers: { id: number; name: string }[];
     waiting: Waiting[];
     recent: Recent[];
-    menu: { id: number; name: string; items: { id: number; name: string; sold_out: boolean }[] }[];
+    menu: { id: number; name: string; items: { id: number; name: string; sold_out: boolean; unavailable: boolean }[] }[];
 }>();
 
 const tab = ref<'baru' | 'selesai' | 'habis'>('baru');
@@ -351,7 +351,8 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                 <ul class="soldout">
                     <li v-for="i in c.items" :key="i.id">
                         <span :class="{ out: i.sold_out }">{{ i.name }}</span>
-                        <button type="button" class="chip" :aria-pressed="i.sold_out" @click="toggleSoldOut(i)">
+                        <span v-if="i.unavailable" class="chip" title="Dikosongkan kepala outlet">Kosong</span>
+                        <button v-else type="button" class="chip" :aria-pressed="i.sold_out" @click="toggleSoldOut(i)">
                             {{ i.sold_out ? 'Habis' : 'Tersedia' }}
                         </button>
                     </li>

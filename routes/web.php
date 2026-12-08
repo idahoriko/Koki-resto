@@ -12,6 +12,7 @@ use App\Http\Controllers\OutletStaffController;
 use App\Http\Controllers\Staff\GuestOrderController as StaffGuestOrderController;
 use App\Http\Controllers\Staff\HomeController;
 use App\Http\Controllers\Staff\KitchenDisplayController;
+use App\Http\Controllers\Staff\MenuManageController;
 use App\Http\Controllers\Staff\PairingController;
 use App\Http\Controllers\Staff\PurchaseRequestController;
 use App\Http\Controllers\Staff\ReceiptController;
@@ -94,6 +95,12 @@ Route::prefix('staf')->name('staf.')->group(function () {
             Route::post('kelola/meja', [TableManageController::class, 'store'])->name('tables.store');
             Route::put('kelola/meja/{table}', [TableManageController::class, 'update'])->whereNumber('table')->name('tables.update');
             Route::post('kelola/meja/{table}/nonaktif', [TableManageController::class, 'deactivate'])->whereNumber('table')->name('tables.deactivate');
+            // The outlet's manager: the menu in the Odoo cashier (new dishes, prices and removals wait for back office).
+            Route::get('kelola/menu', [MenuManageController::class, 'index'])->name('menu.manage');
+            Route::post('kelola/menu', [MenuManageController::class, 'store'])->name('menu.store');
+            Route::put('kelola/menu/{item}', [MenuManageController::class, 'update'])->whereNumber('item')->name('menu.update');
+            Route::post('kelola/menu/{item}/kosong', [MenuManageController::class, 'unavailable'])->whereNumber('item')->name('menu.unavailable');
+            Route::post('kelola/menu/{item}/hapus', [MenuManageController::class, 'archive'])->whereNumber('item')->name('menu.archive');
         });
     });
 });

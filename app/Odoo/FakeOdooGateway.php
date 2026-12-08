@@ -105,6 +105,20 @@ class FakeOdooGateway implements OdooGateway
         $name = $prefix.str_pad((string) $id, 5, '0', STR_PAD_LEFT);
         $this->records[$model][$id] = ['id' => $id] + $values + ['name' => $name, 'reference' => $name, 'state' => 'draft'];
 
+        // Like Odoo, a product's attribute lines bring one product.template.attribute.value per value, without extras.
+        if ($model === 'product.template') {
+            foreach ($values['attribute_line_ids'] ?? [] as [, , $line]) {
+                $valueIds = $line['value_ids'][0][2] ?? [];
+                $lineId = $this->create('product.template.attribute.line', ['product_tmpl_id' => $id, 'attribute_id' => $line['attribute_id'], 'value_ids' => $valueIds], $context);
+                foreach ($valueIds as $valueId) {
+                    $this->create('product.template.attribute.value', [
+                        'product_tmpl_id' => $id, 'attribute_line_id' => $lineId, 'attribute_id' => $line['attribute_id'],
+                        'product_attribute_value_id' => $valueId, 'price_extra' => 0.0,
+                    ], $context);
+                }
+            }
+        }
+
         return $id;
     }
 

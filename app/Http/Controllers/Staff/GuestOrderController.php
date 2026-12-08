@@ -90,7 +90,7 @@ class GuestOrderController extends Controller
                 ->map(fn (MenuCategory $c) => [
                     'id' => $c->id,
                     'name' => $c->name,
-                    'items' => $menu[$c->id]->map(fn (MenuItem $i) => ['id' => $i->id, 'name' => $i->name, 'sold_out' => $i->isSoldOut()])->values(),
+                    'items' => $menu[$c->id]->map(fn (MenuItem $i) => ['id' => $i->id, 'name' => $i->name, 'sold_out' => $i->isSoldOut(), 'unavailable' => $i->isUnavailable()])->values(),
                 ]),
         ]);
     }
@@ -169,6 +169,10 @@ class GuestOrderController extends Controller
         $soldOut = $request->validate(['sold_out' => ['required', 'boolean']])['sold_out'];
         $device = $request->attributes->get('device');
         $menuItem = MenuItem::where('outlet_id', $device->outlet_id)->findOrFail($item);
+        // Made unavailable by the outlet's manager: only they reopen it (Kelola menu).
+        if ($menuItem->isUnavailable()) {
+            return back()->with('notice', "{$menuItem->name} dikosongkan kepala outlet. Buka lagi dari Kelola menu.");
+        }
 
         $menuItem->update(['sold_out_until' => $soldOut ? now(config('app.display_timezone'))->endOfDay()->utc() : null]);
 

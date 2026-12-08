@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * options: no-variant attributes [{attribute_id, name, display_type, values: [{id, name, price_extra, display_extra}]}],
  * value ids being Odoo product.template.attribute.value ids for the order line.
  * sold_out_until: the service station marked it sold out, until the end of that day (local time).
+ * unavailable_at/_by: the outlet's manager made it unavailable until they reopen it (Kelola menu).
  */
 class MenuItem extends Model
 {
@@ -24,7 +25,7 @@ class MenuItem extends Model
 
     protected $fillable = [
         'tenant_id', 'outlet_id', 'menu_category_id', 'odoo_product_id', 'odoo_template_id', 'name', 'description',
-        'price', 'display_price', 'taxes', 'options', 'sequence', 'active', 'sold_out_until', 'synced_at',
+        'price', 'display_price', 'taxes', 'options', 'sequence', 'active', 'sold_out_until', 'unavailable_at', 'unavailable_by', 'synced_at',
     ];
 
     protected function casts(): array
@@ -39,13 +40,21 @@ class MenuItem extends Model
             'sequence' => 'integer',
             'active' => 'boolean',
             'sold_out_until' => 'datetime',
+            'unavailable_at' => 'datetime',
+            'unavailable_by' => 'integer',
             'synced_at' => 'datetime',
         ];
     }
 
+    /** Guests cannot order it: sold out for today, or unavailable until the manager reopens it. */
     public function isSoldOut(): bool
     {
-        return (bool) $this->sold_out_until?->isFuture();
+        return $this->isUnavailable() || (bool) $this->sold_out_until?->isFuture();
+    }
+
+    public function isUnavailable(): bool
+    {
+        return $this->unavailable_at !== null;
     }
 
     public function outlet(): BelongsTo

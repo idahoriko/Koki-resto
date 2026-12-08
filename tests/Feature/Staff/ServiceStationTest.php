@@ -67,7 +67,7 @@ it('opens on the orders waiting for the service station after the PIN', function
             ->missing('waiting.0.distance_m')
             ->has('recent', 0)
             ->has('menu', 1)
-            ->where('menu.0.items.1', ['id' => $this->tea->id, 'name' => 'Teh Manis Es', 'sold_out' => false]));
+            ->where('menu.0.items.1', ['id' => $this->tea->id, 'name' => 'Teh Manis Es', 'sold_out' => false, 'unavailable' => false]));
 });
 
 it('stays signed in through a shift and is not locked after each decision', function () {

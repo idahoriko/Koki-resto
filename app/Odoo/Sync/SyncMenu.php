@@ -307,11 +307,19 @@ class SyncMenu
     }
 
     /** The price as the cashier shows it: with tax ('total') or without ('subtotal'). */
-    private static function shown(float $amount, array $taxes, bool $taxIncluded): float
+    public static function shown(float $amount, array $taxes, bool $taxIncluded): float
     {
         $rate = fn (bool $included) => array_sum(array_map(fn ($t) => $t['included'] === $included ? $t['amount'] / 100 : 0, $taxes));
 
         return $taxIncluded ? $amount * (1 + $rate(false)) : $amount / (1 + $rate(true));
+    }
+
+    /** The price before tax (as the pricelist keeps it) behind a price shown on the menu: shown()'s inverse. */
+    public static function beforeTax(float $shown, array $taxes, bool $taxIncluded): float
+    {
+        $rate = fn (bool $included) => array_sum(array_map(fn ($t) => $t['included'] === $included ? $t['amount'] / 100 : 0, $taxes));
+
+        return $taxIncluded ? $shown / (1 + $rate(false)) : $shown * (1 + $rate(true));
     }
 
     /**

@@ -50,6 +50,10 @@ class ApprovalController extends Controller
         Gate::authorize('decide-submissions');
 
         $changes = [];
+        // Named on the note the menu change leaves on the Odoo product.
+        if ($submission->type === SubmissionType::MenuChange) {
+            $changes = ['approved_by' => $request->user()->name];
+        }
         if ($submission->type === SubmissionType::PurchaseRequest) {
             $supplier = $this->supplierFor($request, $submission);
             $changes = ['odoo_partner_id' => $supplier->odoo_partner_id, 'supplier_name' => $supplier->name];
@@ -145,6 +149,7 @@ class ApprovalController extends Controller
                     isset($p['estimated_value']) ? ['Perkiraan nilai', self::rupiah((int) $p['estimated_value'])] : null,
                 ])),
             ],
+            SubmissionType::MenuChange => $this->menuChange($p, $s),
             // Held only when recorded before an approved count (RecordSubmission).
             SubmissionType::Receipt => [
                 'Penerimaan '.($p['origin'] ?? $p['picking_name'] ?? ''),
@@ -165,6 +170,7 @@ class ApprovalController extends Controller
                 SubmissionType::PurchaseRequest => 'Minta barang',
                 SubmissionType::StockCount => 'Hitung stok',
                 SubmissionType::Receipt => 'Terima barang',
+                SubmissionType::MenuChange => 'Menu',
             },
             'title' => $title,
             'value' => $value,
@@ -206,6 +212,42 @@ class ApprovalController extends Controller
                 'flagged' => $l['flagged'] ?? false,
             ])->sortByDesc(fn ($l) => abs($l['value'] ?? 0))->values()->all() : null,
         ];
+    }
+
+    /**
+     * A menu change from the outlet's manager (Staff\MenuManageController): what changes, at which price as the menu
+     * shows it, and who asked.
+     *
+     * @return array{0: string, 1: null, 2: list<array{0: string, 1: string}>}
+     */
+    private function menuChange(array $p, Submission $s): array
+    {
+        $shown = ['Harga tampil', ($p['tax_included'] ?? false) ? 'termasuk pajak' : 'sebelum pajak'];
+        $asked = ['Diminta', $s->staffMember?->name ?? $p['requested_by'] ?? '-'];
+
+        return match ($p['action']) {
+            'create' => ['Menu baru · '.$p['name'], null, [
+                ['Kategori', $p['category'] ?? '-'],
+                ['Harga di menu', self::rupiah((int) ($p['values']['display_price'] ?? 0))],
+                $shown,
+                ['Pilihan', isset($p['like']['name']) ? 'sama seperti '.$p['like']['name'] : 'tanpa pilihan'],
+                ['Deskripsi', $p['values']['description'] ?? '-'],
+                $asked,
+            ]],
+            'archive' => ['Hapus menu · '.$p['name'], null, [
+                ['Akibat', 'Diarsipkan di Odoo: hilang dari kasir dan halaman tamu'],
+                $asked,
+            ]],
+            default => [
+                (count($p['changes'] ?? []) === 1 && ($p['changes'][0]['field'] ?? null) === 'price' ? 'Harga ' : 'Ubah ').$p['name'],
+                null,
+                [
+                    ...array_map(fn ($c) => [$c['label'], "{$c['before']} → {$c['after']}"], $p['changes'] ?? []),
+                    ...(isset($p['values']['price']) ? [$shown] : []),
+                    $asked,
+                ],
+            ],
+        };
     }
 
     private static function rupiah(int $n): string
