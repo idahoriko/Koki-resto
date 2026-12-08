@@ -50,4 +50,10 @@ class Submission extends Model
     {
         return $this->belongsTo(StaffMember::class);
     }
+
+    /** The back office user who recorded it, when it did not come from a staff device. */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
 }

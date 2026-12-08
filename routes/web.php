@@ -120,8 +120,16 @@ Route::middleware(['auth'])->group(function () {
     Route::get('menu', [MenuController::class, 'index'])->name('menu.index');
     Route::patch('menu/kategori/{menuCategory}', [MenuController::class, 'station'])->name('menu.station');
     Route::post('menu/sinkron', [MenuController::class, 'sync'])->name('menu.sync');
+    // Back office keeps the menu and tables too, sent to the Odoo cashier at once (it approves the manager's changes).
+    Route::post('menu/{outlet}/baru', [MenuController::class, 'store'])->whereNumber('outlet')->name('menu.store');
+    Route::put('menu/item/{menuItem}', [MenuController::class, 'update'])->name('menu.update');
+    Route::post('menu/item/{menuItem}/kosong', [MenuController::class, 'unavailable'])->name('menu.unavailable');
+    Route::post('menu/item/{menuItem}/hapus', [MenuController::class, 'archive'])->name('menu.archive');
     Route::get('meja', [DiningTableController::class, 'index'])->name('tables.index');
     Route::get('meja/cetak', [DiningTableController::class, 'print'])->name('tables.print');
+    Route::post('meja/{outlet}/tambah', [DiningTableController::class, 'store'])->whereNumber('outlet')->name('tables.store');
+    Route::put('meja/{diningTable}', [DiningTableController::class, 'update'])->whereNumber('diningTable')->name('tables.update');
+    Route::post('meja/{diningTable}/nonaktif', [DiningTableController::class, 'deactivate'])->whereNumber('diningTable')->name('tables.deactivate');
     Route::post('meja/{diningTable}/ganti-kode', [DiningTableController::class, 'regenerate'])->name('tables.regenerate');
     Route::patch('meja/pesan-qr/{outlet}', [DiningTableController::class, 'ordering'])->name('tables.ordering');
     Route::patch('meja/lokasi/{outlet}', [DiningTableController::class, 'location'])->name('tables.location');

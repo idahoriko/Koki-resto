@@ -2,17 +2,14 @@
 
 namespace App\Http\Controllers\Staff\Concerns;
 
-use App\Jobs\PushSubmissionToOdoo;
+use App\Models\Outlet;
 use App\Models\StaffMember;
-use App\Models\Submission;
-use App\Submissions\SubmissionStatus;
-use App\Submissions\SubmissionType;
+use App\Ordering\ChangedBy;
 use Illuminate\Http\Request;
 
 /**
- * Staff screens only the outlet's manager (staff role lead) may open: keeping the tables and the menu. A change that
- * reaches Odoo is a Submission like any input from a device, carrying the form's client_ref so a double tap or a
- * resend records it once.
+ * Staff screens only the outlet's manager (staff role lead) may open: keeping the tables and the menu of the device's
+ * outlet. The rules are shared with back office (App\Ordering\MenuEditor and TableEditor).
  */
 trait ManagesOutlet
 {
@@ -24,27 +21,15 @@ trait ManagesOutlet
         return $staff;
     }
 
-    /** The change already recorded for this form, if it was sent before. */
-    protected function sentBefore(string $clientRef): ?Submission
+    /** The manager, as who asks for a change. */
+    protected function changedBy(Request $request): ChangedBy
     {
-        return Submission::where('client_ref', $clientRef)->first();
+        return ChangedBy::manager($this->manager($request));
     }
 
-    protected function queue(Request $request, StaffMember $staff, SubmissionType $type, string $clientRef, array $payload, bool $held = false): Submission
+    /** The outlet of the device: never one sent by the browser. */
+    protected function outlet(Request $request): Outlet
     {
-        $submission = Submission::create([
-            'outlet_id' => $request->attributes->get('device')->outlet_id,
-            'staff_member_id' => $staff->id,
-            'type' => $type,
-            'status' => $held ? SubmissionStatus::Held : SubmissionStatus::Pending,
-            'client_ref' => $clientRef,
-            'payload' => [...$payload, 'requested_by' => $staff->name],
-            'recorded_at' => now(),
-        ]);
-        if (! $held) {
-            PushSubmissionToOdoo::dispatch($submission->id);
-        }
-
-        return $submission;
+        return $request->attributes->get('device')->outlet;
     }
 }

@@ -3,12 +3,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { newClientRef } from '@/lib/clientRef';
 import { positionMessage, readPosition } from '@/lib/position';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 
 type Table = { id: number; label: string; number: number; floor_name: string; seats: number; active: boolean; qr_url: string };
+type Change = { id: string; title: string; who: string | null; at: string; status: { key: string; label: string } };
 
 const props = defineProps<{
     outlets: { id: number; name: string }[];
@@ -17,6 +19,11 @@ const props = defineProps<{
     tables: Table[];
     lastSync: { at: string; warnings: string[] } | null;
     canManage: boolean;
+    ready: boolean;
+    totals: { tables: number; seats: number };
+    nextNumber: number;
+    maxSeats: number;
+    changes: Change[];
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Meja & QR', href: '/meja' }];
@@ -58,6 +65,51 @@ const useHere = async () => {
 };
 const mapUrl = computed(() => (props.outlet?.coordinates ? `https://www.google.com/maps?q=${encodeURIComponent(props.outlet.coordinates)}` : null));
 
+// Tables and seats: each change goes to the floor plan of the Odoo cashier at once; a new table gets its QR once copied.
+const busy = ref(false);
+const errors = ref<Record<string, string>>({});
+const done = { preserveScroll: true, onFinish: () => (busy.value = false), onError: (e: Record<string, string>) => (errors.value = e) };
+const start = () => {
+    busy.value = true;
+    errors.value = {};
+};
+const add = reactive({ open: false, number: '' as number | string, seats: 4 as number | string, ref: newClientRef() });
+const openAdd = () => {
+    editing.value = null;
+    errors.value = {};
+    Object.assign(add, { open: true, number: props.nextNumber, seats: 4, ref: newClientRef() });
+};
+const sendAdd = () => {
+    if (!props.outlet) return;
+    start();
+    router.post(
+        route('tables.store', props.outlet.id),
+        { client_ref: add.ref, number: Number(add.number), seats: Number(add.seats) },
+        { ...done, onSuccess: () => (add.open = false) },
+    );
+};
+const editing = ref<{ table: Table; number: number | string; seats: number | string; ref: string } | null>(null);
+const edit = (t: Table) => {
+    add.open = false;
+    errors.value = {};
+    editing.value = { table: t, number: t.number, seats: t.seats, ref: newClientRef() };
+};
+const saveEdit = () => {
+    const e = editing.value;
+    if (!e) return;
+    start();
+    router.put(
+        route('tables.update', e.table.id),
+        { client_ref: e.ref, number: Number(e.number), seats: Number(e.seats) },
+        { ...done, onSuccess: () => (editing.value = null) },
+    );
+};
+const deactivate = (t: Table) => {
+    if (!confirm(`Keluarkan ${t.label} dari denah kasir? Stiker QR-nya tidak bisa dipakai lagi.`)) return;
+    start();
+    router.post(route('tables.deactivate', t.id), { client_ref: newClientRef() }, { ...done, onSuccess: () => (editing.value = null) });
+};
+
 const regenerate = (t: Table) => {
     if (confirm(`Ganti kode QR ${t.label}? Stiker lama langsung tidak berlaku; cetak dan tempel stiker baru.`)) {
         router.post(route('tables.regenerate', t.id), {}, { preserveScroll: true });
@@ -74,6 +126,7 @@ const regenerate = (t: Table) => {
                     <h1 class="text-xl font-semibold">Meja & QR</h1>
                     <p class="text-sm text-muted-foreground">
                         Meja disalin dari denah kasir restoran Odoo. Tempel stiker QR di tiap meja; pelanggan scan untuk melihat menu.
+                        <template v-if="canManage">Tambah, ubah, atau keluarkan meja di sini; perubahan langsung dikirim ke denah kasir.</template>
                     </p>
                 </div>
                 <div class="flex items-center gap-2">
@@ -158,26 +211,88 @@ const regenerate = (t: Table) => {
                 </div>
             </form>
 
-            <ul class="divide-y rounded-xl border">
-                <li v-for="t in tables" :key="t.id" class="flex flex-wrap items-center gap-3 p-4" :class="{ 'opacity-50': !t.active }">
-                    <div class="min-w-0 flex-1">
-                        <p class="font-medium">{{ t.label }}</p>
-                        <p class="text-sm text-muted-foreground">
-                            {{ t.floor_name }} · {{ t.seats }} kursi
-                            <template v-if="!t.active"> · tidak dipakai (hilang dari Odoo), QR tidak berlaku</template>
-                        </p>
+            <div v-if="outlet" class="flex flex-wrap items-center justify-between gap-3">
+                <p class="font-medium">{{ totals.tables }} meja · {{ totals.seats }} kursi</p>
+                <Button v-if="canManage && ready && !add.open" :disabled="busy" @click="openAdd">Tambah meja</Button>
+            </div>
+            <form v-if="add.open" class="grid gap-3 rounded-xl border p-4" @submit.prevent="sendAdd">
+                <p class="font-medium">Meja baru di {{ outlet?.name }}</p>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div class="grid gap-1.5">
+                        <Label for="add-number">Nomor meja</Label>
+                        <Input id="add-number" v-model="add.number" type="number" min="1" max="999" inputmode="numeric" />
+                        <p v-if="errors.number" class="text-sm text-destructive">{{ errors.number }}</p>
                     </div>
-                    <template v-if="t.active">
-                        <Button variant="ghost" size="sm" as-child>
-                            <a :href="t.qr_url" target="_blank" rel="noopener">Lihat menu</a>
-                        </Button>
-                        <Button v-if="canManage" variant="outline" size="sm" @click="regenerate(t)">Ganti kode</Button>
-                    </template>
+                    <div class="grid gap-1.5">
+                        <Label for="add-seats">Jumlah kursi</Label>
+                        <Input id="add-seats" v-model="add.seats" type="number" min="1" :max="maxSeats" inputmode="numeric" />
+                        <p v-if="errors.seats" class="text-sm text-destructive">{{ errors.seats }}</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <Button type="submit" :disabled="busy || !add.number || !add.seats">Kirim ke kasir</Button>
+                    <Button type="button" variant="outline" :disabled="busy" @click="add.open = false">Batal</Button>
+                </div>
+            </form>
+            <p v-if="errors.table" class="text-sm text-destructive">{{ errors.table }}</p>
+
+            <ul class="divide-y rounded-xl border">
+                <li v-for="t in tables" :key="t.id" class="p-4" :class="{ 'opacity-50': !t.active }">
+                    <form v-if="editing?.table.id === t.id" class="grid gap-3" @submit.prevent="saveEdit">
+                        <p class="font-medium">{{ t.label }}</p>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <div class="grid gap-1.5">
+                                <Label :for="`n-${t.id}`">Nomor meja</Label>
+                                <Input :id="`n-${t.id}`" v-model="editing.number" type="number" min="1" max="999" inputmode="numeric" />
+                                <p v-if="errors.number" class="text-sm text-destructive">{{ errors.number }}</p>
+                            </div>
+                            <div class="grid gap-1.5">
+                                <Label :for="`s-${t.id}`">Jumlah kursi</Label>
+                                <Input :id="`s-${t.id}`" v-model="editing.seats" type="number" min="1" :max="maxSeats" inputmode="numeric" />
+                                <p v-if="errors.seats" class="text-sm text-destructive">{{ errors.seats }}</p>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <Button type="submit" :disabled="busy">Simpan</Button>
+                            <Button type="button" variant="outline" :disabled="busy" @click="editing = null">Batal</Button>
+                            <Button type="button" variant="ghost" class="ml-auto text-destructive" :disabled="busy" @click="deactivate(t)">
+                                Keluarkan dari denah
+                            </Button>
+                        </div>
+                    </form>
+                    <div v-else class="flex flex-wrap items-center gap-3">
+                        <div class="min-w-0 flex-1">
+                            <p class="font-medium">{{ t.label }}</p>
+                            <p class="text-sm text-muted-foreground">
+                                {{ t.floor_name }} · {{ t.seats }} kursi
+                                <template v-if="!t.active"> · tidak dipakai (hilang dari Odoo), QR tidak berlaku</template>
+                            </p>
+                        </div>
+                        <template v-if="t.active">
+                            <Button variant="ghost" size="sm" as-child>
+                                <a :href="t.qr_url" target="_blank" rel="noopener">Lihat menu</a>
+                            </Button>
+                            <Button v-if="canManage" variant="outline" size="sm" @click="regenerate(t)">Ganti kode</Button>
+                            <Button v-if="canManage && ready" variant="outline" size="sm" :disabled="busy" @click="edit(t)">Ubah</Button>
+                        </template>
+                    </div>
                 </li>
                 <li v-if="!tables.length" class="p-4 text-sm text-muted-foreground">
                     Belum ada meja. Buat denah dan meja di kasir restoran Odoo, lalu sinkron dari halaman Menu.
                 </li>
             </ul>
+
+            <section v-if="changes.length" class="rounded-xl border p-4">
+                <h2 class="font-medium">Perubahan meja</h2>
+                <ul class="mt-2 divide-y text-sm">
+                    <li v-for="ch in changes" :key="ch.id" class="flex flex-wrap justify-between gap-2 py-2">
+                        <span
+                            >{{ ch.title }} <span class="text-muted-foreground">· {{ ch.who ?? '-' }}, {{ ch.at }}</span></span
+                        >
+                        <span :class="ch.status.key === 'bad' ? 'text-destructive' : 'text-muted-foreground'">{{ ch.status.label }}</span>
+                    </li>
+                </ul>
+            </section>
         </div>
     </AppLayout>
 </template>

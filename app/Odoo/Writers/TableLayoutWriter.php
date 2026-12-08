@@ -8,7 +8,7 @@ use App\Odoo\OdooException;
 use App\Odoo\OdooGateway;
 
 /**
- * A manager's change to the outlet's tables (Staff\TableManageController) on the floor plan of the Odoo restaurant
+ * A change to the outlet's tables (App\Ordering\TableEditor: the outlet manager's or back office's) on the floor plan of the Odoo restaurant
  * cashier: add a table, change its number or seats, or archive it. Odoo 20 lays the floor out itself, so a table is
  * only its floor, number and seats.
  *

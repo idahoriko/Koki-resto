@@ -4,7 +4,9 @@ use App\Models\DiningTable;
 use App\Models\GuestOrder;
 use App\Models\GuestOrderLine;
 use App\Models\MenuCategory;
+use App\Models\MenuItem;
 use App\Models\Outlet;
+use App\Models\Submission;
 use App\Models\User;
 use App\Tenancy\CurrentTenant;
 use Illuminate\Support\Facades\Queue;
@@ -104,4 +106,33 @@ it('keeps guest orders out of reach without a tenant in context', function () {
     expect(GuestOrder::withoutTenancy()->count())->toBe(1)
         ->and(GuestOrder::count())->toBe(0)
         ->and(GuestOrderLine::count())->toBe(0);
+});
+
+it('cannot change another tenant\'s dishes or tables, nor add to its outlet', function () {
+    $itemB = MenuItem::withoutTenancy()->where('name', 'Menu B')->sole();
+    $this->a['outlet']->forceFill(['odoo_pos_config_id' => 1])->save();
+    $categoryA = makeMenuCategory($this->a, ['name' => 'Steak']);
+    $menuA = makeMenuItem($this->a, ['menu_category_id' => $categoryA->id, 'name' => 'Menu A', 'options' => []]);
+    $as = $this->actingAs($this->a['user']);
+
+    $as->put("/menu/item/{$itemB->id}", ['client_ref' => (string) Str::uuid(), 'name' => 'X', 'menu_category_id' => $categoryA->id, 'price' => 1000])->assertNotFound();
+    $as->post("/menu/item/{$itemB->id}/kosong", ['kosong' => true])->assertNotFound();
+    $as->post("/menu/item/{$itemB->id}/hapus", ['client_ref' => (string) Str::uuid()])->assertNotFound();
+    $as->post("/menu/{$this->b['outlet']->id}/baru", ['client_ref' => (string) Str::uuid(), 'name' => 'Baru', 'menu_category_id' => $categoryA->id, 'price' => 1000])
+        ->assertNotFound();
+    // Tenant B's category, or tenant B's dish as the one to copy choices from, is not found either.
+    $as->post("/menu/{$this->a['outlet']->id}/baru", ['client_ref' => (string) Str::uuid(), 'name' => 'Baru', 'menu_category_id' => $this->categoryB->id, 'price' => 1000])
+        ->assertSessionHasErrors('menu_category_id');
+    $as->post("/menu/{$this->a['outlet']->id}/baru", ['client_ref' => (string) Str::uuid(), 'name' => 'Baru', 'menu_category_id' => $categoryA->id, 'price' => 1000,
+        'like_item_id' => $itemB->id])->assertSessionHasErrors('like_item_id');
+    $as->put("/menu/item/{$menuA->id}", ['client_ref' => (string) Str::uuid(), 'name' => 'Menu A', 'menu_category_id' => $this->categoryB->id, 'price' => 1000])
+        ->assertSessionHasErrors('menu_category_id');
+
+    $as->post("/meja/{$this->b['outlet']->id}/tambah", ['client_ref' => (string) Str::uuid(), 'number' => 11, 'seats' => 2])->assertNotFound();
+    $as->put("/meja/{$this->tableB->id}", ['client_ref' => (string) Str::uuid(), 'number' => 9, 'seats' => 2])->assertNotFound();
+    $as->post("/meja/{$this->tableB->id}/nonaktif", ['client_ref' => (string) Str::uuid()])->assertNotFound();
+
+    expect(Submission::withoutTenancy()->count())->toBe(0)
+        ->and(MenuItem::withoutTenancy()->find($itemB->id)->unavailable_at)->toBeNull();
+    Queue::assertNothingPushed();
 });

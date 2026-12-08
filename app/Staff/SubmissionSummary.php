@@ -30,7 +30,7 @@ class SubmissionSummary
         return [
             'id' => $s->id,
             'title' => trim($title),
-            'who' => $s->staffMember?->name,
+            'who' => $s->staffMember?->name ?? $s->user?->name,
             // When staff recorded it; a queued input may have arrived later.
             'at' => ($s->recorded_at ?? $s->created_at)->timezone(config('app.display_timezone'))->format('H.i'),
             'status' => self::status($s->status, $s->decision_note),

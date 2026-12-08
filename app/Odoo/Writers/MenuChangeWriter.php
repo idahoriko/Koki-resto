@@ -8,12 +8,13 @@ use App\Odoo\OdooException;
 use App\Odoo\OdooGateway;
 
 /**
- * A manager's change to the menu (Staff\MenuManageController) in Odoo, where the cashier bills from:
+ * A change to the menu (App\Ordering\MenuEditor: the outlet manager's or back office's) in Odoo, where the cashier bills from:
  * - create: a POS product (consumable, in the POS category, with the outlet's taxes, the guests' description and the
  *   choices of the dish it was modelled on, extra prices included) and its fixed price in the cashier's pricelist;
  * - update: name, description (for guests: public and sales description), POS category, and/or the pricelist price;
  * - archive: the product is archived, so it leaves the cashier and the guest menu.
- * Then a note on the product says what changed, who asked and who approved, and the menu sync copies the menu again.
+ * Then a note on the product says what changed and who asked and approved it (or which back office user changed it),
+ * and the menu sync copies the menu again.
  *
  * Idempotent: a created product carries APP:<submission> in its internal notes and is found by it before creating
  * another; the pricelist line is looked up by product; writes repeat the same values; the note is posted once.
@@ -139,9 +140,12 @@ class MenuChangeWriter implements SubmissionWriter
             return;
         }
         $p = $submission->payload;
+        // A manager asks (and back office approves what needs it); back office changes the menu itself.
+        $who = ! empty($p['back_office'])
+            ? "oleh {$p['requested_by']} (back office)"
+            : "diminta {$p['requested_by']}".(isset($p['approved_by']) ? " · disetujui {$p['approved_by']}" : '');
         $odoo->call('product.template', 'message_post', [$template], [
-            'body' => "Diubah dari aplikasi KOKI Resto: {$p['summary']} · diminta {$p['requested_by']}"
-                .(isset($p['approved_by']) ? " · disetujui {$p['approved_by']}" : '')." ({$ref})",
+            'body' => "Diubah dari aplikasi KOKI Resto: {$p['summary']} · {$who} ({$ref})",
             'message_type' => 'comment',
             'subtype_xmlid' => 'mail.mt_note',
             'context' => $ctx,

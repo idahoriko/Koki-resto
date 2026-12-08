@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\DiningTable;
 use App\Models\Outlet;
+use App\Ordering\ChangedBy;
+use App\Ordering\TableEditor;
 use App\Tenancy\CurrentTenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,15 +15,19 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Back office: each outlet's tables (copied from Odoo by SyncMenu) with the QR sticker guests scan. Tables are
- * added or removed in Odoo; here back office prints stickers and replaces a code when a sticker must stop working.
+ * Back office: each outlet's tables (copied from Odoo by SyncMenu) with the QR sticker guests scan. Back office prints
+ * stickers, replaces a code when a sticker must stop working, and (gate manage-menu) adds tables, changes their number
+ * or seats, or takes them out of the floor plan with the rules of TableEditor, sent to the Odoo cashier at once.
  */
 class DiningTableController extends Controller
 {
+    public function __construct(private TableEditor $editor) {}
+
     public function index(Request $request, CurrentTenant $tenant): Response
     {
         $outlets = Outlet::orderBy('name')->get(['id', 'name', 'odoo_pos_config_id', 'qr_ordering', 'latitude', 'longitude', 'order_radius_m']);
         $outlet = MenuController::pick($outlets, $request);
+        $inUse = $outlet ? $this->editor->tables($outlet) : collect();
 
         return Inertia::render('meja/Index', [
             'outlets' => $outlets->map->only('id', 'name')->values(),
@@ -42,7 +48,34 @@ class DiningTableController extends Controller
                 ]) : [],
             'lastSync' => MenuController::lastSync($tenant),
             'canManage' => Gate::allows('manage-menu'),
+            'ready' => $outlet && $this->editor->floor($outlet) !== null,
+            'totals' => TableEditor::totals($inUse),
+            'nextNumber' => ((int) $inUse->max('number')) + 1,
+            'maxSeats' => TableEditor::MAX_SEATS,
+            'changes' => $outlet ? $this->editor->recentChanges($outlet) : [],
         ]);
+    }
+
+    public function store(Request $request, Outlet $outlet): RedirectResponse
+    {
+        $by = $this->changedBy($request);
+
+        return back()->with('notice', $this->editor->add($outlet, $this->editor->validated($request), $by));
+    }
+
+    public function update(Request $request, DiningTable $diningTable): RedirectResponse
+    {
+        $by = $this->changedBy($request);
+
+        return back()->with('notice', $this->editor->update($this->inUse($diningTable), $this->editor->validated($request), $by));
+    }
+
+    public function deactivate(Request $request, DiningTable $diningTable): RedirectResponse
+    {
+        $by = $this->changedBy($request);
+        $ref = $request->validate(['client_ref' => ['required', 'uuid']])['client_ref'];
+
+        return back()->with('notice', $this->editor->deactivate($this->inUse($diningTable), $ref, $by));
     }
 
     /** A sheet of QR cards, one per table in use, to print and stick on the tables. */
@@ -105,6 +138,21 @@ class DiningTableController extends Controller
         $radius = $outlet->order_radius_m ?: (int) config('ordering.radius_m');
 
         return back()->with('notice', "Lokasi {$outlet->name} disimpan. Pesanan dari QR hanya diterima dari HP dalam radius {$radius} m.");
+    }
+
+    private function changedBy(Request $request): ChangedBy
+    {
+        Gate::authorize('manage-menu');
+
+        return ChangedBy::backOffice($request->user());
+    }
+
+    /** A table on the floor plan; one taken out of it (or gone from Odoo) is only listed. */
+    private function inUse(DiningTable $table): DiningTable
+    {
+        abort_unless($table->active, 404);
+
+        return $table;
     }
 
     private static function coordinates(float $lat, float $lng): string
