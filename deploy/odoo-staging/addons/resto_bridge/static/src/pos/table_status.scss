@@ -1,0 +1,68 @@
+// Table colours from KOKI Resto QR orders (table_status.js). Odoo puts the table colour inline, hence !important.
+$koki-masuk: #D7263D;
+$koki-konfirmasi: #2B6CB0;
+$koki-masak: #E08A00;
+$koki-tagihan: #2F855A;
+
+@keyframes koki-blink {
+    50% { box-shadow: 0 0 0 6px rgba($koki-masuk, 0.35); }
+}
+
+@mixin koki-status($color) {
+    background: $color !important;
+    border-color: $color !important;
+    color: #fff !important;
+    .o_fp_table_number, .table-timer-badge { color: #fff !important; }
+}
+
+.floor-table[data-koki-status] {
+    position: relative;
+
+    &::after {
+        content: attr(data-koki-label);
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 4px;
+        text-align: center;
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        color: #fff;
+        pointer-events: none;
+    }
+}
+.floor-table[data-koki-status="masuk"] { @include koki-status($koki-masuk); animation: koki-blink 1.2s ease-in-out infinite; }
+.floor-table[data-koki-status="konfirmasi"] { @include koki-status($koki-konfirmasi); }
+.floor-table[data-koki-status="masak"] { @include koki-status($koki-masak); }
+.floor-table[data-koki-status="tagihan"] { @include koki-status($koki-tagihan); }
+
+// Legend, on the floor plan only.
+#koki-status-legend {
+    display: none;
+    position: fixed;
+    left: 50%;
+    bottom: 8px;
+    transform: translateX(-50%);
+    z-index: 20;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.95);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+    font-size: 0.8rem;
+    font-weight: 600;
+
+    span {
+        padding: 3px 10px;
+        border-radius: 999px;
+        color: #fff;
+    }
+    [data-koki-status="masuk"] { background: $koki-masuk; }
+    [data-koki-status="konfirmasi"] { background: $koki-konfirmasi; }
+    [data-koki-status="masak"] { background: $koki-masak; }
+    [data-koki-status="tagihan"] { background: $koki-tagihan; }
+    .koki-offline { display: none; background: #333; }
+}
+body:has(.floor-screen) #koki-status-legend { display: flex; }
+body.koki-status-offline #koki-status-legend .koki-offline { display: inline; }

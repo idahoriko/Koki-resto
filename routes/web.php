@@ -11,6 +11,7 @@ use App\Http\Controllers\GuestOrderController;
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\MenuOptionController;
 use App\Http\Controllers\OutletStaffController;
+use App\Http\Controllers\PosTableStatusController;
 use App\Http\Controllers\Staff\GuestOrderController as StaffGuestOrderController;
 use App\Http\Controllers\Staff\HomeController;
 use App\Http\Controllers\Staff\KitchenDisplayController;
@@ -155,3 +156,7 @@ Route::where(['code' => '[a-z0-9]{6,16}', 'ref' => '[0-9a-fA-F-]{36}'])->group(f
     Route::get('m/{code}/pesanan/{ref}', [GuestOrderController::class, 'show'])->middleware('throttle:guest-order-status')->name('guest.order');
     Route::post('m/{code}/pesanan/{ref}/batal', [GuestOrderController::class, 'cancel'])->middleware('throttle:guest-order')->name('guest.order.cancel');
 });
+
+// Table statuses for the outlet's Odoo cashier floor plan (resto_bridge); the secret in the address is the key.
+Route::get('kasir/{token}/meja', PosTableStatusController::class)->where('token', '[A-Za-z0-9]{40}')
+    ->middleware('throttle:120,1')->name('pos.tables');
