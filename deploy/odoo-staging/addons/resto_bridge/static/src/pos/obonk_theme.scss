@@ -113,7 +113,7 @@ body.koki-obonk .pos {
     // Floor plan as a grid (the # button, kanban): 45 tables on one tablet screen, 9 columns by 5 rows, big numbers.
     .floor-kanban {
         grid-template-columns: repeat(9, minmax(0, 1fr));
-        grid-auto-rows: max(64px, calc((100dvh - 230px) / 5));
+        grid-auto-rows: unquote("max(64px, calc((100dvh - 230px) / 5))");
         gap: 6px !important;
 
         .o_fp_table {
