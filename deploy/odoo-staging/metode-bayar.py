@@ -45,7 +45,11 @@ for name, journal_id, kind in wanted:
     if not method:
         method = Method.create({'name': name, 'company_id': company.id, 'journal_id': journal_id, 'type': kind})
         print('metode dibuat:', name)
-    method.write({'active': True, 'journal_id': journal_id, 'type': kind})
+    # Odoo refuses any write to a method in an open session, even an unchanged one: write only what differs.
+    changes = {k: v for k, v in {'active': True, 'journal_id': journal_id, 'type': kind}.items()
+               if (method[k].id if k == 'journal_id' else method[k]) != v}
+    if changes:
+        method.write(changes)
     methods |= method
 
 config.write({'payment_method_ids': [(4, m.id) for m in methods]})
