@@ -15,7 +15,8 @@ use Inertia\Response;
 
 /**
  * "Kelola menu" for the outlet's manager (staff role lead), with the rules of MenuEditor: "kosong" and a new name,
- * description or category apply at once; a new dish, a new price, and removing a dish wait for back office approval.
+ * description, category or choices apply at once; a new dish, a new price or extra price, and removing a dish wait for
+ * back office approval.
  */
 class MenuManageController extends Controller
 {
@@ -30,6 +31,7 @@ class MenuManageController extends Controller
         $items = $this->editor->items($outlet)->orderBy('sequence')->orderBy('id')->get()->groupBy('menu_category_id');
         $open = $this->editor->openChanges($outlet);
         $categories = $this->editor->categories();
+        $choices = $this->editor->options();
 
         return Inertia::render('staf/KelolaMenu', [
             'outlet' => $outlet->name,
@@ -38,6 +40,7 @@ class MenuManageController extends Controller
             'taxIncluded' => (bool) $outlet->pos_tax_included,
             'maxPrice' => MenuEditor::MAX_PRICE,
             'choices' => $categories->map->only('id', 'name')->values(),
+            'library' => $choices->forPage(),
             'categories' => $categories->filter(fn (MenuCategory $c) => $items->has($c->id))->map(fn (MenuCategory $c) => [
                 'id' => $c->id,
                 'name' => $c->name,
@@ -49,6 +52,7 @@ class MenuManageController extends Controller
                     'price' => Money::clean($i->display_price),
                     'status' => MenuEditor::status($i),
                     'options' => array_column($i->options ?? [], 'name'),
+                    ...$choices->forItem($i),
                     'pending' => MenuEditor::pending($open->get($i->id), forBackOffice: false),
                 ])->values(),
             ])->values(),

@@ -303,7 +303,9 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
                 <p v-if="dish.sold_out" class="need">Menu ini sedang habis hari ini.</p>
                 <template v-if="ordering && !dish.sold_out">
                     <label class="note-field">
-                        <span>Catatan untuk dapur <small>(boleh kosong)</small></span>
+                        <!-- A dish with quick notes (a group guests may tick several of) still takes a note of the guest's own. -->
+                        <span v-if="dish.options.some((o) => o.multiple)">Catatan lain <small>(boleh kosong)</small></span>
+                        <span v-else>Catatan untuk dapur <small>(boleh kosong)</small></span>
                         <textarea v-model="note" maxlength="200" rows="2" placeholder="Mis. saus dipisah, tanpa jagung" />
                     </label>
                     <div class="sheet-actions">

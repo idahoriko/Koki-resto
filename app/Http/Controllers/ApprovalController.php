@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\BackOffice\OutletOverview;
 use App\Models\Submission;
 use App\Models\Supplier;
+use App\Ordering\DishOptions;
 use App\Staff\SubmissionSummary;
 use App\Submissions\DecideSubmission;
 use App\Submissions\StockCountBaseline;
@@ -230,7 +231,11 @@ class ApprovalController extends Controller
                 ['Kategori', $p['category'] ?? '-'],
                 ['Harga di menu', self::rupiah((int) ($p['values']['display_price'] ?? 0))],
                 $shown,
-                ['Pilihan', isset($p['like']['name']) ? 'sama seperti '.$p['like']['name'] : 'tanpa pilihan'],
+                ['Pilihan', match (true) {
+                    isset($p['values']['options']) => DishOptions::describe($p['values']['options']),
+                    isset($p['like']['name']) => 'sama seperti '.$p['like']['name'],
+                    default => 'tanpa pilihan',
+                }],
                 ['Deskripsi', $p['values']['description'] ?? '-'],
                 $asked,
             ]],
@@ -242,7 +247,8 @@ class ApprovalController extends Controller
                 (count($p['changes'] ?? []) === 1 && ($p['changes'][0]['field'] ?? null) === 'price' ? 'Harga ' : 'Ubah ').$p['name'],
                 null,
                 [
-                    ...array_map(fn ($c) => [$c['label'], "{$c['before']} → {$c['after']}"], $p['changes'] ?? []),
+                    // Choices in a few words: "Ukuran Reguler +Rp 23.000 → +Rp 25.000".
+                    ...array_map(fn ($c) => [$c['label'], $c['diff'] ?? "{$c['before']} → {$c['after']}"], $p['changes'] ?? []),
                     ...(isset($p['values']['price']) ? [$shown] : []),
                     $asked,
                 ],

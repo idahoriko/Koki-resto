@@ -105,21 +105,58 @@ class FakeOdooGateway implements OdooGateway
         $name = $prefix.str_pad((string) $id, 5, '0', STR_PAD_LEFT);
         $this->records[$model][$id] = ['id' => $id] + $values + ['name' => $name, 'reference' => $name, 'state' => 'draft'];
 
-        // Like Odoo, a product's attribute lines bring one product.template.attribute.value per value, without extras.
         if ($model === 'product.template') {
             foreach ($values['attribute_line_ids'] ?? [] as [, , $line]) {
-                $valueIds = $line['value_ids'][0][2] ?? [];
-                $lineId = $this->create('product.template.attribute.line', ['product_tmpl_id' => $id, 'attribute_id' => $line['attribute_id'], 'value_ids' => $valueIds], $context);
-                foreach ($valueIds as $valueId) {
-                    $this->create('product.template.attribute.value', [
-                        'product_tmpl_id' => $id, 'attribute_line_id' => $lineId, 'attribute_id' => $line['attribute_id'],
-                        'product_attribute_value_id' => $valueId, 'price_extra' => 0.0,
-                    ], $context);
-                }
+                $this->addAttributeLine($id, $line, $context);
             }
         }
 
         return $id;
+    }
+
+    /** Like Odoo, a product's attribute line brings one product.template.attribute.value per value, without extras. */
+    private function addAttributeLine(int $template, array $line, array $context): int
+    {
+        $lineId = $this->create('product.template.attribute.line', [
+            'product_tmpl_id' => $template, 'attribute_id' => $line['attribute_id'], 'value_ids' => [], 'sequence' => $line['sequence'] ?? 10,
+        ], $context);
+        $this->setLineValues($lineId, $line['value_ids'][0][2] ?? [], $context);
+
+        return $lineId;
+    }
+
+    /**
+     * A line's values (command [6, 0, ids]) as Odoo keeps them: the product's choice of a value taken off is archived
+     * (ptav_active), a new or returning value's is active, created without an extra price the first time.
+     */
+    private function setLineValues(int $lineId, array $valueIds, array $context): void
+    {
+        $m2o = fn ($v) => is_array($v) ? $v[0] : $v;
+        $line = $this->records['product.template.attribute.line'][$lineId];
+        $mine = fn ($ptav) => $m2o($ptav['attribute_line_id'] ?? null) === $lineId;
+        foreach ($this->records['product.template.attribute.value'] ?? [] as $id => $ptav) {
+            if ($mine($ptav)) {
+                $this->records['product.template.attribute.value'][$id]['ptav_active'] = in_array($m2o($ptav['product_attribute_value_id']), $valueIds, true);
+            }
+        }
+        foreach ($valueIds as $valueId) {
+            $has = collect($this->records['product.template.attribute.value'] ?? [])
+                ->contains(fn ($ptav) => $mine($ptav) && $m2o($ptav['product_attribute_value_id']) === $valueId);
+            if (! $has) {
+                $this->create('product.template.attribute.value', [
+                    'product_tmpl_id' => $m2o($line['product_tmpl_id']), 'attribute_line_id' => $lineId, 'attribute_id' => $m2o($line['attribute_id']),
+                    'product_attribute_value_id' => $valueId, 'price_extra' => 0.0, 'ptav_active' => true,
+                ], $context);
+            }
+        }
+        $this->records['product.template.attribute.line'][$lineId]['value_ids'] = array_values($valueIds);
+    }
+
+    /** Command [2, id] on a product's attribute lines: the line goes, and its choices are archived. */
+    private function dropAttributeLine(int $lineId): void
+    {
+        $this->setLineValues($lineId, [], []);
+        unset($this->records['product.template.attribute.line'][$lineId]);
     }
 
     /**
@@ -322,6 +359,26 @@ class FakeOdooGateway implements OdooGateway
             }
 
             return null;
+        }
+
+        // A product's attribute lines ([0, 0, vals] adds one, [2, id] removes one) and a line's values ([6, 0, ids]).
+        if ($method === 'write' && $model === 'product.template' && isset($params['vals']['attribute_line_ids'])) {
+            foreach ($ids as $id) {
+                foreach ($params['vals']['attribute_line_ids'] as $command) {
+                    match ($command[0]) {
+                        0 => $this->addAttributeLine($id, $command[2], $params['context'] ?? []),
+                        2 => $this->dropAttributeLine($command[1]),
+                        default => throw new OdooException("FakeOdooGateway does not support the attribute line command {$command[0]}"),
+                    };
+                }
+            }
+            unset($params['vals']['attribute_line_ids']);
+        }
+        if ($method === 'write' && $model === 'product.template.attribute.line' && isset($params['vals']['value_ids'])) {
+            foreach ($ids as $id) {
+                $this->setLineValues($id, $params['vals']['value_ids'][0][2], $params['context'] ?? []);
+            }
+            unset($params['vals']['value_ids']);
         }
 
         if ($method === 'write') {

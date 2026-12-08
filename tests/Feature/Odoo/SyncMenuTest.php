@@ -3,6 +3,8 @@
 use App\Models\DiningTable;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
+use App\Models\OptionGroup;
+use App\Models\OptionValue;
 use App\Models\Outlet;
 use App\Odoo\FakeOdooGateway;
 use App\Odoo\OdooGateway;
@@ -74,6 +76,7 @@ beforeEach(function () {
     ];
     $ptav = fn (int $id, int $line, string $name, float $extra = 0, bool $active = true) => [
         'id' => $id, 'name' => $name, 'price_extra' => $extra, 'ptav_active' => $active, 'attribute_line_id' => [$line, ''], 'sequence' => $id,
+        'product_attribute_value_id' => [$id + 100, $name],
     ];
     $this->odoo->records['product.template.attribute.value'] = [
         16 => $ptav(16, 6, 'Medium Rare'), 17 => $ptav(17, 6, 'Medium'), 18 => $ptav(18, 6, 'Well Done'),
@@ -244,16 +247,49 @@ it('copies the options with their Odoo values and extra price', function () {
 
     expect(menuItem(101)->options)->toBe([
         ['attribute_id' => 8, 'name' => 'Kematangan', 'display_type' => 'radio', 'values' => [
-            ['id' => 16, 'name' => 'Medium Rare', 'price_extra' => 0, 'display_extra' => 0],
-            ['id' => 17, 'name' => 'Medium', 'price_extra' => 0, 'display_extra' => 0],
-            ['id' => 18, 'name' => 'Well Done', 'price_extra' => 0, 'display_extra' => 0],
+            ['id' => 16, 'attribute_value_id' => 116, 'name' => 'Medium Rare', 'price_extra' => 0, 'display_extra' => 0],
+            ['id' => 17, 'attribute_value_id' => 117, 'name' => 'Medium', 'price_extra' => 0, 'display_extra' => 0],
+            ['id' => 18, 'attribute_value_id' => 118, 'name' => 'Well Done', 'price_extra' => 0, 'display_extra' => 0],
         ]],
         ['attribute_id' => 9, 'name' => 'Saus', 'display_type' => 'radio', 'values' => [
-            ['id' => 19, 'name' => 'BBQ', 'price_extra' => 0, 'display_extra' => 0],
-            ['id' => 20, 'name' => 'Mushroom', 'price_extra' => 0, 'display_extra' => 0],
-            ['id' => 21, 'name' => 'Black Pepper', 'price_extra' => 5000, 'display_extra' => 5500],
+            ['id' => 19, 'attribute_value_id' => 119, 'name' => 'BBQ', 'price_extra' => 0, 'display_extra' => 0],
+            ['id' => 20, 'attribute_value_id' => 120, 'name' => 'Mushroom', 'price_extra' => 0, 'display_extra' => 0],
+            ['id' => 21, 'attribute_value_id' => 121, 'name' => 'Black Pepper', 'price_extra' => 5000, 'display_extra' => 5500],
         ]],
     ])->and(menuItem(104)->options)->toBe([]);
+});
+
+it('copies the shared list of choices with its order', function () {
+    $this->odoo->records['product.attribute'][8]['sequence'] = 1;
+    $this->odoo->records['product.attribute'][9]['sequence'] = 2;
+    $this->odoo->records['product.attribute'][20] = ['id' => 20, 'name' => 'Catatan', 'display_type' => 'multi', 'create_variant' => 'no_variant', 'sequence' => 5];
+    // A variant attribute makes separate products, not choices.
+    $this->odoo->records['product.attribute'][30] = ['id' => 30, 'name' => 'Warna', 'display_type' => 'color', 'create_variant' => 'always', 'sequence' => 6];
+    $this->odoo->records['product.attribute.value'] = [
+        40 => ['id' => 40, 'attribute_id' => [8, 'Kematangan'], 'name' => 'Well Done', 'sequence' => 3],
+        41 => ['id' => 41, 'attribute_id' => [8, 'Kematangan'], 'name' => 'Medium Rare', 'sequence' => 1],
+        42 => ['id' => 42, 'attribute_id' => [20, 'Catatan'], 'name' => 'Saus dipisah', 'sequence' => 1],
+        43 => ['id' => 43, 'attribute_id' => [30, 'Warna'], 'name' => 'Merah', 'sequence' => 1],
+    ];
+
+    syncMenu($this);
+
+    $groups = OptionGroup::withoutTenancy()->where('active', true)->orderBy('sequence')->get();
+    expect($groups->map->only('odoo_attribute_id', 'name', 'multi')->all())->toBe([
+        ['odoo_attribute_id' => 8, 'name' => 'Kematangan', 'multi' => false],
+        ['odoo_attribute_id' => 9, 'name' => 'Saus', 'multi' => false],
+        ['odoo_attribute_id' => 20, 'name' => 'Catatan', 'multi' => true],
+    ])->and(OptionValue::withoutTenancy()->where('option_group_id', $groups[0]->id)->orderBy('sequence')->pluck('name')->all())->toBe(['Medium Rare', 'Well Done']);
+
+    // Gone from Odoo: switched off. An empty answer keeps the list.
+    unset($this->odoo->records['product.attribute'][20], $this->odoo->records['product.attribute.value'][40]);
+    syncMenu($this);
+    expect(OptionGroup::withoutTenancy()->where('odoo_attribute_id', 20)->sole()->active)->toBeFalse()
+        ->and(OptionValue::withoutTenancy()->where('odoo_value_id', 40)->sole()->active)->toBeFalse();
+
+    $this->odoo->records['product.attribute'] = [];
+    syncMenu($this);
+    expect(OptionGroup::withoutTenancy()->where('odoo_attribute_id', 8)->sole()->active)->toBeTrue();
 });
 
 it('skips an item whose options make variants on the fly', function () {

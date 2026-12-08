@@ -8,6 +8,7 @@ use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DiningTableController;
 use App\Http\Controllers\GuestOrderController;
 use App\Http\Controllers\MenuController;
+use App\Http\Controllers\MenuOptionController;
 use App\Http\Controllers\OutletStaffController;
 use App\Http\Controllers\Staff\GuestOrderController as StaffGuestOrderController;
 use App\Http\Controllers\Staff\HomeController;
@@ -125,6 +126,13 @@ Route::middleware(['auth'])->group(function () {
     Route::put('menu/item/{menuItem}', [MenuController::class, 'update'])->name('menu.update');
     Route::post('menu/item/{menuItem}/kosong', [MenuController::class, 'unavailable'])->name('menu.unavailable');
     Route::post('menu/item/{menuItem}/hapus', [MenuController::class, 'archive'])->name('menu.archive');
+    // The shared list of choices (doneness, sauce, quick notes): Odoo no-variant attributes, kept by back office.
+    Route::get('menu/pilihan', [MenuOptionController::class, 'index'])->name('menu.options');
+    Route::post('menu/pilihan', [MenuOptionController::class, 'store'])->name('menu.options.store');
+    Route::put('menu/pilihan/{optionGroup}', [MenuOptionController::class, 'rename'])->whereNumber('optionGroup')->name('menu.options.rename');
+    Route::post('menu/pilihan/{optionGroup}/isi', [MenuOptionController::class, 'addValue'])->whereNumber('optionGroup')->name('menu.options.add-value');
+    Route::post('menu/pilihan/{optionGroup}/urutan', [MenuOptionController::class, 'reorder'])->whereNumber('optionGroup')->name('menu.options.reorder');
+    Route::put('menu/pilihan/isi/{optionValue}', [MenuOptionController::class, 'renameValue'])->whereNumber('optionValue')->name('menu.options.rename-value');
     Route::get('meja', [DiningTableController::class, 'index'])->name('tables.index');
     Route::get('meja/cetak', [DiningTableController::class, 'print'])->name('tables.print');
     Route::post('meja/{outlet}/tambah', [DiningTableController::class, 'store'])->whereNumber('outlet')->name('tables.store');

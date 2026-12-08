@@ -5,6 +5,8 @@ namespace App\Odoo\Sync;
 use App\Models\DiningTable;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
+use App\Models\OptionGroup;
+use App\Models\OptionValue;
 use App\Models\Outlet;
 use App\Odoo\OdooGateway;
 use App\Support\Money;
@@ -16,7 +18,9 @@ use Illuminate\Support\Str;
 
 /**
  * Copies each outlet's Odoo restaurant cashier (pos.config with module_pos_restaurant) into the app: POS categories,
- * the menu priced with the cashier's pricelist and taxes, no-variant options (doneness, sauce), and the tables.
+ * the menu priced with the cashier's pricelist and taxes, no-variant options (doneness, sauce), and the tables. Also the
+ * shared list of choices (every no-variant attribute and its values), from which managers and back office pick a
+ * dish's choices.
  *
  * Each outlet is read in its POS company (Odoo 12 pattern: a separate "POS ..." company for sales), so Odoo's
  * multi-company rules decide what the outlet sells. Only what an order line will need is kept; Odoo prices the bill.
@@ -56,6 +60,7 @@ class SyncMenu
         $this->warnings = [];
         $items = $tables = 0;
         $categories = null;
+        $library = false;
 
         foreach (Outlet::orderBy('id')->get() as $outlet) {
             $company = (int) ($outlet->odoo_pos_company_id ?: $outlet->odoo_company_id);
@@ -79,6 +84,11 @@ class SyncMenu
 
             // POS categories are shared by all companies: read them once.
             $categories ??= $this->categories($context);
+            // So are product attributes, the shared list of choices.
+            if (! $library) {
+                $this->library($context);
+                $library = true;
+            }
             $items += $this->menu($outlet, $config, $categories, $context);
             $tables += $this->tables($outlet, $config, $context);
         }
@@ -126,6 +136,45 @@ class SyncMenu
         MenuCategory::whereNotIn('odoo_pos_category_id', array_keys($byOdooId))->update(['active' => false]);
 
         return $byOdooId;
+    }
+
+    /**
+     * The shared list of choices: every no-variant attribute (Odoo shares them across companies) and its values, in
+     * Odoo's order. Groups and values gone from Odoo are switched off; an empty answer keeps the list.
+     */
+    private function library(array $context): void
+    {
+        $attributes = $this->odoo->searchRead('product.attribute', [['create_variant', '=', 'no_variant']], ['name', 'display_type', 'sequence'], 0, $context);
+        if (! $attributes) {
+            return;
+        }
+        $values = $this->odoo->searchRead('product.attribute.value', [['attribute_id', 'in', array_map(fn ($a) => (int) $a['id'], $attributes)]],
+            ['name', 'sequence', 'attribute_id'], 0, $context);
+
+        DB::transaction(function () use ($attributes, $values) {
+            $groups = OptionGroup::get()->keyBy('odoo_attribute_id');
+            $byOdooId = [];
+            foreach ($attributes as $row) {
+                $group = $groups[(int) $row['id']] ?? new OptionGroup(['odoo_attribute_id' => (int) $row['id']]);
+                $group->fill(['name' => $row['name'], 'multi' => ($row['display_type'] ?? 'radio') === 'multi',
+                    'sequence' => (int) ($row['sequence'] ?? 0), 'active' => true])->save();
+                $byOdooId[(int) $row['id']] = $group;
+            }
+            OptionGroup::whereNotIn('odoo_attribute_id', array_keys($byOdooId))->update(['active' => false]);
+
+            $known = OptionValue::get()->keyBy('odoo_value_id');
+            $seen = [];
+            foreach ($values as $row) {
+                $group = $byOdooId[self::id($row['attribute_id'])] ?? null;
+                if (! $group) {
+                    continue;
+                }
+                $value = $known[(int) $row['id']] ?? new OptionValue(['odoo_value_id' => (int) $row['id']]);
+                $value->fill(['option_group_id' => $group->id, 'name' => $row['name'], 'sequence' => (int) ($row['sequence'] ?? 0), 'active' => true])->save();
+                $seen[] = (int) $row['id'];
+            }
+            OptionValue::whereNotIn('odoo_value_id', $seen)->update(['active' => false]);
+        });
     }
 
     /** @param  array<int, MenuCategory>  $categories */
@@ -339,7 +388,7 @@ class SyncMenu
         $attributes = collect($this->odoo->searchRead('product.attribute', [['id', 'in', array_values(array_unique(array_map(fn ($l) => self::id($l['attribute_id']), $lines)))]],
             ['name', 'display_type', 'create_variant'], 0, $context))->keyBy('id');
         $values = collect($this->odoo->searchRead('product.template.attribute.value', [['id', 'in', array_merge(...array_map(fn ($l) => array_map('intval', (array) $l['product_template_value_ids']), $lines))]],
-            ['name', 'price_extra', 'ptav_active', 'attribute_line_id', 'sequence'], 0, $context))
+            ['name', 'price_extra', 'ptav_active', 'attribute_line_id', 'sequence', 'product_attribute_value_id'], 0, $context))
             ->filter(fn ($v) => $v['ptav_active'] ?? true)
             ->sortBy([['sequence', 'asc'], ['id', 'asc']])
             ->groupBy(fn ($v) => self::id($v['attribute_line_id']));
@@ -365,7 +414,8 @@ class SyncMenu
                 'name' => $attribute['name'],
                 'display_type' => $attribute['display_type'],
                 'values' => ($values[(int) $line['id']] ?? new Collection)->map(fn ($v) => [
-                    'id' => (int) $v['id'], 'name' => $v['name'], 'price_extra' => Money::clean($v['price_extra']),
+                    'id' => (int) $v['id'], 'attribute_value_id' => self::id($v['product_attribute_value_id'] ?? 0) ?: null,
+                    'name' => $v['name'], 'price_extra' => Money::clean($v['price_extra']),
                 ])->values()->all(),
             ];
         }

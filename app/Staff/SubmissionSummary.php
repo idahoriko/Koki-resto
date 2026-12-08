@@ -25,6 +25,7 @@ class SubmissionSummary
             SubmissionType::TableBillVoid => 'Batal di tagihan '.($p['table'] ?? 'meja').' · '.($p['summary'] ?? 'menu'),
             SubmissionType::TableChange => 'Meja · '.($p['summary'] ?? 'ubah denah'),
             SubmissionType::MenuChange => 'Menu · '.($p['summary'] ?? 'ubah menu'),
+            SubmissionType::OptionChange => 'Pilihan · '.($p['summary'] ?? 'ubah daftar pilihan'),
         };
 
         return [

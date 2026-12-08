@@ -24,7 +24,7 @@ use Inertia\Response;
  * Back office: the menu each outlet's Odoo restaurant cashier sells (SyncMenu) and which screen prepares each POS
  * category, the kitchen or the bar. Back office (gate manage-menu) keeps the menu here with the rules of MenuEditor:
  * as the approver of the outlet manager's new dishes, prices and removals, its own changes go to the cashier at once.
- * Choices (options) and their extra prices are still changed in Odoo.
+ * A dish's choices are picked from the shared list (MenuOptionController, the Pilihan menu page).
  */
 class MenuController extends Controller
 {
@@ -38,6 +38,7 @@ class MenuController extends Controller
             ? MenuItem::where('outlet_id', $outlet->id)->orderByDesc('active')->orderBy('sequence')->orderBy('id')->get()->groupBy('menu_category_id')
             : collect();
         $open = $outlet ? $this->editor->openChanges($outlet) : collect();
+        $choices = $this->editor->options();
 
         return Inertia::render('menu/Index', [
             'outlets' => $outlets->map->only('id', 'name')->values(),
@@ -65,8 +66,10 @@ class MenuController extends Controller
                             'name' => $o['name'],
                             'values' => array_map(fn ($v) => ['name' => $v['name'], 'extra' => $v['display_extra']], $o['values']),
                         ], $i->options),
+                        ...$choices->forItem($i),
                     ])->values(),
                 ]),
+            'library' => $choices->forPage(),
             'lastSync' => self::lastSync($tenant),
             'canManage' => Gate::allows('manage-menu'),
             'maxPrice' => MenuEditor::MAX_PRICE,

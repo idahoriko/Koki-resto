@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import OptionsEditor from '@/components/menu/OptionsEditor.vue';
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { newClientRef } from '@/lib/clientRef';
+import { copy, incomplete, optionsError, type LibraryGroup, type PickedGroup } from '@/lib/dishOptions';
 import { Head, router } from '@inertiajs/vue3';
 import { computed, reactive, ref } from 'vue';
 
@@ -12,6 +14,8 @@ type Item = {
     price: number;
     status: 'ok' | 'habis' | 'kosong';
     options: string[];
+    option_groups: PickedGroup[];
+    options_known: boolean;
     pending: string | null;
 };
 type Category = { id: number; name: string; items: Item[] };
@@ -24,6 +28,7 @@ const props = defineProps<{
     taxIncluded: boolean;
     maxPrice: number;
     choices: { id: number; name: string }[];
+    library: LibraryGroup[];
     categories: Category[];
     changes: Change[];
 }>();
@@ -31,7 +36,12 @@ const props = defineProps<{
 const rupiah = (n: number) => 'Rp' + Math.round(n).toLocaleString('id-ID');
 const priceLabel = computed(() => `Harga di menu (${props.taxIncluded ? 'termasuk' : 'sebelum'} pajak)`);
 const allItems = computed(() => props.categories.flatMap((c) => c.items));
-const withOptions = computed(() => allItems.value.filter((i) => i.options.length));
+// Dishes whose choices a form may copy.
+const withOptions = computed(() => allItems.value.filter((i) => i.options_known && i.option_groups.length));
+const optionsHint = computed(
+    () =>
+        `Pasang, lepas, dan centang pilihan langsung berlaku. Harga tambahan (${props.taxIncluded ? 'termasuk' : 'sebelum'} pajak) yang baru atau berubah menunggu persetujuan back office.`,
+);
 const closed = computed(() => allItems.value.filter((i) => i.status !== 'ok').length);
 
 // Typing a few letters narrows a long menu.
@@ -56,10 +66,27 @@ const toggle = (i: Item) => {
 };
 
 // One dish at a time is open for changes.
-const editing = ref<{ item: Item; name: string; description: string; menu_category_id: number; price: number; ref: string } | null>(null);
+const editing = ref<{
+    item: Item;
+    name: string;
+    description: string;
+    menu_category_id: number;
+    price: number;
+    options: PickedGroup[];
+    ref: string;
+} | null>(null);
 const edit = (i: Item) => {
     errors.value = {};
-    editing.value = { item: i, name: i.name, description: i.description ?? '', menu_category_id: i.category_id, price: i.price, ref: newClientRef() };
+    add.open = false;
+    editing.value = {
+        item: i,
+        name: i.name,
+        description: i.description ?? '',
+        menu_category_id: i.category_id,
+        price: i.price,
+        options: copy(i.option_groups),
+        ref: newClientRef(),
+    };
 };
 const save = () => {
     const e = editing.value;
@@ -67,7 +94,15 @@ const save = () => {
     start();
     router.put(
         route('staf.menu.update', e.item.id),
-        { client_ref: e.ref, name: e.name, description: e.description, menu_category_id: e.menu_category_id, price: e.price },
+        {
+            client_ref: e.ref,
+            name: e.name,
+            description: e.description,
+            menu_category_id: e.menu_category_id,
+            price: e.price,
+            // Choices not yet matched with the list are left alone.
+            ...(e.item.options_known ? { options: e.options } : {}),
+        },
         { ...done, onSuccess: () => (editing.value = null) },
     );
 };
@@ -77,17 +112,28 @@ const remove = (i: Item) => {
     router.post(route('staf.menu.archive', i.id), { client_ref: newClientRef() }, { ...done, onSuccess: () => (editing.value = null) });
 };
 
-const add = reactive({ open: false, name: '', description: '', menu_category_id: 0, price: 0, like_item_id: 0, ref: newClientRef() });
-const openAdd = () =>
+const add = reactive({
+    open: false,
+    name: '',
+    description: '',
+    menu_category_id: 0,
+    price: 0,
+    options: [] as PickedGroup[],
+    ref: newClientRef(),
+});
+const openAdd = () => {
+    editing.value = null;
+    errors.value = {};
     Object.assign(add, {
         open: true,
         name: '',
         description: '',
         menu_category_id: props.choices[0]?.id ?? 0,
         price: 0,
-        like_item_id: 0,
+        options: [],
         ref: newClientRef(),
     });
+};
 const sendAdd = () => {
     start();
     router.post(
@@ -98,7 +144,7 @@ const sendAdd = () => {
             description: add.description,
             menu_category_id: add.menu_category_id,
             price: add.price,
-            like_item_id: add.like_item_id || null,
+            options: add.options,
         },
         { ...done, onSuccess: () => (add.open = false) },
     );
@@ -115,8 +161,8 @@ const STATUS: Record<Item['status'], string> = { ok: 'Tersedia', habis: 'Habis h
                 {{ allItems.length }} menu<template v-if="closed"> · {{ closed }} tidak bisa dipesan</template>
             </p>
             <p class="hint">
-                Kosong dan buka langsung berlaku. Nama, deskripsi, dan kategori langsung dikirim ke kasir. Harga baru, menu baru, dan hapus menu
-                menunggu persetujuan back office.
+                Kosong dan buka langsung berlaku. Nama, deskripsi, kategori, dan pilihan langsung dikirim ke kasir. Harga baru, harga tambahan
+                pilihan, menu baru, dan hapus menu menunggu persetujuan back office.
             </p>
         </section>
 
@@ -146,16 +192,23 @@ const STATUS: Record<Item['status'], string> = { ok: 'Tersedia', habis: 'Habis h
                     inputmode="numeric"
                 />
                 <p v-if="errors.price" class="err">{{ errors.price }}</p>
-                <label class="flabel" for="add-like">Pilihan (kematangan, saus, ukuran)</label>
-                <select id="add-like" v-model.number="add.like_item_id" class="input">
-                    <option :value="0">Tanpa pilihan</option>
-                    <option v-for="i in withOptions" :key="i.id" :value="i.id">Sama seperti {{ i.name }} ({{ i.options.join(', ') }})</option>
-                </select>
-                <p v-if="errors.like_item_id" class="err">{{ errors.like_item_id }}</p>
                 <label class="flabel" for="add-desc">Deskripsi untuk tamu</label>
                 <textarea id="add-desc" v-model="add.description" class="input" rows="3" maxlength="300" />
+                <OptionsEditor
+                    v-model="add.options"
+                    :library="library"
+                    variant="staff"
+                    id-prefix="add"
+                    :max-price="maxPrice"
+                    :hint="optionsHint"
+                    :copy-from="withOptions"
+                    :disabled="busy"
+                    :error="optionsError(errors)"
+                />
                 <div class="actions">
-                    <button type="button" class="btn" :disabled="busy || !add.name || !add.price" @click="sendAdd">Ajukan menu baru</button>
+                    <button type="button" class="btn" :disabled="busy || !add.name || !add.price || incomplete(add.options)" @click="sendAdd">
+                        Ajukan menu baru
+                    </button>
                     <button type="button" class="chip" :disabled="busy" @click="add.open = false">Batal</button>
                 </div>
             </div>
@@ -205,8 +258,21 @@ const STATUS: Record<Item['status'], string> = { ok: 'Tersedia', habis: 'Habis h
                         <p v-if="editing.price !== i.price" class="hint">Harga baru berlaku setelah disetujui back office.</p>
                         <label class="flabel" :for="`d-${i.id}`">Deskripsi untuk tamu</label>
                         <textarea :id="`d-${i.id}`" v-model="editing.description" class="input" rows="3" maxlength="300" />
+                        <OptionsEditor
+                            v-if="i.options_known"
+                            v-model="editing.options"
+                            :library="library"
+                            variant="staff"
+                            :id-prefix="`o-${i.id}`"
+                            :max-price="maxPrice"
+                            :hint="optionsHint"
+                            :copy-from="withOptions.filter((w) => w.id !== i.id)"
+                            :disabled="busy"
+                            :error="optionsError(errors)"
+                        />
+                        <p v-else class="hint">Pilihan menu ini ({{ i.options.join(', ') }}) belum tersalin dari Odoo. Ubah setelah sinkron menu.</p>
                         <div class="actions">
-                            <button type="button" class="btn" :disabled="busy" @click="save">Simpan</button>
+                            <button type="button" class="btn" :disabled="busy || incomplete(editing.options)" @click="save">Simpan</button>
                             <button type="button" class="chip" :disabled="busy" @click="editing = null">Batal</button>
                         </div>
                         <button type="button" class="link-bad" :disabled="busy" @click="remove(i)">Hapus menu ini</button>

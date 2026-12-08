@@ -21,7 +21,9 @@ use Illuminate\Validation\ValidationException;
  * MenuChangeWriter:
  * - "kosong" (unavailable until reopened) is the app's own, at once;
  * - a new name, description or category goes to Odoo at once;
- * - a new dish, a new price, and removing a dish wait for back office approval when the manager asks (ChangedBy).
+ * - a new dish, a new price, and removing a dish wait for back office approval when the manager asks (ChangedBy);
+ * - choices (DishOptions: groups of the shared list, their values and extra prices) go at once, except a new or changed
+ *   extra price, which waits for approval like the dish's price.
  * Prices are typed as the outlet's menu shows them (with or without tax, like its cashier) and kept before tax.
  */
 class MenuEditor
@@ -30,7 +32,20 @@ class MenuEditor
 
     private const OPEN = [SubmissionStatus::Held, SubmissionStatus::Pending, SubmissionStatus::Sending, SubmissionStatus::Failed];
 
-    /** @return array{client_ref: string, name: string, description: ?string, menu_category_id: int, price: int, like_item_id?: ?int} */
+    private ?DishOptions $options = null;
+
+    /** The shared list of choices and a dish's choices against it, read once per request. */
+    public function options(): DishOptions
+    {
+        return $this->options ??= new DishOptions;
+    }
+
+    /**
+     * options, when sent, is the dish's whole selection from the shared list: [{group_id, values: [{value_id, extra}]}]
+     * with local ids and extra prices as the menu shows them. Without it the dish's choices are left alone.
+     *
+     * @return array{client_ref: string, name: string, description: ?string, menu_category_id: int, price: int, like_item_id?: ?int, options?: array}
+     */
     public function validated(Request $request, bool $withLike = false): array
     {
         $data = $request->validate([
@@ -40,7 +55,17 @@ class MenuEditor
             'menu_category_id' => ['required', 'integer'],
             'price' => ['required', 'integer', 'min:1', 'max:'.self::MAX_PRICE],
             ...($withLike ? ['like_item_id' => ['nullable', 'integer']] : []),
-        ], [], ['name' => 'nama menu', 'description' => 'deskripsi', 'menu_category_id' => 'kategori', 'price' => 'harga', 'like_item_id' => 'menu contoh']);
+            'options' => ['sometimes', 'array', 'max:20'],
+            'options.*.group_id' => ['required', 'integer', 'distinct'],
+            'options.*.values' => ['required', 'array', 'min:1', 'max:30'],
+            'options.*.values.*.value_id' => ['required', 'integer', 'distinct'],
+            'options.*.values.*.extra' => ['required', 'integer', 'min:0', 'max:'.self::MAX_PRICE],
+        ], [
+            'options.*.values.required' => 'Centang minimal satu isi di setiap pilihan yang dipasang.',
+            'options.*.values.min' => 'Centang minimal satu isi di setiap pilihan yang dipasang.',
+            'options.*.group_id.distinct' => 'Satu kelompok pilihan terpasang dua kali.',
+        ], ['name' => 'nama menu', 'description' => 'deskripsi', 'menu_category_id' => 'kategori', 'price' => 'harga', 'like_item_id' => 'menu contoh',
+            'options.*.values.*.extra' => 'harga tambahan']);
 
         $description = trim(preg_replace('/\s+/u', ' ', (string) ($data['description'] ?? '')));
 
@@ -77,6 +102,7 @@ class MenuEditor
             ? ($this->items($outlet)->find($data['like_item_id']) ?? throw ValidationException::withMessages(['like_item_id' => 'Menu contoh tidak ditemukan.']))
             : null;
         $this->nameFree($outlet, $data['name']);
+        $selection = array_key_exists('options', $data) ? $this->options()->resolve($data['options']) : null;
 
         $taxes = ($like ?? $this->sample($outlet, $category))?->taxes ?? [];
         $by->record($outlet, SubmissionType::MenuChange, $data['client_ref'], [
@@ -91,6 +117,8 @@ class MenuEditor
                 'odoo_pos_category_id' => $category->odoo_pos_category_id,
                 ...$this->prices($outlet, $taxes, $data['price']),
                 'tax_ids' => array_values(array_map(fn ($t) => (int) $t['id'], $taxes)),
+                // The choices picked on the form; without them, the dish it was modelled on lends its own (like).
+                ...($selection !== null ? ['options' => $this->options()->payload($selection, $taxes, (bool) $outlet->pos_tax_included)] : []),
             ],
             'summary' => "menu baru {$data['name']}, ".self::rupiah($data['price']),
         ], needsApproval: true);
@@ -100,7 +128,10 @@ class MenuEditor
             : "Menu baru {$data['name']} menunggu persetujuan back office.";
     }
 
-    /** Name, description and category go to Odoo at once; a new price needs approval, with the rest of the form. */
+    /**
+     * Name, description, category and choices go to Odoo at once; a new price or extra price needs approval, with the
+     * rest of the form.
+     */
     public function update(MenuItem $item, array $data, ChangedBy $by): string
     {
         if (ChangedBy::sentBefore($data['client_ref'])) {
@@ -133,6 +164,21 @@ class MenuEditor
                 'short' => 'harga '.self::rupiah($shown).' → '.self::rupiah($data['price'])];
             $values = [...$values, ...$this->prices($outlet, $item->taxes ?? [], $data['price'])];
         }
+        $extrasChanged = false;
+        if (array_key_exists('options', $data)) {
+            $before = $this->options()->current($item)
+                ?? throw ValidationException::withMessages(['options' => "Pilihan {$item->name} belum tersalin dari Odoo. Coba lagi setelah sinkron menu."]);
+            $after = $this->options()->resolve($data['options']);
+            if ($diff = $this->options()->diff($before, $after)) {
+                $taxes = $item->taxes ?? [];
+                $payload = $this->options()->payload($after, $taxes, (bool) $outlet->pos_tax_included);
+                $changes[] = ['field' => 'options', 'label' => 'Pilihan', 'diff' => $diff,
+                    'before' => DishOptions::describe($this->options()->payload($before, $taxes, (bool) $outlet->pos_tax_included)),
+                    'after' => DishOptions::describe($payload), 'short' => "pilihan {$diff}"];
+                $values['options'] = $payload;
+                $extrasChanged = $this->options()->extrasChanged($before, $after);
+            }
+        }
         if (! $changes) {
             return "{$item->name} tidak berubah.";
         }
@@ -146,12 +192,14 @@ class MenuEditor
             'changes' => array_map(fn ($c) => array_diff_key($c, ['short' => true]), $changes),
             'values' => $values,
             'summary' => "{$item->name}: ".implode(', ', array_column($changes, 'short')),
-        ], needsApproval: $priceChanged);
+        ], needsApproval: $priceChanged || $extrasChanged);
 
         return match (true) {
-            ! $priceChanged || $by->isBackOffice() => "Perubahan {$item->name} dikirim ke kasir.",
-            count($changes) === 1 => "Harga baru {$item->name} menunggu persetujuan back office.",
-            default => "Perubahan {$item->name} menunggu persetujuan back office, karena harganya ikut berubah.",
+            ! ($priceChanged || $extrasChanged) || $by->isBackOffice() => "Perubahan {$item->name} dikirim ke kasir.",
+            $priceChanged && count($changes) === 1 => "Harga baru {$item->name} menunggu persetujuan back office.",
+            $priceChanged && $extrasChanged => "Perubahan {$item->name} menunggu persetujuan back office, karena harga dan harga tambahan pilihannya berubah.",
+            $priceChanged => "Perubahan {$item->name} menunggu persetujuan back office, karena harganya ikut berubah.",
+            default => "Perubahan {$item->name} menunggu persetujuan back office, karena harga tambahan pilihannya berubah.",
         };
     }
 

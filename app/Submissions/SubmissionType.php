@@ -12,4 +12,5 @@ enum SubmissionType: string
     case TableBillVoid = 'table_bill_void'; // batal di kasir dengan PIN manager -> hapus/kurangi baris tagihan meja + catatan
     case TableChange = 'table_change';  // kepala outlet menambah/mengubah/menonaktifkan meja -> restaurant.table di denah kasir
     case MenuChange = 'menu_change';    // kepala outlet menambah/mengubah/menghapus menu -> product.template + daftar harga kasir
+    case OptionChange = 'option_change'; // back office mengubah daftar pilihan bersama -> product.attribute (tanpa varian) + nilainya
 }

@@ -77,7 +77,8 @@ it('shows the menu to the outlet manager only', function () {
         ->assertInertia(fn ($page) => $page->component('staf/KelolaMenu')
             ->where('categories.0.name', 'Steak Wagyu')
             ->where('categories.0.items.0', ['id' => $this->sirloin->id, 'name' => 'Sirloin Wagyu', 'description' => 'Has luar wagyu.',
-                'category_id' => $this->steaks->id, 'price' => 203000, 'status' => 'ok', 'options' => [], 'pending' => null])
+                'category_id' => $this->steaks->id, 'price' => 203000, 'status' => 'ok', 'options' => [], 'option_groups' => [], 'options_known' => true,
+                'pending' => null])
             ->where('choices', [['id' => $this->steaks->id, 'name' => 'Steak Wagyu'], ['id' => $this->drinks->id, 'name' => 'Juice']])
             ->where('taxIncluded', false));
 

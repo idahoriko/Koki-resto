@@ -6,6 +6,8 @@ use App\Models\ExpectedReceipt;
 use App\Models\GuestOrder;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
+use App\Models\OptionGroup;
+use App\Models\OptionValue;
 use App\Models\Outlet;
 use App\Models\Product;
 use App\Models\StaffMember;
@@ -165,6 +167,25 @@ function makeMenuItem(array $t, array $attrs = []): MenuItem
         'menu_category_id' => $category,
         ...$attrs,
     ]));
+}
+
+/**
+ * A group of the tenant's shared list of choices (an Odoo no-variant attribute) with its values, as SyncMenu copies
+ * them: $values maps the Odoo value id to its name, in order.
+ *
+ * @param  array<int, string>  $values
+ */
+function makeOptionGroup(array $t, array $attrs, array $values = []): OptionGroup
+{
+    return app(CurrentTenant::class)->run($t['tenant']->id, function () use ($t, $attrs, $values) {
+        $group = OptionGroup::create(['tenant_id' => $t['tenant']->id, 'multi' => false, 'sequence' => 0, ...$attrs]);
+        $n = 0;
+        foreach ($values as $odooId => $name) {
+            OptionValue::create(['tenant_id' => $t['tenant']->id, 'option_group_id' => $group->id, 'odoo_value_id' => $odooId, 'name' => $name, 'sequence' => ++$n]);
+        }
+
+        return $group->load('values');
+    });
 }
 
 /** A table of the tenant's outlet with its QR code. */

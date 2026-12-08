@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import OptionsEditor from '@/components/menu/OptionsEditor.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { newClientRef } from '@/lib/clientRef';
+import { copy, incomplete, optionsError, type LibraryGroup, type PickedGroup } from '@/lib/dishOptions';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, router, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, reactive, ref } from 'vue';
 
 type Station = 'dapur' | 'bar';
@@ -19,6 +21,8 @@ type Item = {
     status: 'ok' | 'habis' | 'kosong';
     pending: string | null;
     options: { name: string; values: { name: string; extra: number }[] }[];
+    option_groups: PickedGroup[];
+    options_known: boolean;
 };
 type Category = { id: number; name: string; station: Station; items: Item[] };
 type Change = { id: string; title: string; who: string | null; at: string; status: { key: string; label: string } };
@@ -27,6 +31,7 @@ const props = defineProps<{
     outlets: { id: number; name: string }[];
     outlet: { id: number; name: string; linked: boolean; tax_included: boolean } | null;
     categories: Category[];
+    library: LibraryGroup[];
     lastSync: { at: string; warnings: string[] } | null;
     canManage: boolean;
     maxPrice: number;
@@ -40,8 +45,14 @@ const rupiah = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
 const shown = computed(() => props.categories.filter((c) => c.items.length));
 const empty = computed(() => props.categories.filter((c) => !c.items.length));
 const editable = computed(() => props.canManage && !!props.outlet?.linked);
-const withOptions = computed(() => props.categories.flatMap((c) => c.items).filter((i) => i.active && i.options.length));
+// Dishes whose choices a form may copy.
+const withOptions = computed(() => props.categories.flatMap((c) => c.items).filter((i) => i.active && i.options_known && i.option_groups.length));
 const priceLabel = computed(() => `Harga di menu (${props.outlet?.tax_included ? 'termasuk' : 'sebelum'} pajak)`);
+const optionsHint = computed(
+    () =>
+        `Harga tambahan ${props.outlet?.tax_included ? 'termasuk' : 'sebelum'} pajak, seperti harga menu. Daftar kelompok dan isinya diatur di Pilihan menu.`,
+);
+const pilihanHref = computed(() => (props.outlet ? `/menu/pilihan?outlet=${props.outlet.id}` : '/menu/pilihan'));
 const STATUS: Record<Item['status'], string> = { ok: '', habis: 'Habis hari ini', kosong: 'Kosong' };
 const selectClass = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm';
 
@@ -68,7 +79,15 @@ const toggle = (i: Item) => {
 };
 
 // One dish at a time is open for changes.
-const editing = ref<{ item: Item; name: string; description: string; menu_category_id: number; price: number | string; ref: string } | null>(null);
+const editing = ref<{
+    item: Item;
+    name: string;
+    description: string;
+    menu_category_id: number;
+    price: number | string;
+    options: PickedGroup[];
+    ref: string;
+} | null>(null);
 const edit = (i: Item) => {
     errors.value = {};
     add.open = false;
@@ -78,6 +97,7 @@ const edit = (i: Item) => {
         description: i.description ?? '',
         menu_category_id: i.category_id,
         price: i.display_price,
+        options: copy(i.option_groups),
         ref: newClientRef(),
     };
 };
@@ -87,7 +107,15 @@ const save = () => {
     start();
     router.put(
         route('menu.update', e.item.id),
-        { client_ref: e.ref, name: e.name, description: e.description, menu_category_id: e.menu_category_id, price: Number(e.price) },
+        {
+            client_ref: e.ref,
+            name: e.name,
+            description: e.description,
+            menu_category_id: e.menu_category_id,
+            price: Number(e.price),
+            // Choices not yet matched with the list are left alone.
+            ...(e.item.options_known ? { options: e.options } : {}),
+        },
         { ...done, onSuccess: () => (editing.value = null) },
     );
 };
@@ -103,7 +131,7 @@ const add = reactive({
     description: '',
     menu_category_id: 0,
     price: '' as number | string,
-    like_item_id: 0,
+    options: [] as PickedGroup[],
     ref: newClientRef(),
 });
 const openAdd = () => {
@@ -115,7 +143,7 @@ const openAdd = () => {
         description: '',
         menu_category_id: props.categories[0]?.id ?? 0,
         price: '',
-        like_item_id: 0,
+        options: [],
         ref: newClientRef(),
     });
 };
@@ -130,7 +158,7 @@ const sendAdd = () => {
             description: add.description,
             menu_category_id: add.menu_category_id,
             price: Number(add.price),
-            like_item_id: add.like_item_id || null,
+            options: add.options,
         },
         { ...done, onSuccess: () => (add.open = false) },
     );
@@ -147,8 +175,8 @@ const sendAdd = () => {
                     <p class="text-sm text-muted-foreground">
                         Disalin dari kasir restoran Odoo tiap 15 menit.
                         <template v-if="canManage">
-                            Ubah nama, harga, kategori, deskripsi, tambah atau hapus menu di sini; perubahan langsung dikirim ke kasir Odoo. Pilihan
-                            (kematangan, saus) dan harga tambahannya tetap diubah di Odoo.
+                            Ubah nama, harga, kategori, deskripsi, pilihan (kematangan, saus, catatan cepat) dan harga tambahannya, tambah atau hapus
+                            menu di sini; perubahan langsung dikirim ke kasir Odoo.
                         </template>
                         Pilih juga layar yang menyiapkan tiap kategori.
                     </p>
@@ -162,6 +190,7 @@ const sendAdd = () => {
                     >
                         <option v-for="o in outlets" :key="o.id" :value="o.id">{{ o.name }}</option>
                     </select>
+                    <Button variant="outline" as-child><Link :href="pilihanHref">Pilihan menu</Link></Button>
                     <Button v-if="canManage" variant="outline" @click="sync">Sinkron dari Odoo</Button>
                 </div>
             </div>
@@ -204,21 +233,24 @@ const sendAdd = () => {
                             <Input id="add-price" v-model="add.price" type="number" min="1" :max="maxPrice" step="1000" inputmode="numeric" />
                             <p v-if="errors.price" class="text-sm text-destructive">{{ errors.price }}</p>
                         </div>
-                        <div class="grid gap-1.5">
-                            <Label for="add-like">Pilihan (kematangan, saus, ukuran)</Label>
-                            <select id="add-like" v-model.number="add.like_item_id" :class="selectClass">
-                                <option :value="0">Tanpa pilihan</option>
-                                <option v-for="i in withOptions" :key="i.id" :value="i.id">Sama seperti {{ i.name }}</option>
-                            </select>
-                            <p v-if="errors.like_item_id" class="text-sm text-destructive">{{ errors.like_item_id }}</p>
-                        </div>
                     </div>
                     <div class="grid gap-1.5">
                         <Label for="add-desc">Deskripsi untuk tamu</Label>
                         <textarea id="add-desc" v-model="add.description" rows="2" maxlength="300" :class="[selectClass, 'h-auto py-2']" />
                     </div>
+                    <OptionsEditor
+                        v-model="add.options"
+                        :library="library"
+                        variant="office"
+                        id-prefix="add"
+                        :max-price="maxPrice"
+                        :hint="optionsHint"
+                        :copy-from="withOptions"
+                        :disabled="busy"
+                        :error="optionsError(errors)"
+                    />
                     <div class="flex flex-wrap gap-2">
-                        <Button type="submit" :disabled="busy || !add.name || !add.price">Kirim ke kasir</Button>
+                        <Button type="submit" :disabled="busy || !add.name || !add.price || incomplete(add.options)">Kirim ke kasir</Button>
                         <Button type="button" variant="outline" :disabled="busy" @click="add.open = false">Batal</Button>
                     </div>
                 </form>
@@ -285,8 +317,23 @@ const sendAdd = () => {
                                     :class="[selectClass, 'h-auto py-2']"
                                 />
                             </div>
+                            <OptionsEditor
+                                v-if="i.options_known"
+                                v-model="editing.options"
+                                :library="library"
+                                variant="office"
+                                :id-prefix="`o-${i.id}`"
+                                :max-price="maxPrice"
+                                :hint="optionsHint"
+                                :copy-from="withOptions.filter((w) => w.id !== i.id)"
+                                :disabled="busy"
+                                :error="optionsError(errors)"
+                            />
+                            <p v-else class="text-sm text-muted-foreground">
+                                Pilihan menu ini ({{ optionText(i) }}) belum tersalin dari Odoo. Ubah setelah sinkron menu.
+                            </p>
                             <div class="flex flex-wrap items-center gap-2">
-                                <Button type="submit" :disabled="busy">Simpan</Button>
+                                <Button type="submit" :disabled="busy || incomplete(editing.options)">Simpan</Button>
                                 <Button type="button" variant="outline" :disabled="busy" @click="editing = null">Batal</Button>
                                 <Button type="button" variant="ghost" class="ml-auto text-destructive" :disabled="busy" @click="remove(i)">
                                     Hapus menu ini

@@ -17,6 +17,7 @@ class WriterRegistry
             SubmissionType::TableBillVoid => TableBillVoidWriter::class,
             SubmissionType::TableChange => TableLayoutWriter::class,
             SubmissionType::MenuChange => MenuChangeWriter::class,
+            SubmissionType::OptionChange => OptionLibraryWriter::class,
         });
     }
 }
