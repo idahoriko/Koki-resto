@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Staff;
 use App\Http\Controllers\Controller;
 use App\Models\ExpectedReceipt;
 use App\Models\GuestOrder;
+use App\Models\MenuCategory;
+use App\Models\MenuItem;
 use App\Models\Submission;
 use App\Staff\SubmissionSummary;
 use App\Submissions\SubmissionType;
@@ -31,6 +33,11 @@ class HomeController extends Controller
                 'open' => (bool) $device->outlet->qr_ordering,
                 'waiting' => GuestOrder::where('outlet_id', $device->outlet_id)->where('status', GuestOrder::WAITING)->count(),
             ],
+            // Screens of the stations the outlet's menu uses (kitchen and bar always).
+            'stations' => collect(MenuCategory::STATIONS)
+                ->filter(fn ($s) => in_array($s, ['dapur', 'bar'], true) || MenuItem::where('outlet_id', $device->outlet_id)->where('active', true)
+                    ->whereHas('category', fn ($q) => $q->where('station', $s))->exists())
+                ->map(fn ($s) => ['key' => $s, 'label' => MenuCategory::STATION_LABELS[$s]])->values(),
             'recent' => Submission::with('staffMember:id,name')
                 ->where('outlet_id', $device->outlet_id)
                 // Table bills follow every dish out of the kitchen; they show on the kitchen screen, not here.

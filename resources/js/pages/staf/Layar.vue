@@ -12,7 +12,8 @@ type Done = { id: number; table: string; time: string; billed: boolean; lines: {
 const props = defineProps<{
     outlet: string;
     staff: string;
-    station: 'dapur' | 'bar';
+    station: 'dapur' | 'bar' | 'barista' | 'pastry';
+    title: string;
     undoMinutes: number;
     cancelReasons: string[];
     canCancel: boolean;
@@ -20,7 +21,9 @@ const props = defineProps<{
     done: Done[];
 }>();
 
-const title = computed(() => (props.station === 'bar' ? 'Layar bar' : 'Layar dapur'));
+const title = computed(() => props.title);
+// Each station beeps at its own pitch, so screens side by side can be told apart.
+const PITCH: Record<string, number> = { dapur: 660, bar: 1320, barista: 990, pastry: 520 };
 const tab = ref<'antrian' | 'keluar'>('antrian');
 
 const soundOn = ref(false);
@@ -33,7 +36,7 @@ const beep = () => {
         const osc = audio!.createOscillator();
         const gain = audio!.createGain();
         osc.type = 'triangle';
-        osc.frequency.value = props.station === 'bar' ? 1320 : 660;
+        osc.frequency.value = PITCH[props.station] ?? 660;
         gain.gain.setValueAtTime(0.0001, t + d);
         gain.gain.exponentialRampToValueAtTime(0.6, t + d + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.25);

@@ -115,7 +115,7 @@ class MenuController extends Controller
 
         $menuCategory->update(['station' => $data['station'], 'station_set_by_user' => true]);
 
-        return back()->with('notice', "{$menuCategory->name} sekarang tampil di layar {$data['station']}.");
+        return back()->with('notice', "{$menuCategory->name} sekarang tampil di layar ".mb_strtolower(MenuCategory::STATION_LABELS[$data['station']]).'.');
     }
 
     public function sync(CurrentTenant $tenant): RedirectResponse

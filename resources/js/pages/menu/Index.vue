@@ -10,7 +10,8 @@ import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, reactive, ref } from 'vue';
 
-type Station = 'dapur' | 'bar';
+type Station = 'dapur' | 'bar' | 'barista' | 'pastry';
+const STATIONS: Station[] = ['dapur', 'bar', 'barista', 'pastry'];
 type Item = {
     id: number;
     name: string;
@@ -263,7 +264,7 @@ const sendAdd = () => {
                         <span class="text-muted-foreground">Disiapkan di</span>
                         <div class="inline-flex overflow-hidden rounded-md border" role="group" :aria-label="`Layar untuk ${c.name}`">
                             <button
-                                v-for="s in ['dapur', 'bar'] as Station[]"
+                                v-for="s in STATIONS"
                                 :key="s"
                                 type="button"
                                 class="px-3 py-1 capitalize"

@@ -5,11 +5,20 @@ import { type OutboxItem } from '@/lib/outbox';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { watch } from 'vue';
 
+const STATION_ICONS: Record<string, string> = { dapur: 'DP', bar: 'BR', barista: 'KP', pastry: 'PS' };
+const STATION_HINTS: Record<string, string> = {
+    dapur: 'Pesanan meja untuk dapur',
+    bar: 'Minuman pesanan meja',
+    barista: 'Minuman Senyawa pesanan meja',
+    pastry: 'Makanan Senyawa pesanan meja',
+};
+
 defineProps<{
-    device: { name: string; kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar'; outlet: string };
+    device: { name: string; kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar' | 'barista' | 'pastry'; outlet: string };
     staff: { name: string; role: string | null };
     receipts: { open: number; next: string | null };
     guestOrders: { open: boolean; waiting: number };
+    stations: { key: string; label: string }[];
     canManage: boolean;
     recent: { id: string; title: string; who: string | null; at: string; status: { key: string; label: string } }[];
 }>();
@@ -45,13 +54,12 @@ function drop(item: OutboxItem) {
                 </div>
                 <em v-if="guestOrders.waiting" class="cnt">{{ guestOrders.waiting }}</em>
             </Link>
-            <Link v-if="guestOrders.open" :href="route('staf.display.index', 'dapur')" class="bigbtn">
-                <i class="ic">DP</i>
-                <div><b>Layar dapur</b><span>Pesanan meja untuk dapur</span></div>
-            </Link>
-            <Link v-if="guestOrders.open" :href="route('staf.display.index', 'bar')" class="bigbtn">
-                <i class="ic">BR</i>
-                <div><b>Layar bar</b><span>Minuman pesanan meja</span></div>
+            <Link v-for="st in guestOrders.open ? stations : []" :key="st.key" :href="route('staf.display.index', st.key)" class="bigbtn">
+                <i class="ic">{{ STATION_ICONS[st.key] ?? st.label.slice(0, 2).toUpperCase() }}</i>
+                <div>
+                    <b>Layar {{ st.label.toLowerCase() }}</b
+                    ><span>{{ STATION_HINTS[st.key] ?? 'Pesanan meja' }}</span>
+                </div>
             </Link>
             <Link :href="route('staf.receipts.index')" class="bigbtn" :class="{ primary: receipts.open }">
                 <i class="ic">IN</i>

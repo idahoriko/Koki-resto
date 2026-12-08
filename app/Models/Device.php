@@ -15,10 +15,10 @@ class Device extends Model
      * phone: one staff member; tablet: shared, locked after each input; station: the service station screen;
      * kitchen / bar: the kitchen or bar screen of confirmed guest orders.
      */
-    public const KINDS = ['phone', 'tablet', 'station', 'kitchen', 'bar'];
+    public const KINDS = ['phone', 'tablet', 'station', 'kitchen', 'bar', 'barista', 'pastry'];
 
     /** The kitchen screen station each display kind opens on (MenuCategory::STATIONS). */
-    public const DISPLAY_STATIONS = ['kitchen' => 'dapur', 'bar' => 'bar'];
+    public const DISPLAY_STATIONS = ['kitchen' => 'dapur', 'bar' => 'bar', 'barista' => 'barista', 'pastry' => 'pastry'];
 
     /** Unambiguous characters for codes typed by hand. */
     private const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';

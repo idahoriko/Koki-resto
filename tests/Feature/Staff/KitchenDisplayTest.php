@@ -99,6 +99,30 @@ it('shows the bar only the drinks', function () {
             ->has('tickets.0.lines', 1)->where('tickets.0.lines.0.name', 'Teh Manis Es')->where('tickets.0.lines.0.qty', 3));
 });
 
+it('gives Senyawa its own barista and pastry screens', function () {
+    $coffee = makeMenuCategory($this->t, ['name' => 'Espresso Base', 'station' => 'barista', 'sequence' => 4]);
+    $cakes = makeMenuCategory($this->t, ['name' => 'Dessert', 'station' => 'pastry', 'sequence' => 5]);
+    $latte = makeMenuItem($this->t, ['menu_category_id' => $coffee->id, 'odoo_product_id' => 301, 'name' => 'Caffe Latte', 'options' => []]);
+    $cake = makeMenuItem($this->t, ['menu_category_id' => $cakes->id, 'odoo_product_id' => 302, 'name' => 'Cheese Cake', 'options' => []]);
+    confirmGuestOrder($this, makeGuestOrder($this->t, makeDiningTable($this->t, ['number' => 8]), [
+        ['item_id' => $latte->id, 'qty' => 2], ['item_id' => $cake->id, 'qty' => 1],
+    ]));
+
+    [, $barista] = makeDevice($this->t, 'barista');
+    onScreen($this, $barista)->post('/staf/masuk', ['staff_member_id' => $this->cook->id, 'pin' => '2468'])->assertRedirect('/staf/layar/barista');
+    onScreen($this, $barista)->get('/staf/layar/barista')
+        ->assertInertia(fn ($page) => $page->where('station', 'barista')->where('title', 'Layar barista')->has('tickets', 1)
+            ->where('tickets.0.lines.0.name', 'Caffe Latte')->has('tickets.0.lines', 1));
+
+    [, $pastry] = makeDevice($this->t, 'pastry');
+    onScreen($this, $pastry)->post('/staf/masuk', ['staff_member_id' => $this->cook->id, 'pin' => '2468'])->assertRedirect('/staf/layar/pastry');
+    onScreen($this, $pastry)->post('/staf/layar/pastry/keluar', ['line_ids' => [kitchenLine('Cheese Cake')->id, kitchenLine('Caffe Latte')->id]]);
+    expect(kitchenLine('Cheese Cake')->prepared_at)->not->toBeNull()
+        ->and(kitchenLine('Caffe Latte')->prepared_at)->toBeNull();
+    onScreen($this, $pastry)->get('/staf/layar/dapur')->assertOk()
+        ->assertInertia(fn ($page) => $page->where('tickets.0.lines.0.name', 'Sirloin Wagyu'));
+});
+
 it('marks dishes out and records who and when', function () {
     $token = kitchenScreen($this);
     $steak = kitchenLine('Sirloin Wagyu');

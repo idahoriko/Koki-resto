@@ -51,6 +51,16 @@ it('sends a category to the bar and remembers it was chosen by hand', function (
     expect(MenuCategory::withoutTenancy()->find($this->drinks->id))->station->toBe('bar')->station_set_by_user->toBeTrue();
 });
 
+it('sends a Senyawa category to the barista or pastry screen', function () {
+    $this->actingAs($this->t['user'])->patch("/menu/kategori/{$this->drinks->id}", ['station' => 'barista'])
+        ->assertSessionHas('notice', 'Minuman sekarang tampil di layar barista.');
+    $this->actingAs($this->t['user'])->patch("/menu/kategori/{$this->steak->id}", ['station' => 'pastry'])
+        ->assertSessionHas('notice', 'Steak sekarang tampil di layar pastry.');
+
+    expect(MenuCategory::withoutTenancy()->find($this->drinks->id)->station)->toBe('barista')
+        ->and(MenuCategory::withoutTenancy()->find($this->steak->id)->station)->toBe('pastry');
+});
+
 it('only accepts the kitchen or the bar', function () {
     $this->actingAs($this->t['user'])->patch("/menu/kategori/{$this->drinks->id}", ['station' => 'kasir'])
         ->assertSessionHasErrors('station');

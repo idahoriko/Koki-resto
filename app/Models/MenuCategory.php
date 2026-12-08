@@ -8,14 +8,17 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * An Odoo POS category (SyncMenu). station decides where its items are prepared: the kitchen or the bar screen.
+ * An Odoo POS category (SyncMenu). station decides where its items are prepared: the kitchen, bar, barista or pastry
+ * screen (barista and pastry: Senyawa's drinks and food at Obonk Solo, chosen by back office).
  * A sync picks a default from the name; once back office chooses (station_set_by_user) the sync leaves it.
  */
 class MenuCategory extends Model
 {
     use BelongsToTenant, HasFactory;
 
-    public const STATIONS = ['dapur', 'bar'];
+    public const STATIONS = ['dapur', 'bar', 'barista', 'pastry'];
+
+    public const STATION_LABELS = ['dapur' => 'Dapur', 'bar' => 'Bar', 'barista' => 'Barista', 'pastry' => 'Pastry'];
 
     protected $fillable = ['tenant_id', 'odoo_pos_category_id', 'name', 'sequence', 'station', 'station_set_by_user', 'active'];
 

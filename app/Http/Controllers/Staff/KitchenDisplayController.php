@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\PushSubmissionToOdoo;
 use App\Models\GuestOrder;
 use App\Models\GuestOrderLine;
+use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\Submission;
 use App\Ordering\CancelGuestOrder;
@@ -45,6 +46,7 @@ class KitchenDisplayController extends Controller
             'outlet' => $device->outlet->name,
             'staff' => $request->attributes->get('staff')->name,
             'station' => $station,
+            'title' => 'Layar '.mb_strtolower(MenuCategory::STATION_LABELS[$station]),
             'undoMinutes' => self::UNDO_MINUTES,
             'cancelReasons' => CancelGuestOrder::KITCHEN_REASONS,
             'canCancel' => in_array($request->attributes->get('staff')->role, CancelGuestOrder::KITCHEN_ROLES, true),

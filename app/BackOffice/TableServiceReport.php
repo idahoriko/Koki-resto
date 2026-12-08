@@ -28,7 +28,7 @@ class TableServiceReport
     /** A dish this long in the kitchen or at the bar counts as late (the kitchen screen turns red at 20). */
     public const LATE_MINUTES = 20;
 
-    public const STATION_LABELS = ['dapur' => 'Dapur', 'bar' => 'Bar'];
+    public const STATION_LABELS = MenuCategory::STATION_LABELS;
 
     public const STATUS_LABELS = [
         GuestOrder::WAITING => 'Menunggu',
@@ -60,19 +60,22 @@ class TableServiceReport
                 'waiting' => $orders->where('status', GuestOrder::WAITING)->count(),
             ],
             'decide' => [...$this->stats($decideMinutes), 'slow' => $decideMinutes->filter(fn ($m) => $m > self::SLOW_DECIDE_MINUTES)->count()],
-            'stations' => collect(MenuCategory::STATIONS)->map(function (string $station) use ($lines) {
-                $mine = $lines->filter(fn ($pair) => $pair[1]->station === $station);
-                $out = $mine->filter(fn ($pair) => $pair[1]->prepared_at)
-                    ->map(fn ($pair) => $this->minutes($pair[0]->decided_at, $pair[1]->prepared_at));
+            // Kitchen and bar always; barista and pastry (Senyawa) on days they had dishes.
+            'stations' => collect(MenuCategory::STATIONS)
+                ->filter(fn (string $s) => in_array($s, ['dapur', 'bar'], true) || $lines->contains(fn ($pair) => $pair[1]->station === $s))
+                ->map(function (string $station) use ($lines) {
+                    $mine = $lines->filter(fn ($pair) => $pair[1]->station === $station);
+                    $out = $mine->filter(fn ($pair) => $pair[1]->prepared_at)
+                        ->map(fn ($pair) => $this->minutes($pair[0]->decided_at, $pair[1]->prepared_at));
 
-                return [
-                    'station' => $station,
-                    'label' => self::STATION_LABELS[$station] ?? $station,
-                    ...$this->stats($out),
-                    'late' => $out->filter(fn ($m) => $m >= self::LATE_MINUTES)->count(),
-                    'not_out' => $mine->filter(fn ($pair) => ! $pair[1]->prepared_at && ! $pair[1]->cancelled_at && $pair[1]->qty > 0)->count(),
-                ];
-            })->values()->all(),
+                    return [
+                        'station' => $station,
+                        'label' => self::STATION_LABELS[$station] ?? $station,
+                        ...$this->stats($out),
+                        'late' => $out->filter(fn ($m) => $m >= self::LATE_MINUTES)->count(),
+                        'not_out' => $mine->filter(fn ($pair) => ! $pair[1]->prepared_at && ! $pair[1]->cancelled_at && $pair[1]->qty > 0)->count(),
+                    ];
+                })->values()->all(),
             'bills' => $this->bills($lines->map(fn ($pair) => $pair[1]->bill_submission_id)->filter()->unique()),
             'cancelled' => $this->cancelled($outlet, $day),
             'hours' => $orders->groupBy(fn (GuestOrder $o) => $o->created_at->timezone($tz)->format('H'))
