@@ -1,0 +1,107 @@
+// Obonk e-menu colours: brick red, gold, cream. Applies only under body.koki-obonk (see obonk_theme.js).
+// League Spartan is loaded by obonk_theme.js (fonts.bunny.net, like the guest menu); sans-serif without it.
+
+$obonk-merah: #B83230;
+$obonk-merah-tua: #8F2422;
+$obonk-emas: #E4B77B;
+$obonk-krem: #F5F1EA;
+
+body.koki-obonk .pos {
+    --btn-height-size: 64px;
+    background-color: $obonk-krem;
+    font-family: "League Spartan", sans-serif;
+
+    // Primary buttons (Payment, Validate, selected tabs): Obonk red.
+    .btn-primary {
+        --btn-bg: #{$obonk-merah};
+        --btn-border-color: #{$obonk-merah};
+        --btn-hover-bg: #{$obonk-merah-tua};
+        --btn-hover-border-color: #{$obonk-merah-tua};
+        --btn-active-bg: #{$obonk-merah-tua};
+        --btn-active-border-color: #{$obonk-merah-tua};
+        --btn-disabled-bg: #{$obonk-merah};
+        --btn-disabled-border-color: #{$obonk-merah};
+        --bs-btn-bg: #{$obonk-merah};
+        --bs-btn-border-color: #{$obonk-merah};
+        --bs-btn-hover-bg: #{$obonk-merah-tua};
+        --bs-btn-hover-border-color: #{$obonk-merah-tua};
+        --bs-btn-active-bg: #{$obonk-merah-tua};
+        --bs-btn-active-border-color: #{$obonk-merah-tua};
+        background-color: $obonk-merah;
+        border-color: $obonk-merah;
+        color: #fff;
+    }
+
+    // Header: red bar with the white Obonk logo.
+    .pos-topheader {
+        background-color: $obonk-merah !important;
+        border-bottom: 3px solid $obonk-emas !important;
+        color: #fff;
+
+        .btn-outline-secondary,
+        .btn-secondary,
+        .btn-light {
+            --btn-color: #fff;
+            --btn-border-color: rgba(255, 255, 255, 0.55);
+            --btn-hover-bg: rgba(255, 255, 255, 0.15);
+            --btn-hover-color: #fff;
+            --btn-active-bg: #{$obonk-emas};
+            --btn-active-color: #{$obonk-merah-tua};
+            --btn-active-border-color: #{$obonk-emas};
+            color: #fff;
+            border-color: rgba(255, 255, 255, 0.55);
+            background-color: transparent;
+
+            &.active {
+                background-color: $obonk-emas;
+                border-color: $obonk-emas;
+                color: $obonk-merah-tua;
+            }
+        }
+        .oi, .fa { color: inherit; }
+        input { background-color: #fff; }
+    }
+    .pos-logo {
+        --navbar-logo: url("/resto_bridge/static/src/img/logo-obonk-putih.png");
+        min-width: 140px;
+    }
+
+    // Menu: categories and dishes, bigger for a tablet.
+    .category-button {
+        min-height: 56px;
+        font-weight: 600;
+        &.active, &.btn-primary {
+            background-color: $obonk-merah;
+            border-color: $obonk-merah;
+            color: #fff;
+        }
+    }
+    .product-list {
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    }
+    .product {
+        min-height: 96px;
+        background-color: #fff;
+        border: 1px solid rgba($obonk-merah, 0.18);
+        .product-name { font-size: 1.05rem; font-weight: 600; }
+    }
+
+    // Pay and validate: tall and easy to hit.
+    .pay-order-button,
+    .validation-button,
+    .btn-switchpane {
+        min-height: 84px;
+        font-size: 1.35rem;
+        font-weight: 700;
+    }
+    .numpad button { min-height: 64px; font-size: 1.3rem; }
+    .paymentmethod, .payment-method-display { min-height: 64px; font-size: 1.1rem; }
+
+    // Floor plan: Obonk accents on the tables.
+    .floor-selector .btn.active,
+    .floor-selector .btn-primary {
+        background-color: $obonk-emas;
+        border-color: $obonk-emas;
+        color: $obonk-merah-tua;
+    }
+}
