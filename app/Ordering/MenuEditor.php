@@ -104,7 +104,8 @@ class MenuEditor
         $this->nameFree($outlet, $data['name']);
         $selection = array_key_exists('options', $data) ? $this->options()->resolve($data['options']) : null;
 
-        $taxes = ($like ?? $this->sample($outlet, $category))?->taxes ?? [];
+        $model = $like ?? $this->sample($outlet, $category);
+        $taxes = $model?->taxes ?? [];
         $by->record($outlet, SubmissionType::MenuChange, $data['client_ref'], [
             'action' => 'create',
             'name' => $data['name'],
@@ -116,7 +117,8 @@ class MenuEditor
                 'description' => $data['description'],
                 'odoo_pos_category_id' => $category->odoo_pos_category_id,
                 ...$this->prices($outlet, $taxes, $data['price']),
-                'tax_ids' => array_values(array_map(fn ($t) => (int) $t['id'], $taxes)),
+                // The product's own taxes: the cashier's fiscal position swaps them at the till only.
+                'tax_ids' => array_values(array_map(fn ($t) => (int) $t['id'], $model?->product_taxes ?? $taxes)),
                 // The choices picked on the form; without them, the dish it was modelled on lends its own (like).
                 ...($selection !== null ? ['options' => $this->options()->payload($selection, $taxes, (bool) $outlet->pos_tax_included)] : []),
             ],

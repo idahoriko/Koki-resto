@@ -13,7 +13,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * description: what Odoo shows guests (public description, or the sales description), as plain text.
  * price: from the cashier's pricelist, before tax, as an Odoo order line takes it.
  * display_price: what guests see, with or without tax like the cashier (Outlet::pos_tax_included).
- * taxes: [{id, name, amount, included}] (percent taxes).
+ * taxes: [{id, name, amount, included}] (percent taxes) the cashier puts on the bill, after its fiscal position.
+ * product_taxes: the product's own taxes, before the fiscal position (given to a new dish modelled on this one).
  * options: no-variant attributes [{attribute_id, name, display_type, values: [{id, name, price_extra, display_extra}]}],
  * value ids being Odoo product.template.attribute.value ids for the order line.
  * sold_out_until: the service station marked it sold out, until the end of that day (local time).
@@ -25,7 +26,7 @@ class MenuItem extends Model
 
     protected $fillable = [
         'tenant_id', 'outlet_id', 'menu_category_id', 'odoo_product_id', 'odoo_template_id', 'name', 'description',
-        'price', 'display_price', 'taxes', 'options', 'sequence', 'active', 'sold_out_until', 'unavailable_at', 'unavailable_by', 'synced_at',
+        'price', 'display_price', 'taxes', 'product_taxes', 'options', 'sequence', 'active', 'sold_out_until', 'unavailable_at', 'unavailable_by', 'synced_at',
     ];
 
     protected function casts(): array
@@ -36,6 +37,7 @@ class MenuItem extends Model
             'price' => 'decimal:2',
             'display_price' => 'decimal:2',
             'taxes' => 'array',
+            'product_taxes' => 'array',
             'options' => 'array',
             'sequence' => 'integer',
             'active' => 'boolean',

@@ -21,6 +21,7 @@ class Outlet extends Model
             'odoo_company_id' => 'integer',
             'odoo_pos_company_id' => 'integer',
             'odoo_pos_config_id' => 'integer',
+            'odoo_fiscal_position_id' => 'integer',
             'pos_tax_included' => 'boolean',
             'qr_ordering' => 'boolean',
             'latitude' => 'float',

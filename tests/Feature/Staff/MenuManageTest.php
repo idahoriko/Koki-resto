@@ -226,6 +226,17 @@ describe('changes back office approves first', function () {
             ->and(collect($this->odoo->records['product.pricelist.item'])->where('product_tmpl_id', $new['id']))->toHaveCount(1);
     });
 
+    it('gives a new dish the product taxes, not the ones the cashier swaps them for', function () {
+        // The cashier's fiscal position (e.g. "Tanpa PB1") swaps PB1 for a 0% tax at the till only.
+        $this->sirloin->forceFill(['taxes' => [['id' => 9, 'name' => 'PB1 dibebaskan 0%', 'amount' => 0, 'included' => false]],
+            'product_taxes' => [['id' => 1, 'name' => 'PB1 10%', 'amount' => 10, 'included' => false]]])->save();
+
+        ($this->boss)()->post('/staf/kelola/menu', ['client_ref' => ($this->ref)(), 'name' => 'Striploin Wagyu', 'description' => null,
+            'menu_category_id' => $this->steaks->id, 'price' => 215000, 'like_item_id' => $this->sirloin->id]);
+
+        expect(menuChange()->payload['values'])->toMatchArray(['tax_ids' => [1], 'price' => 215000]);
+    });
+
     it('removes a dish by archiving it in Odoo once approved', function () {
         ($this->boss)()->post("/staf/kelola/menu/{$this->sirloin->id}/hapus", ['client_ref' => ($this->ref)()])
             ->assertSessionHas('notice', 'Hapus Sirloin Wagyu menunggu persetujuan back office.');

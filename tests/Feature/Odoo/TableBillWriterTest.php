@@ -93,6 +93,22 @@ it('opens the table\'s bill in the cashier with the dish, its options, taxes, an
         ->and(billLine('Sirloin Wagyu'))->billed_at->not->toBeNull()->odoo_order_id->toBe($order['id'])->odoo_line_id->toBe($line['id']);
 });
 
+it('bills under the cashier\'s fiscal position, with the taxes it puts in place', function () {
+    $this->t['outlet']->forceFill(['odoo_fiscal_position_id' => 3])->save();
+    $this->sirloin->forceFill(['taxes' => [['id' => 24, 'name' => 'PB1 dibebaskan 0%', 'amount' => 0, 'included' => false]]])->save();
+
+    sendBill(markOut($this, ['Sirloin Wagyu']));
+
+    expect(collect($this->odoo->records['pos.order'])->sole())->toMatchArray(['fiscal_position_id' => 3, 'amount_total' => 368000.0, 'amount_tax' => 0.0])
+        ->and(collect($this->odoo->records['pos.order.line'])->sole())->toMatchArray(['tax_ids' => [[6, 0, [24]]], 'price_subtotal_incl' => 368000.0]);
+});
+
+it('bills without a fiscal position when the cashier has none', function () {
+    sendBill(markOut($this, ['Sirloin Wagyu']));
+
+    expect(collect($this->odoo->records['pos.order'])->sole())->not->toHaveKey('fiscal_position_id');
+});
+
 it('adds to the bill the cashier already has open for the table, keeping its lines in the total', function () {
     $this->odoo->records['pos.order'][40] = ['id' => 40, 'uuid' => 'kasir-meja-5', 'state' => 'draft', 'table_id' => [6, 'Meja 5'],
         'config_id' => [1, 'POS OBONK SOLO'], 'session_id' => [5, ''], 'amount_total' => 55000.0, 'amount_paid' => 0.0, 'amount_return' => 0.0];

@@ -80,6 +80,7 @@ class SyncMenu
             $outlet->forceFill([
                 'odoo_pos_config_id' => (int) $config['id'],
                 'pos_tax_included' => ($config['iface_tax_included'] ?? 'total') === 'total',
+                'odoo_fiscal_position_id' => is_array($config['default_fiscal_position_id'] ?? null) ? (int) $config['default_fiscal_position_id'][0] : null,
             ])->save();
 
             // POS categories are shared by all companies: read them once.
@@ -102,7 +103,7 @@ class SyncMenu
     private function cashier(Outlet $outlet, int $company, array $context): ?array
     {
         $configs = $this->odoo->searchRead('pos.config', [['company_id', '=', $company], ['module_pos_restaurant', '=', true]],
-            ['name', 'pricelist_id', 'iface_tax_included', 'limit_categories', 'iface_available_categ_ids'], 0, $context);
+            ['name', 'pricelist_id', 'iface_tax_included', 'default_fiscal_position_id', 'limit_categories', 'iface_available_categ_ids'], 0, $context);
         if (count($configs) < 2) {
             return $configs[0] ?? null;
         }
@@ -208,13 +209,14 @@ class SyncMenu
 
         $rules = $this->rules($config, $context);
         $paths = $this->categoryPaths($menu, $rules);
-        $taxes = $this->taxes($outlet, $menu, $context);
+        $taxMap = $this->taxMap($outlet, $context);
+        $taxes = $this->taxes($outlet, $menu, $taxMap, $context);
         $options = $this->options($menu, $context);
         $taxIncluded = (bool) $outlet->pos_tax_included;
 
         $now = now();
         $kept = [];
-        DB::transaction(function () use ($outlet, $menu, $rules, $paths, $taxes, $options, $taxIncluded, $now, &$kept) {
+        DB::transaction(function () use ($outlet, $menu, $rules, $paths, $taxes, $taxMap, $options, $taxIncluded, $now, &$kept) {
             foreach ($menu as $i => ['product' => $p, 'category' => $category]) {
                 $template = (int) $p['product_tmpl_id'][0];
                 $itemOptions = array_key_exists($template, $options) ? $options[$template] : [];
@@ -224,7 +226,8 @@ class SyncMenu
                     continue;
                 }
 
-                $itemTaxes = array_values(array_filter(array_map(fn ($id) => $taxes[(int) $id] ?? null, (array) $p['taxes_id'])));
+                $productTaxes = array_values(array_filter(array_map(fn ($id) => $taxes[(int) $id] ?? null, (array) $p['taxes_id'])));
+                $itemTaxes = array_values(array_filter(array_map(fn ($id) => $taxes[$id] ?? null, self::mapTaxes((array) $p['taxes_id'], $taxMap))));
                 $show = fn (float $amount) => Money::clean(self::shown($amount, $itemTaxes, $taxIncluded));
                 $price = $this->price($outlet, $p, $rules, $paths);
 
@@ -236,6 +239,7 @@ class SyncMenu
                     'price' => $price,
                     'display_price' => $show($price),
                     'taxes' => $itemTaxes,
+                    'product_taxes' => $productTaxes,
                     'options' => array_map(fn ($option) => [...$option, 'values' => array_map(
                         fn ($v) => [...$v, 'display_extra' => $show($v['price_extra'])], $option['values'],
                     )], $itemOptions),
@@ -335,9 +339,10 @@ class SyncMenu
     }
 
     /** @return array<int, array{id: int, name: string, amount: int|float, included: bool}> percent taxes by id */
-    private function taxes(Outlet $outlet, array $menu, array $context): array
+    private function taxes(Outlet $outlet, array $menu, ?array $taxMap, array $context): array
     {
-        $ids = array_values(array_unique(array_merge(...array_map(fn ($m) => array_map('intval', (array) $m['product']['taxes_id']), $menu))));
+        $ids = array_merge([], ...array_map(fn ($m) => array_map('intval', (array) $m['product']['taxes_id']), $menu));
+        $ids = array_values(array_unique([...$ids, ...self::mapTaxes($ids, $taxMap)]));
         if (! $ids) {
             return [];
         }
@@ -353,6 +358,42 @@ class SyncMenu
         }
 
         return $taxes;
+    }
+
+    /**
+     * The cashier's default fiscal position as Odoo 20 keeps it: tax_map = {original tax id: [replacing tax ids]}, an
+     * empty list dropping the tax. Null without a fiscal position.
+     *
+     * @return array<int, int[]>|null
+     */
+    private function taxMap(Outlet $outlet, array $context): ?array
+    {
+        if (! $outlet->odoo_fiscal_position_id) {
+            return null;
+        }
+        $position = $this->odoo->searchRead('account.fiscal.position', [['id', '=', $outlet->odoo_fiscal_position_id]], ['name', 'tax_map'], 1, $context)[0] ?? null;
+        if (! $position) {
+            $this->warn($outlet, 'posisi fiskal kasir tidak terbaca; pajak produk dipakai.');
+
+            return null;
+        }
+        $map = [];
+        foreach ((array) ($position['tax_map'] ?: []) as $original => $replacing) {
+            $map[(int) $original] = array_map('intval', (array) $replacing);
+        }
+
+        return $map;
+    }
+
+    /** @return int[] the taxes the cashier puts on a line for a product with these taxes */
+    public static function mapTaxes(array $ids, ?array $taxMap): array
+    {
+        $ids = array_map('intval', $ids);
+        if ($taxMap === null) {
+            return $ids;
+        }
+
+        return array_values(array_unique(array_merge([], ...array_map(fn ($id) => $taxMap[$id] ?? [$id], $ids))));
     }
 
     /** The price as the cashier shows it: with tax ('total') or without ('subtotal'). */

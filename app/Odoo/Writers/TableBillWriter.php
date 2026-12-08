@@ -71,6 +71,7 @@ class TableBillWriter implements SubmissionWriter
                 'session_id' => (int) $session['id'],
                 'state' => 'draft',
                 'table_id' => $table,
+                ...($outlet->odoo_fiscal_position_id ? ['fiscal_position_id' => $outlet->odoo_fiscal_position_id] : []),
                 'amount_total' => round($total, 2),
                 'amount_tax' => round($total - $untaxed, 2),
                 'amount_paid' => (float) ($bill['amount_paid'] ?? 0),

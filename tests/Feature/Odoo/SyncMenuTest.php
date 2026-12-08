@@ -242,6 +242,43 @@ it('takes a tax already in the price out when showing prices without tax', funct
     expect((float) menuItem(101)->display_price)->toBe(162727.27);
 });
 
+describe('fiscal position of the cashier', function () {
+    beforeEach(function () {
+        // "Tanpa PB1": Odoo 20 swaps PB1 for a 0% tax (tax_map: original tax id => replacing tax ids).
+        $this->odoo->records['pos.config'][1]['default_fiscal_position_id'] = [3, 'Tanpa PB1'];
+        $this->odoo->records['account.fiscal.position'] = [3 => ['id' => 3, 'name' => 'Tanpa PB1', 'tax_map' => ['23' => [24]]]];
+        $this->odoo->records['account.tax'][24] = ['id' => 24, 'name' => 'PB1 dibebaskan 0%', 'amount' => 0, 'amount_type' => 'percent', 'price_include' => false];
+    });
+
+    it('prices the menu with the taxes the cashier puts on the bill', function () {
+        syncMenu($this);
+
+        expect((float) menuItem(101)->display_price)->toBe(179000.0)
+            ->and(menuItem(101)->taxes)->toBe([['id' => 24, 'name' => 'PB1 dibebaskan 0%', 'amount' => 0, 'included' => false]])
+            ->and(menuItem(101)->product_taxes)->toBe([['id' => 23, 'name' => 'PB1 10%', 'amount' => 10, 'included' => false]])
+            ->and($this->solo->fresh()->odoo_fiscal_position_id)->toBe(3);
+    });
+
+    it('drops a tax the fiscal position maps to nothing', function () {
+        $this->odoo->records['account.fiscal.position'][3]['tax_map'] = ['23' => []];
+
+        syncMenu($this);
+
+        expect(menuItem(101)->taxes)->toBe([])->and((float) menuItem(101)->display_price)->toBe(179000.0);
+    });
+
+    it('goes back to the product taxes once the cashier has no fiscal position', function () {
+        syncMenu($this);
+        $this->odoo->records['pos.config'][1]['default_fiscal_position_id'] = false;
+
+        syncMenu($this);
+
+        expect(menuItem(101)->taxes)->toBe(menuItem(101)->product_taxes)
+            ->and((float) menuItem(101)->display_price)->toBe(196900.0)
+            ->and($this->solo->fresh()->odoo_fiscal_position_id)->toBeNull();
+    });
+});
+
 it('copies the options with their Odoo values and extra price', function () {
     syncMenu($this);
 
