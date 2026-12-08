@@ -52,6 +52,13 @@ body.koki-obonk .pos {
             border-color: rgba(255, 255, 255, 0.55);
             background-color: transparent;
 
+            // Preset buttons (Direct Sale, Dine in...) keep their own colour, with dark text to stay readable.
+            &[class*="o_colorlist_item_color"] {
+                color: $obonk-merah-tua;
+                border-color: transparent;
+                font-weight: 600;
+            }
+
             &.active {
                 background-color: $obonk-emas;
                 border-color: $obonk-emas;
@@ -64,6 +71,12 @@ body.koki-obonk .pos {
     .pos-logo {
         --navbar-logo: url("/resto_bridge/static/src/img/logo-obonk-putih.png");
         min-width: 140px;
+    }
+
+    // Cream behind the menu, the order, the floor plan and the order list, instead of Odoo's white.
+    .product-screen, .floor-screen, .ticket-screen, .payment-screen,
+    .product-screen .bg-view, .floor-screen .bg-view, .ticket-screen .bg-view {
+        background-color: $obonk-krem !important;
     }
 
     // Menu: categories and dishes, bigger for a tablet.
