@@ -35,12 +35,7 @@ class GuestOrderController extends Controller
             'guest.name' => ['required', 'string', 'min:2', 'max:60'],
             'guest.phone' => ['required', 'string', 'max:20'],
             'guest.consent' => ['boolean'],
-            'lines' => ['required', 'array', 'min:1', 'max:'.PlaceGuestOrder::MAX_LINES],
-            'lines.*.item_id' => ['required', 'integer'],
-            'lines.*.qty' => ['required', 'integer', 'min:1', 'max:'.PlaceGuestOrder::MAX_QTY],
-            'lines.*.option_ids' => ['present', 'array', 'max:20'],
-            'lines.*.option_ids.*' => ['integer'],
-            'lines.*.note' => ['nullable', 'string', 'max:200'],
+            ...self::lineRules(),
             'location' => ['nullable', 'array'],
             'location.lat' => ['required_with:location', 'numeric', 'between:-90,90'],
             'location.lng' => ['required_with:location', 'numeric', 'between:-180,180'],
@@ -52,10 +47,7 @@ class GuestOrderController extends Controller
             'guest.name.max' => 'Nama paling banyak 60 huruf.',
             'guest.phone.required' => 'Isi nomor HP Anda.',
             'guest.phone.max' => 'Nomor HP tidak dikenali. Contoh: 0812 3456 7890.',
-            'lines.required' => 'Pesanan masih kosong.',
-            'lines.max' => 'Pesanan terlalu banyak untuk sekali kirim. Kirim sebagian dulu.',
-            'lines.*.qty.max' => 'Paling banyak '.PlaceGuestOrder::MAX_QTY.' porsi per menu. Untuk lebih, panggil pelayan.',
-            'lines.*.note.max' => 'Catatan paling banyak 200 huruf.',
+            ...self::lineMessages(),
             'location.*' => 'Lokasi HP tidak terbaca. Coba kirim lagi.',
         ]);
 
@@ -71,6 +63,59 @@ class GuestOrderController extends Controller
         $order = $place->handle($table, strtolower($data['client_ref']), $data['lines'], $guest, $data['location'] ?? null);
 
         return redirect()->route('guest.order', [$table->qr_code, $order->client_ref]);
+    }
+
+    /**
+     * The guest changes their order while it waits for the service station: the whole list of dishes is sent again
+     * from the cart, with the version the order page showed.
+     */
+    public function update(Request $request, string $code, string $ref, CurrentTenant $tenant, PlaceGuestOrder $place): Response
+    {
+        $table = DiningTable::fromQrCode($code);
+        if (! $table) {
+            return CustomerMenuController::notFound($request);
+        }
+        $tenant->set($table->tenant_id);
+        $order = GuestOrder::where('dining_table_id', $table->id)->where('client_ref', strtolower($ref))->first();
+        if (! $order) {
+            return CustomerMenuController::notFound($request, 'Pesanan ini tidak ditemukan untuk meja ini.');
+        }
+
+        $data = $request->validate([
+            'revision' => ['required', 'integer', 'min:0'],
+            ...self::lineRules(),
+        ], self::lineMessages());
+
+        $why = $place->revise($order, $data['lines'], (int) $data['revision']);
+        if ($why) {
+            throw ValidationException::withMessages(['order' => $why]);
+        }
+
+        return redirect()->route('guest.order', [$table->qr_code, $order->client_ref]);
+    }
+
+    /** @return array<string, array<int, string>> */
+    private static function lineRules(): array
+    {
+        return [
+            'lines' => ['required', 'array', 'min:1', 'max:'.PlaceGuestOrder::MAX_LINES],
+            'lines.*.item_id' => ['required', 'integer'],
+            'lines.*.qty' => ['required', 'integer', 'min:1', 'max:'.PlaceGuestOrder::MAX_QTY],
+            'lines.*.option_ids' => ['present', 'array', 'max:20'],
+            'lines.*.option_ids.*' => ['integer'],
+            'lines.*.note' => ['nullable', 'string', 'max:200'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    private static function lineMessages(): array
+    {
+        return [
+            'lines.required' => 'Pesanan masih kosong.',
+            'lines.max' => 'Pesanan terlalu banyak untuk sekali kirim. Kirim sebagian dulu.',
+            'lines.*.qty.max' => 'Paling banyak '.PlaceGuestOrder::MAX_QTY.' porsi per menu. Untuk lebih, panggil pelayan.',
+            'lines.*.note.max' => 'Catatan paling banyak 200 huruf.',
+        ];
     }
 
     /** The guest cancels the whole order while it waits for the service station; after that, a waiter is needed. */
@@ -114,10 +159,15 @@ class GuestOrderController extends Controller
                 'status' => $order->status,
                 'reason' => $order->status === GuestOrder::REJECTED ? $order->decision_note : null,
                 'can_cancel' => $order->status === GuestOrder::WAITING,
+                'can_edit' => $order->status === GuestOrder::WAITING,
+                'revision' => $order->revision,
                 'placed_at' => $order->created_at->timezone(config('app.display_timezone'))->format('H.i'),
                 'item_count' => $order->item_count,
                 'total' => Money::clean($order->total),
                 'lines' => $order->lines->map(fn (GuestOrderLine $l) => [
+                    // For putting the order back in the cart to change it.
+                    'item_id' => $l->menu_item_id,
+                    'option_ids' => array_map(fn ($o) => (int) $o['value_id'], $l->options),
                     'name' => $l->name,
                     'qty' => $l->qty,
                     'ordered_qty' => $l->ordered_qty,

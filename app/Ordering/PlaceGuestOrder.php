@@ -48,36 +48,7 @@ class PlaceGuestOrder
         }
         [$distance, $accuracy] = $this->nearby($table->outlet, $location);
 
-        $items = MenuItem::with('category')->where('outlet_id', $table->outlet_id)->where('active', true)
-            ->whereIn('id', array_map(fn ($l) => (int) $l['item_id'], $lines))->get()->keyBy('id');
-
-        $rows = [];
-        foreach (array_values($lines) as $i => $line) {
-            $item = $items[(int) $line['item_id']] ?? null;
-            if (! $item) {
-                throw ValidationException::withMessages(["lines.$i" => 'Salah satu menu sudah tidak tersedia. Hapus dari pesanan, lalu kirim lagi.']);
-            }
-            if ($item->isSoldOut()) {
-                throw ValidationException::withMessages(["lines.$i" => "{$item->name} sedang habis. Hapus dari pesanan, lalu kirim lagi."]);
-            }
-            $chosen = $this->options($item, array_map('intval', $line['option_ids'] ?? []), $i);
-            $note = trim((string) ($line['note'] ?? ''));
-
-            $rows[] = [
-                'menu_item_id' => $item->id,
-                'odoo_product_id' => $item->odoo_product_id,
-                'uuid' => (string) Str::uuid(),
-                'name' => $item->name,
-                'qty' => (int) $line['qty'],
-                'ordered_qty' => (int) $line['qty'],
-                'price' => Money::clean((float) $item->price + array_sum(array_column($chosen, 'price_extra'))),
-                'display_price' => Money::clean((float) $item->display_price + array_sum(array_column($chosen, 'display_extra'))),
-                'options' => $chosen,
-                'note' => $note === '' ? null : $note,
-                // The kitchen or bar screen it goes to once confirmed; later changes to the category do not move it.
-                'station' => $item->category?->station ?? 'dapur',
-            ];
-        }
+        $rows = $this->rows($table->outlet_id, $lines);
 
         try {
             return DB::transaction(function () use ($table, $clientRef, $rows, $distance, $accuracy, $guest) {
@@ -106,6 +77,87 @@ class PlaceGuestOrder
             return $this->sent($table, $clientRef)
                 ?? throw ValidationException::withMessages(['order' => 'Pesanan belum terkirim. Coba kirim lagi.']);
         }
+    }
+
+    /**
+     * The guest changes their order from the phone while it still waits for the service station: the lines are
+     * replaced as a new order would be (names and prices from the menu now). $revision is the version the phone
+     * showed, so an edit made from an older page (or after a waiter's look) is refused instead of overwriting.
+     *
+     * @param  array<int, array{item_id: int, qty: int, option_ids?: array<int, int>, note?: ?string}>  $lines
+     * @return string|null why nothing changed, or null when the order now holds these lines
+     */
+    public function revise(GuestOrder $order, array $lines, int $revision): ?string
+    {
+        $rows = $this->rows($order->outlet_id, $lines);
+
+        return DB::transaction(function () use ($order, $rows, $revision) {
+            $order = GuestOrder::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ($order->status !== GuestOrder::WAITING) {
+                return $order->status === GuestOrder::CONFIRMED
+                    ? 'Pesanan sudah dikonfirmasi pelayan, jadi tidak bisa diubah lagi. Tambahan dipesan sebagai pesanan baru.'
+                    : 'Pesanan ini sudah tidak diproses, jadi tidak bisa diubah.';
+            }
+            if ($order->revision !== $revision) {
+                return 'Pesanan ini baru saja diubah. Periksa pesanan terbaru, lalu ubah lagi bila perlu.';
+            }
+
+            $order->lines()->delete();
+            foreach ($rows as $row) {
+                GuestOrderLine::create(['guest_order_id' => $order->id, ...$row]);
+            }
+            $order->forceFill([
+                'revision' => $order->revision + 1,
+                'revised_at' => now(),
+                'item_count' => array_sum(array_column($rows, 'qty')),
+                'total' => Money::clean(array_sum(array_map(fn ($r) => $r['display_price'] * $r['qty'], $rows))),
+            ])->save();
+
+            return null;
+        });
+    }
+
+    /**
+     * Order lines for dishes of the outlet's menu, priced and named from the menu now. Only the dish, portions,
+     * chosen options and note come from the phone (or the waiter's screen).
+     *
+     * @param  array<int, array{item_id: int, qty: int, option_ids?: array<int, int>, note?: ?string}>  $lines
+     * @return array<int, array<string, mixed>>
+     */
+    public function rows(int $outletId, array $lines, string $field = 'lines'): array
+    {
+        $items = MenuItem::with('category')->where('outlet_id', $outletId)->where('active', true)
+            ->whereIn('id', array_map(fn ($l) => (int) $l['item_id'], $lines))->get()->keyBy('id');
+
+        $rows = [];
+        foreach (array_values($lines) as $i => $line) {
+            $item = $items[(int) $line['item_id']] ?? null;
+            if (! $item) {
+                throw ValidationException::withMessages(["$field.$i" => 'Salah satu menu sudah tidak tersedia. Hapus dari pesanan, lalu kirim lagi.']);
+            }
+            if ($item->isSoldOut()) {
+                throw ValidationException::withMessages(["$field.$i" => "{$item->name} sedang habis. Hapus dari pesanan, lalu kirim lagi."]);
+            }
+            $chosen = $this->options($item, array_map('intval', $line['option_ids'] ?? []), "$field.$i");
+            $note = trim((string) ($line['note'] ?? ''));
+
+            $rows[] = [
+                'menu_item_id' => $item->id,
+                'odoo_product_id' => $item->odoo_product_id,
+                'uuid' => (string) Str::uuid(),
+                'name' => $item->name,
+                'qty' => (int) $line['qty'],
+                'ordered_qty' => (int) $line['qty'],
+                'price' => Money::clean((float) $item->price + array_sum(array_column($chosen, 'price_extra'))),
+                'display_price' => Money::clean((float) $item->display_price + array_sum(array_column($chosen, 'display_extra'))),
+                'options' => $chosen,
+                'note' => $note === '' ? null : $note,
+                // The kitchen or bar screen it goes to once confirmed; later changes to the category do not move it.
+                'station' => $item->category?->station ?? 'dapur',
+            ];
+        }
+
+        return $rows;
     }
 
     /**
@@ -174,7 +226,7 @@ class PlaceGuestOrder
      * @param  array<int, int>  $ids
      * @return array<int, array{name: string, value_id: int, value: string, price_extra: int|float, display_extra: int|float}>
      */
-    private function options(MenuItem $item, array $ids, int $line): array
+    private function options(MenuItem $item, array $ids, string $line): array
     {
         $ids = array_values(array_unique($ids));
         $chosen = [];
@@ -183,7 +235,7 @@ class PlaceGuestOrder
             $picked = array_values(array_filter($option['values'], fn ($v) => in_array((int) $v['id'], $ids, true)));
             $known = [...$known, ...array_map(fn ($v) => (int) $v['id'], $option['values'])];
             if (($option['display_type'] ?? 'radio') !== 'multi' && count($picked) !== 1) {
-                throw ValidationException::withMessages(["lines.$line" => "Pilih satu {$option['name']} untuk {$item->name}."]);
+                throw ValidationException::withMessages([$line => "Pilih satu {$option['name']} untuk {$item->name}."]);
             }
             foreach ($picked as $v) {
                 $chosen[] = [
@@ -196,7 +248,7 @@ class PlaceGuestOrder
             }
         }
         if (array_diff($ids, $known)) {
-            throw ValidationException::withMessages(["lines.$line" => "Pilihan untuk {$item->name} sudah berubah. Pilih ulang, lalu kirim lagi."]);
+            throw ValidationException::withMessages([$line => "Pilihan untuk {$item->name} sudah berubah. Pilih ulang, lalu kirim lagi."]);
         }
 
         return $chosen;

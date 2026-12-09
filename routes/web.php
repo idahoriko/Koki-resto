@@ -159,6 +159,7 @@ Route::where(['code' => '[a-z0-9]{6,16}', 'ref' => '[0-9a-fA-F-]{36}'])->group(f
     Route::get('m/{code}', [CustomerMenuController::class, 'show'])->middleware('throttle:60,1')->name('guest.menu');
     Route::post('m/{code}/pesan', [GuestOrderController::class, 'store'])->middleware('throttle:guest-order')->name('guest.order.store');
     Route::get('m/{code}/pesanan/{ref}', [GuestOrderController::class, 'show'])->middleware('throttle:guest-order-status')->name('guest.order');
+    Route::put('m/{code}/pesanan/{ref}', [GuestOrderController::class, 'update'])->middleware('throttle:guest-order')->name('guest.order.update');
     Route::post('m/{code}/pesanan/{ref}/batal', [GuestOrderController::class, 'cancel'])->middleware('throttle:guest-order')->name('guest.order.cancel');
 });
 

@@ -3,12 +3,23 @@ import ConnectionBanner from '@/components/staf/ConnectionBanner.vue';
 import GuestProfile, { type Choice, type Profile } from '@/components/staf/GuestProfile.vue';
 import { useLiveScreen } from '@/composables/useLiveScreen';
 import StaffLayout from '@/layouts/StaffLayout.vue';
+import { MAX_QTY, missingChoices, unitPrice, type MenuDish } from '@/lib/guestCart';
 import { Head, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 
 type Line = { id: number; name: string; qty: number; options: string[]; note: string | null; unit: number };
 type Guest = Profile & { name: string; phone: string | null; visits: number };
-type Waiting = { id: number; table: string; placed_at: string; time: string; total: number; customer: Guest | null; lines: Line[] };
+type Waiting = {
+    id: number;
+    revision: number;
+    revised: boolean;
+    table: string;
+    placed_at: string;
+    time: string;
+    total: number;
+    customer: Guest | null;
+    lines: Line[];
+};
 type Recent = {
     id: number;
     table: string;
@@ -35,6 +46,7 @@ const props = defineProps<{
     managers: { id: number; name: string }[];
     waiting: Waiting[];
     recent: Recent[];
+    dishes: MenuDish[];
     menu: { id: number; name: string; items: { id: number; name: string; sold_out: boolean; unavailable: boolean }[] }[];
 }>();
 
@@ -139,11 +151,89 @@ const waited = (o: Waiting) => Math.max(0, Math.floor((now.value - new Date(o.pl
 const edits = reactive<Record<number, Record<number, number>>>({});
 const qtyOf = (o: Waiting, l: Line) => edits[o.id]?.[l.id] ?? l.qty;
 const setQty = (o: Waiting, l: Line, qty: number) => {
-    edits[o.id] = { ...(edits[o.id] ?? {}), [l.id]: Math.max(0, Math.min(l.qty, qty)) };
+    edits[o.id] = { ...(edits[o.id] ?? {}), [l.id]: Math.max(0, Math.min(MAX_QTY, qty)) };
 };
-const changed = (o: Waiting) => o.lines.some((l) => qtyOf(o, l) !== l.qty);
-const totalOf = (o: Waiting) => o.lines.reduce((sum, l) => sum + l.unit * qtyOf(o, l), 0);
-const empty = (o: Waiting) => o.lines.every((l) => qtyOf(o, l) === 0);
+
+// Dishes the waiter adds at the table before confirming; priced again by the server from the menu.
+type Added = { key: number; item_id: number; name: string; option_ids: number[]; options: string[]; note: string; unit: number; qty: number };
+const added = reactive<Record<number, Added[]>>({});
+let addedKey = 0;
+const addedOf = (o: Waiting) => added[o.id] ?? [];
+const setAddedQty = (o: Waiting, a: Added, qty: number) => {
+    added[o.id] =
+        qty <= 0 ? addedOf(o).filter((x) => x.key !== a.key) : addedOf(o).map((x) => (x.key === a.key ? { ...x, qty: Math.min(MAX_QTY, qty) } : x));
+};
+
+const changed = (o: Waiting) => o.lines.some((l) => qtyOf(o, l) !== l.qty) || addedOf(o).length > 0;
+const totalOf = (o: Waiting) => o.lines.reduce((sum, l) => sum + l.unit * qtyOf(o, l), 0) + addedOf(o).reduce((sum, a) => sum + a.unit * a.qty, 0);
+const empty = (o: Waiting) => o.lines.every((l) => qtyOf(o, l) === 0) && !addedOf(o).length;
+
+// The dish picker of one order.
+const picking = ref<number | null>(null);
+const search = ref('');
+const pickDish = ref<MenuDish | null>(null);
+const pickOptions = ref<number[]>([]);
+const pickNote = ref('');
+const pickQty = ref(1);
+const found = computed(() => {
+    const q = search.value.trim().toLowerCase();
+    return (q ? props.dishes.filter((d) => d.name.toLowerCase().includes(q)) : props.dishes).slice(0, 12);
+});
+const startPick = (o: Waiting) => {
+    picking.value = o.id;
+    search.value = '';
+    pickDish.value = null;
+};
+const choose = (d: MenuDish) => {
+    pickDish.value = d;
+    pickOptions.value = [];
+    pickNote.value = '';
+    pickQty.value = 1;
+};
+const togglePick = (multiple: boolean, values: { id: number }[], id: number) => {
+    const others = multiple ? pickOptions.value : pickOptions.value.filter((v) => !values.some((x) => x.id === v));
+    pickOptions.value = pickOptions.value.includes(id) ? pickOptions.value.filter((v) => v !== id) : [...others, id];
+};
+const pickMissing = computed(() => (pickDish.value ? missingChoices(pickDish.value, pickOptions.value) : []));
+const addPicked = (o: Waiting) => {
+    const d = pickDish.value;
+    if (!d || pickMissing.value.length) return;
+    const names = d.options
+        .flatMap((g) => g.values)
+        .filter((v) => pickOptions.value.includes(v.id))
+        .map((v) => v.name);
+    added[o.id] = [
+        ...addedOf(o),
+        {
+            key: ++addedKey,
+            item_id: d.id,
+            name: d.name,
+            option_ids: [...pickOptions.value],
+            options: names,
+            note: pickNote.value.trim(),
+            unit: unitPrice(d, pickOptions.value),
+            qty: pickQty.value,
+        },
+    ];
+    picking.value = null;
+    pickDish.value = null;
+};
+
+// The guest changed an order from their phone: what the waiter had changed on the old version no longer applies.
+const seenRevision: Record<number, number> = Object.fromEntries(props.waiting.map((o) => [o.id, o.revision]));
+watch(
+    () => props.waiting,
+    (list) => {
+        for (const o of list) {
+            if (seenRevision[o.id] !== undefined && seenRevision[o.id] !== o.revision && (edits[o.id] || added[o.id])) {
+                delete edits[o.id];
+                delete added[o.id];
+                errors[o.id] = 'Tamu baru saja mengubah pesanan ini. Periksa lagi, lalu konfirmasi.';
+            }
+            seenRevision[o.id] = o.revision;
+        }
+    },
+);
 
 // The guest's details for CRM, per order; kept while the list refreshes.
 const profiles = reactive<Record<number, Profile>>({});
@@ -160,6 +250,8 @@ const busy = ref<number | null>(null);
 const errors = reactive<Record<number, string>>({});
 const done = (id: number) => {
     delete edits[id];
+    delete added[id];
+    if (picking.value === id) picking.value = null;
     delete profiles[id];
     if (openProfile.value === id) openProfile.value = null;
     delete errors[id];
@@ -169,9 +261,10 @@ const done = (id: number) => {
 const confirm = (o: Waiting) => {
     busy.value = o.id;
     const lines = o.lines.filter((l) => qtyOf(o, l) !== l.qty).map((l) => ({ id: l.id, qty: qtyOf(o, l) }));
+    const extra = addedOf(o).map((a) => ({ item_id: a.item_id, qty: a.qty, option_ids: a.option_ids, note: a.note || null }));
     router.post(
         route('staf.orders.confirm', o.id),
-        { lines, customer: profiles[o.id] ?? null },
+        { revision: o.revision, lines, added: extra, customer: profiles[o.id] ?? null },
         {
             preserveScroll: true,
             onSuccess: () => done(o.id),
@@ -290,7 +383,10 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                 >
                     <header class="order-head">
                         <strong class="table">{{ o.table }}</strong>
-                        <span class="age">{{ o.time }} · {{ waited(o) ? `${waited(o)} menit` : 'baru saja' }}</span>
+                        <span class="age">
+                            <b v-if="o.revised" class="revised">Diubah tamu</b>
+                            {{ o.time }} · {{ waited(o) ? `${waited(o)} menit` : 'baru saja' }}
+                        </span>
                     </header>
                     <div v-if="o.customer" class="guest">
                         <div>
@@ -314,12 +410,78 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                                     −
                                 </button>
                                 <span :class="{ edited: qtyOf(o, l) !== l.qty }">{{ qtyOf(o, l) }}</span>
-                                <button type="button" aria-label="Kembalikan" :disabled="qtyOf(o, l) >= l.qty" @click="setQty(o, l, qtyOf(o, l) + 1)">
+                                <button type="button" aria-label="Tambah" :disabled="qtyOf(o, l) >= MAX_QTY" @click="setQty(o, l, qtyOf(o, l) + 1)">
+                                    +
+                                </button>
+                            </div>
+                        </li>
+                        <li v-for="a in addedOf(o)" :key="`a${a.key}`" class="added">
+                            <div class="line-main">
+                                <b>{{ a.name }} <span class="tag">tambahan</span></b>
+                                <small v-if="a.options.length">{{ a.options.join(' · ') }}</small>
+                                <small v-if="a.note" class="line-note">“{{ a.note }}”</small>
+                            </div>
+                            <div class="stepper" role="group" :aria-label="`Jumlah ${a.name} untuk ${o.table}`">
+                                <button type="button" :aria-label="a.qty === 1 ? `Hapus ${a.name}` : 'Kurangi'" @click="setAddedQty(o, a, a.qty - 1)">
+                                    −
+                                </button>
+                                <span class="edited">{{ a.qty }}</span>
+                                <button type="button" aria-label="Tambah" :disabled="a.qty >= MAX_QTY" @click="setAddedQty(o, a, a.qty + 1)">
                                     +
                                 </button>
                             </div>
                         </li>
                     </ul>
+
+                    <div v-if="picking === o.id" class="picker">
+                        <template v-if="!pickDish">
+                            <input v-model="search" class="input" placeholder="Cari menu" :aria-label="`Cari menu untuk ${o.table}`" />
+                            <div class="picker-list">
+                                <button v-for="d in found" :key="d.id" type="button" class="pick" @click="choose(d)">
+                                    <span>{{ d.name }}</span>
+                                    <small>{{ rupiah(d.price) }}</small>
+                                </button>
+                                <p v-if="!found.length" class="hint">Menu tidak ditemukan atau sedang habis.</p>
+                            </div>
+                            <button type="button" class="ghost small" @click="picking = null">Batal</button>
+                        </template>
+                        <template v-else>
+                            <p class="flabel">{{ pickDish.name }}</p>
+                            <div v-for="g in pickDish.options" :key="g.name" class="pick-group">
+                                <small>{{ g.name }}{{ g.multiple ? ' (boleh beberapa)' : '' }}</small>
+                                <div class="chips">
+                                    <button
+                                        v-for="v in g.values"
+                                        :key="v.id"
+                                        type="button"
+                                        class="chip"
+                                        :aria-pressed="pickOptions.includes(v.id)"
+                                        @click="togglePick(g.multiple, g.values, v.id)"
+                                    >
+                                        {{ v.name }}<template v-if="v.extra"> +{{ rupiah(v.extra) }}</template>
+                                    </button>
+                                </div>
+                            </div>
+                            <input v-model="pickNote" class="input" maxlength="200" placeholder="Catatan (boleh kosong)" />
+                            <div class="pick-foot">
+                                <div class="stepper" role="group" aria-label="Jumlah porsi">
+                                    <button type="button" aria-label="Kurangi" :disabled="pickQty <= 1" @click="pickQty--">−</button>
+                                    <span>{{ pickQty }}</span>
+                                    <button type="button" aria-label="Tambah" :disabled="pickQty >= MAX_QTY" @click="pickQty++">+</button>
+                                </div>
+                                <button type="button" class="ghost small" @click="pickDish = null">Ganti menu</button>
+                                <button type="button" class="btn small" :disabled="pickMissing.length > 0" @click="addPicked(o)">
+                                    {{
+                                        pickMissing.length
+                                            ? `Pilih ${pickMissing.join(', ')}`
+                                            : `Tambah · ${rupiah(unitPrice(pickDish, pickOptions) * pickQty)}`
+                                    }}
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+                    <button v-else-if="rejecting !== o.id" type="button" class="ghost small add-dish" @click="startPick(o)">+ Tambah menu</button>
+
                     <div class="order-total">
                         <span>Total{{ changed(o) ? ' (diubah)' : '' }}</span>
                         <b>{{ rupiah(totalOf(o)) }}</b>
@@ -584,6 +746,58 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
 }
 .stepper span.edited {
     color: var(--api);
+}
+.revised {
+    margin-right: 6px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: #fff3cd;
+    color: #7a5200;
+    font-size: 12px;
+}
+.lines li.added .tag {
+    margin-left: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #1a7f37;
+}
+.add-dish {
+    align-self: flex-start;
+    margin-top: 4px;
+}
+.picker {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 10px;
+    border: 1px dashed currentColor;
+    border-radius: 10px;
+}
+.picker-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 260px;
+    overflow-y: auto;
+}
+.pick {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 4px;
+    border-bottom: 1px solid rgb(0 0 0 / 0.08);
+    text-align: left;
+}
+.pick-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.pick-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
 }
 .order-total {
     display: flex;

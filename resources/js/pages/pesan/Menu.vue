@@ -13,6 +13,7 @@ import {
     saveCart,
     sentOrders,
     setQty,
+    stopEditing,
     unitPrice,
     type Cart,
     type MenuDish,
@@ -103,9 +104,46 @@ const showCart = ref(false);
 const sending = ref(false);
 const error = ref<string | null>(null);
 const locating = ref(false);
+// Changing an order already sent (it still waits for the service station): the whole cart replaces it.
+const editing = computed(() => cart.value.editing ?? null);
+const leaveEdit = () => {
+    cart.value = stopEditing(props.code);
+    showCart.value = false;
+};
+const saveEdit = () => {
+    const target = editing.value!;
+    const offInvalid = router.on('invalid', (e) => {
+        e.preventDefault();
+        error.value =
+            e.detail.response.status === 429 ? 'Terlalu sering mengirim. Tunggu sebentar, lalu kirim lagi.' : 'Perubahan belum terkirim. Coba lagi.';
+    });
+    const offException = router.on('exception', (e) => {
+        e.preventDefault();
+        error.value = 'Sinyal terputus, perubahan belum terkirim. Coba lagi.';
+    });
+    router.put(
+        route('guest.order.update', [props.code, target.ref]),
+        {
+            revision: target.revision,
+            lines: cart.value.lines.map((l) => ({ item_id: l.item_id, qty: l.qty, option_ids: l.option_ids, note: l.note || null })),
+        },
+        {
+            preserveScroll: (page) => Object.keys(page.props.errors ?? {}).length > 0,
+            onStart: () => (sending.value = true),
+            onError: (errors) => (error.value = errors.order ?? Object.values(errors)[0] ?? 'Perubahan belum terkirim. Coba lagi.'),
+            onFinish: () => {
+                sending.value = false;
+                offInvalid();
+                offException();
+            },
+        },
+    );
+};
+
 const send = async () => {
     if (!cart.value.lines.length || sending.value || locating.value) return;
     error.value = null;
+    if (editing.value) return saveEdit();
     guestErrors.value = {};
     if (guest.value.name.trim().length < 2) guestErrors.value.name = 'Isi nama Anda.';
     if (!phoneOk(guest.value.phone)) guestErrors.value.phone = 'Isi nomor HP yang aktif, mis. 0812 3456 7890.';
@@ -284,9 +322,13 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
 
         <div v-if="ordering && count" class="bar-space" />
         <div v-if="toast" class="toast" role="status">{{ toast }}</div>
-        <button v-if="ordering && count" type="button" class="cart-bar" @click="showCart = true">
+        <div v-if="ordering && editing" class="editing-bar" role="status">
+            <span>Mengubah pesanan yang sudah dikirim. Tambah atau kurangi menu, lalu simpan.</span>
+            <button type="button" @click="leaveEdit">Batal ubah</button>
+        </div>
+        <button v-if="ordering && (count || editing)" type="button" class="cart-bar" @click="showCart = true">
             <span class="count">{{ count }}</span>
-            <span class="label">Lihat pesanan</span>
+            <span class="label">{{ editing ? 'Simpan perubahan' : 'Lihat pesanan' }}</span>
             <strong>{{ rupiah(total) }}</strong>
         </button>
 
@@ -349,7 +391,7 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
         <div v-if="showCart" class="sheet-back" @click.self="showCart = false">
             <div class="sheet" role="dialog" aria-modal="true" aria-label="Pesanan Anda">
                 <button type="button" class="close" aria-label="Tutup" @click="showCart = false">×</button>
-                <p class="sheet-title">Pesanan {{ table }}</p>
+                <p class="sheet-title">{{ editing ? 'Ubah pesanan' : 'Pesanan' }} {{ table }}</p>
                 <ul class="lines">
                     <li v-for="l in cart.lines" :key="l.key">
                         <div class="line-main">
@@ -375,7 +417,11 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
                         </div>
                     </li>
                 </ul>
-                <p v-if="!cart.lines.length" class="sheet-desc">Pesanan masih kosong.</p>
+                <p v-if="!cart.lines.length" class="sheet-desc">
+                    {{
+                        editing ? 'Semua menu dihapus. Bila tidak jadi memesan, pakai Batalkan pesanan di halaman pesanan.' : 'Pesanan masih kosong.'
+                    }}
+                </p>
                 <div class="total">
                     <span>Total</span>
                     <strong>{{ rupiah(total) }}</strong>
@@ -385,7 +431,7 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
                     sebelum dimasak.
                     <template v-if="nearby">Saat mengirim, HP meminta izin lokasi untuk memastikan Anda berada di {{ outlet.name }}.</template>
                 </p>
-                <div v-if="cart.lines.length" class="guest-form">
+                <div v-if="cart.lines.length && !editing" class="guest-form">
                     <p class="field-title">Data pemesan</p>
                     <label class="field">
                         <span>Nama</span>
@@ -407,9 +453,10 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
                 </div>
                 <p v-if="error && !guestErrors.name && !guestErrors.phone" class="error" role="alert">{{ error }}</p>
                 <button type="button" class="cta wide" :disabled="sending || locating || !cart.lines.length" @click="send">
-                    {{ locating ? 'Memeriksa lokasi…' : sending ? 'Mengirim…' : 'Kirim pesanan' }}
+                    {{ locating ? 'Memeriksa lokasi…' : sending ? 'Mengirim…' : editing ? 'Simpan perubahan' : 'Kirim pesanan' }}
                 </button>
                 <button type="button" class="ghost" @click="showCart = false">Tambah menu lain</button>
+                <button v-if="editing" type="button" class="ghost" @click="leaveEdit">Batal ubah, pesanan tetap seperti semula</button>
             </div>
         </div>
     </CustomerLayout>
@@ -655,6 +702,33 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
 /* Cart bar */
 .bar-space {
     height: 88px;
+}
+.editing-bar {
+    position: fixed;
+    left: 50%;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    width: calc(100% - 24px);
+    max-width: 616px;
+    transform: translateX(-50%);
+    z-index: 20;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--band-bg);
+    color: var(--band-fg);
+    font-size: 13px;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.2);
+}
+.editing-bar button {
+    flex: none;
+    padding: 6px 10px;
+    border: 1px solid var(--band-muted);
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font-weight: 700;
 }
 .cart-bar {
     position: fixed;

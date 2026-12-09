@@ -129,7 +129,7 @@ it('confirms fewer portions than ordered after checking with the guest', functio
         ->and($order->lines[0]->ordered_qty)->toBe(2);
 });
 
-it('does not add portions or confirm an order with nothing left', function (array $lines) {
+it('does not confirm more than 20 portions or an order with nothing left', function (array $lines) {
     [, $token] = station($this);
     [$steak, $tea] = $this->order->lines->all();
     $lines = array_map(fn ($l) => ['id' => $l[0] === 'steak' ? $steak->id : ($l[0] === 'tea' ? $tea->id : 999999), 'qty' => $l[1]], $lines);
@@ -138,7 +138,7 @@ it('does not add portions or confirm an order with nothing left', function (arra
 
     expect(freshOrder($this->order)->status)->toBe(GuestOrder::WAITING);
 })->with([
-    'more than ordered' => [[['steak', 3]]],
+    'more than 20 portions' => [[['steak', 21]]],
     'nothing left' => [[['steak', 0], ['tea', 0]]],
     'a line of another order' => [[['other', 1]]],
 ]);

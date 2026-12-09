@@ -58,6 +58,9 @@ class GuestOrderController extends Controller
                 ->orderBy('created_at')->orderBy('id')->limit(50)->get()
                 ->map(fn (GuestOrder $o) => [
                     'id' => $o->id,
+                    'revision' => $o->revision,
+                    // The guest changed the order from their phone since sending it.
+                    'revised' => $o->revised_at !== null,
                     'table' => $o->table->label(),
                     'placed_at' => $o->created_at->toIso8601String(),
                     'time' => $o->created_at->timezone($tz)->format('H.i'),
@@ -96,6 +99,18 @@ class GuestOrderController extends Controller
                     'out' => $o->lines->whereNotNull('prepared_at')->count(),
                     'dishes' => $o->lines->whereNull('cancelled_at')->count(),
                 ]),
+            // Dishes the waiter can add when confirming, priced as on the guest's menu.
+            'dishes' => $menu->flatten()->filter(fn (MenuItem $i) => ! $i->isSoldOut())->map(fn (MenuItem $i) => [
+                'id' => $i->id,
+                'name' => $i->name,
+                'description' => null,
+                'price' => Money::clean($i->display_price),
+                'options' => array_map(fn ($o) => [
+                    'name' => $o['name'],
+                    'multiple' => ($o['display_type'] ?? 'radio') === 'multi',
+                    'values' => array_map(fn ($v) => ['id' => $v['id'], 'name' => $v['name'], 'extra' => $v['display_extra']], $o['values']),
+                ], $i->options ?? []),
+            ])->values(),
             'menu' => MenuCategory::whereIn('id', $menu->keys())->orderBy('sequence')->orderBy('name')->get()
                 ->map(fn (MenuCategory $c) => [
                     'id' => $c->id,
@@ -111,11 +126,22 @@ class GuestOrderController extends Controller
             'lines' => ['nullable', 'array', 'max:30'],
             'lines.*.id' => ['required', 'integer'],
             'lines.*.qty' => ['required', 'integer', 'min:0', 'max:20'],
+            'added' => ['nullable', 'array', 'max:20'],
+            'added.*.item_id' => ['required', 'integer'],
+            'added.*.qty' => ['required', 'integer', 'min:1', 'max:20'],
+            'added.*.option_ids' => ['present', 'array', 'max:20'],
+            'added.*.option_ids.*' => ['integer'],
+            'added.*.note' => ['nullable', 'string', 'max:200'],
+            'revision' => ['nullable', 'integer', 'min:0'],
             ...self::profileRules(),
+        ], [
+            'lines.*.qty.max' => 'Paling banyak 20 porsi per menu.',
+            'added.*.qty.max' => 'Paling banyak 20 porsi per menu.',
         ]);
         $guestOrder = $this->find($request, $order);
 
-        $already = $decide->confirm($guestOrder, $request->attributes->get('staff'), $data['lines'] ?? []);
+        $already = $decide->confirm($guestOrder, $request->attributes->get('staff'), $data['lines'] ?? [], $data['added'] ?? [],
+            isset($data['revision']) ? (int) $data['revision'] : null);
         if (! $already && $guestOrder->customer && isset($data['customer'])) {
             $profile->handle($guestOrder->customer, $request->attributes->get('staff'), $data['customer']);
         }

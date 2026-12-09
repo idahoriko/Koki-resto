@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { useLiveScreen } from '@/composables/useLiveScreen';
 import CustomerLayout from '@/layouts/CustomerLayout.vue';
-import { rememberOrder, rupiah, settleCart } from '@/lib/guestCart';
+import { cartFromOrder, rememberOrder, rupiah, saveCart, settleCart } from '@/lib/guestCart';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { computed, onMounted, ref, watch } from 'vue';
 
 type Cancelled = { qty: number; by: 'dapur' | 'kasir'; reason: string | null };
 type Line = {
+    item_id: number;
+    option_ids: number[];
     name: string;
     qty: number;
     ordered_qty: number | null;
@@ -26,6 +28,8 @@ const props = defineProps<{
         status: string;
         reason: string | null;
         can_cancel: boolean;
+        can_edit: boolean;
+        revision: number;
         placed_at: string;
         item_count: number;
         total: number;
@@ -49,6 +53,11 @@ const cancelOrder = () => {
     if (!confirm('Batalkan pesanan ini? Pesanan belum dimasak, jadi bisa dibatalkan sekarang.')) return;
     cancelling.value = true;
     router.post(route('guest.order.cancel', [props.code, props.order.client_ref]), {}, { onFinish: () => (cancelling.value = false) });
+};
+// Changing the order while it waits: it goes back in the cart on the menu page, and is sent again from there.
+const editOrder = () => {
+    saveCart(props.code, cartFromOrder(props.order.client_ref, props.order.revision, props.order.lines));
+    router.visit(route('guest.menu', props.code));
 };
 const out = computed(() => active.value.filter((l) => l.ready).length);
 
@@ -125,6 +134,7 @@ onMounted(() => {
                 Status belum diperbarui sejak {{ since }}. Cek sinyal internet; halaman ini diperbarui sendiri.
             </p>
             <p v-if="errors?.order" class="error" role="alert">{{ errors.order }}</p>
+            <button v-if="order.can_edit" type="button" class="edit" @click="editOrder">Ubah pesanan</button>
             <button v-if="order.can_cancel" type="button" class="cancel" :disabled="cancelling" @click="cancelOrder">Batalkan pesanan</button>
             <p v-else-if="order.status === 'confirmed' && active.length" class="hint">
                 Pesanan sudah masuk dapur. Untuk membatalkan, panggil pelayan.
@@ -330,6 +340,16 @@ onMounted(() => {
     border-radius: 12px;
     background: var(--surface);
     color: #b3261e;
+    font-weight: 700;
+}
+.edit {
+    width: 100%;
+    margin-top: 12px;
+    padding: 12px;
+    border: 1.5px solid currentColor;
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--page-fg);
     font-weight: 700;
 }
 .cancel:disabled {

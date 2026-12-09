@@ -11,31 +11,42 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The service station's answer to a guest order, after checking with the guest at the table: confirm it for the
- * kitchen (with fewer portions when the guest changed their mind or a dish ran out), or refuse it with a reason the
- * guest sees. The row is locked so two staff never decide the same order twice.
+ * kitchen, with the changes agreed at the table (more or fewer portions, a dish removed, dishes added), or refuse it
+ * with a reason the guest sees. Added dishes are priced from the menu like the guest's own. The row is locked so two staff never decide the same order twice.
  */
 class DecideGuestOrder
 {
     /**
      * @param  array<int, array{id: int, qty: int}>  $changes  lines whose confirmed portions differ; 0 removes the line
+     * @param  array<int, array{item_id: int, qty: int, option_ids?: array<int, int>, note?: ?string}>  $added  dishes the waiter adds
+     * @param  int|null  $revision  the version of the order the waiter saw; a guest's edit since then stops the confirmation
      * @return string|null why nothing was done (already decided), or null when confirmed
      */
-    public function confirm(GuestOrder $order, StaffMember $staff, array $changes): ?string
+    public function confirm(GuestOrder $order, StaffMember $staff, array $changes, array $added = [], ?int $revision = null): ?string
     {
-        return DB::transaction(function () use ($order, $staff, $changes) {
+        $newRows = $added ? app(PlaceGuestOrder::class)->rows($order->outlet_id, $added, 'added') : [];
+
+        return DB::transaction(function () use ($order, $staff, $changes, $newRows, $revision) {
             $order = GuestOrder::whereKey($order->id)->lockForUpdate()->firstOrFail();
             if ($order->status !== GuestOrder::WAITING) {
                 return $this->already($order);
+            }
+            if ($revision !== null && $order->revision !== $revision) {
+                throw ValidationException::withMessages(['revision' => 'Tamu baru saja mengubah pesanan ini. Periksa lagi pesanan terbaru, lalu konfirmasi.']);
             }
 
             $lines = $order->lines()->get()->keyBy('id');
             foreach (array_values($changes) as $i => $change) {
                 $line = $lines[(int) $change['id']] ?? throw ValidationException::withMessages(["lines.$i" => 'Baris ini bukan bagian dari pesanan ini. Muat ulang layar.']);
                 $qty = (int) $change['qty'];
-                if ($qty > $line->qty) {
-                    throw ValidationException::withMessages(["lines.$i" => "{$line->name} tidak bisa lebih dari pesanan tamu ({$line->qty}). Tambahan dipesan lagi lewat QR atau kasir."]);
+                if ($qty > PlaceGuestOrder::MAX_QTY) {
+                    throw ValidationException::withMessages(["lines.$i" => 'Paling banyak '.PlaceGuestOrder::MAX_QTY.' porsi per menu.']);
                 }
                 $line->qty = $qty;
+            }
+            foreach ($newRows as $row) {
+                // ordered_qty 0: the guest did not order it; the waiter added it at the table.
+                $lines->push(new GuestOrderLine(['guest_order_id' => $order->id, ...$row, 'ordered_qty' => 0, 'added_by' => $staff->id]));
             }
             $kept = $lines->filter(fn (GuestOrderLine $l) => $l->qty > 0);
             if ($kept->isEmpty()) {
@@ -43,7 +54,11 @@ class DecideGuestOrder
             }
 
             foreach ($lines as $line) {
-                $line->qty > 0 ? $line->save() : $line->delete();
+                if ($line->qty > 0) {
+                    $line->save();
+                } elseif ($line->exists) {
+                    $line->delete();
+                }
             }
             $order->forceFill([
                 'status' => GuestOrder::CONFIRMED,

@@ -33,7 +33,7 @@ class GuestOrder extends Model
     public const CANCELLED = 'cancelled';
 
     protected $fillable = [
-        'tenant_id', 'outlet_id', 'dining_table_id', 'customer_id', 'customer_name', 'customer_phone', 'client_ref', 'status', 'manual_bill', 'item_count', 'total', 'distance_m', 'location_accuracy_m',
+        'tenant_id', 'outlet_id', 'dining_table_id', 'customer_id', 'customer_name', 'customer_phone', 'client_ref', 'status', 'revision', 'revised_at', 'manual_bill', 'item_count', 'total', 'distance_m', 'location_accuracy_m',
         'decided_by', 'decided_at', 'decision_note',
     ];
 
@@ -41,6 +41,8 @@ class GuestOrder extends Model
     {
         return [
             'manual_bill' => 'boolean',
+            'revision' => 'integer',
+            'revised_at' => 'datetime',
             'item_count' => 'integer',
             'total' => 'decimal:2',
             'distance_m' => 'integer',

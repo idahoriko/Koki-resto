@@ -26,7 +26,7 @@ class GuestOrderLine extends Model
     use BelongsToTenant;
 
     protected $fillable = [
-        'tenant_id', 'guest_order_id', 'menu_item_id', 'odoo_product_id', 'uuid', 'name', 'qty', 'ordered_qty', 'price', 'display_price', 'options', 'note',
+        'tenant_id', 'guest_order_id', 'menu_item_id', 'odoo_product_id', 'uuid', 'name', 'qty', 'ordered_qty', 'price', 'display_price', 'options', 'note', 'added_by',
         'station', 'prepared_at', 'prepared_by', 'cancelled_at', 'bill_submission_id', 'billed_at', 'odoo_order_id', 'odoo_line_id',
         'cashier_qty', 'cashier_entered_at', 'cashier_entered_by',
     ];
@@ -37,6 +37,7 @@ class GuestOrderLine extends Model
             'odoo_product_id' => 'integer',
             'qty' => 'integer',
             'ordered_qty' => 'integer',
+            'added_by' => 'integer',
             'price' => 'decimal:2',
             'display_price' => 'decimal:2',
             'options' => 'array',

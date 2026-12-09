@@ -17,7 +17,8 @@ export type CartLine = {
     note: string;
 };
 
-export type Cart = { client_ref: string | null; lines: CartLine[]; saved_at: number };
+// editing: the sent order this cart changes (while it still waits for the service station), with the version shown.
+export type Cart = { client_ref: string | null; lines: CartLine[]; saved_at: number; editing?: { ref: string; revision: number } | null };
 
 export const MAX_QTY = 20;
 const KEEP_MS = 6 * 60 * 60 * 1000;
@@ -64,13 +65,42 @@ export function addToCart(cart: Cart, dish: MenuDish, optionIds: number[], note:
               },
           ];
     // A changed cart is a new order: a retry of the old one must not carry the change.
-    return { client_ref: null, lines, saved_at: Date.now() };
+    return { client_ref: null, lines, saved_at: Date.now(), editing: cart.editing ?? null };
 }
 
 export function setQty(cart: Cart, key: string, qty: number): Cart {
     const lines =
         qty <= 0 ? cart.lines.filter((l) => l.key !== key) : cart.lines.map((l) => (l.key === key ? { ...l, qty: Math.min(MAX_QTY, qty) } : l));
-    return { client_ref: null, lines, saved_at: Date.now() };
+    return { client_ref: null, lines, saved_at: Date.now(), editing: cart.editing ?? null };
+}
+
+export type SentLine = { item_id: number; option_ids: number[]; name: string; options: string[]; note: string | null; qty: number; subtotal: number };
+
+/** A sent order put back in the cart to change it; the server prices it again when the change is saved. */
+export function cartFromOrder(ref: string, revision: number, lines: SentLine[]): Cart {
+    return {
+        client_ref: null,
+        saved_at: Date.now(),
+        editing: { ref, revision },
+        lines: lines
+            .filter((l) => l.qty > 0)
+            .map((l) => ({
+                key: lineKey(l.item_id, l.option_ids, l.note ?? ''),
+                item_id: l.item_id,
+                name: l.name,
+                option_ids: [...l.option_ids],
+                option_names: [...l.options],
+                unit: l.subtotal / l.qty,
+                qty: Math.min(MAX_QTY, l.qty),
+                note: l.note ?? '',
+            })),
+    };
+}
+
+/** Leaves the change of a sent order: the cart starts empty again. */
+export function stopEditing(code: string): Cart {
+    clearDraft(storageKey(code));
+    return emptyCart();
 }
 
 export function cartCount(cart: Cart): number {
@@ -100,18 +130,18 @@ export function loadCart(code: string, menu: MenuDish[]): Cart {
         return [{ ...l, name: dish.name, option_names: names, unit: unitPrice(dish, l.option_ids) }];
     });
     const changed = lines.length !== saved.lines.length || lines.some((l, i) => l.unit !== saved.lines[i].unit);
-    return { client_ref: changed ? null : saved.client_ref, lines, saved_at: saved.saved_at };
+    return { client_ref: changed ? null : saved.client_ref, lines, saved_at: saved.saved_at, editing: saved.editing ?? null };
 }
 
 export function saveCart(code: string, cart: Cart): void {
-    if (cart.lines.length) saveDraft(storageKey(code), cart);
+    if (cart.lines.length || cart.editing) saveDraft(storageKey(code), cart);
     else clearDraft(storageKey(code));
 }
 
 /** Called on the order page: the cart that became this order is done. */
 export function settleCart(code: string, clientRef: string): void {
     const saved = loadDraft<Cart>(storageKey(code));
-    if (saved?.client_ref === clientRef) clearDraft(storageKey(code));
+    if (saved?.client_ref === clientRef || saved?.editing?.ref === clientRef) clearDraft(storageKey(code));
 }
 
 // Orders sent from this phone at this table, newest first, to find them again from the menu.

@@ -3,6 +3,7 @@
 import {
     addToCart,
     cartCount,
+    cartFromOrder,
     cartTotal,
     loadCart,
     missingChoices,
@@ -11,6 +12,7 @@ import {
     saveCart,
     setQty,
     settleCart,
+    stopEditing,
     type Cart,
     type MenuDish,
 } from '@/lib/guestCart';
@@ -120,5 +122,38 @@ describe('sold out', () => {
         const reloaded = loadCart('meja5', [{ ...tea, sold_out: true }, sirloin]);
         expect(reloaded.lines.map((l) => l.name)).toEqual(['Sirloin Meltique']);
         expect(reloaded.client_ref).toBeNull();
+    });
+});
+
+describe('changing a sent order', () => {
+    const sent = cartFromOrder('ref-1', 2, [
+        { item_id: 1, option_ids: [11], name: 'Sirloin Meltique', options: ['Reguler'], note: 'well', qty: 2, subtotal: 228000 },
+        { item_id: 2, option_ids: [], name: 'Gone', options: [], note: null, qty: 0, subtotal: 0 },
+    ]);
+
+    beforeEach(() => localStorage.clear());
+
+    it('puts the order back in the cart with the version shown', () => {
+        expect(sent.editing).toEqual({ ref: 'ref-1', revision: 2 });
+        expect(sent.lines).toHaveLength(1);
+        expect(sent.lines[0]).toMatchObject({ item_id: 1, option_ids: [11], unit: 114000, qty: 2, note: 'well' });
+    });
+
+    it('keeps editing the same order while the cart changes', () => {
+        const more = setQty(sent, sent.lines[0].key, 3);
+        expect(more.editing).toEqual({ ref: 'ref-1', revision: 2 });
+        expect(setQty(more, sent.lines[0].key, 0).editing?.ref).toBe('ref-1');
+    });
+
+    it('is settled when the order page of that order opens, or dropped on request', () => {
+        saveCart('M5', sent);
+        settleCart('M5', 'other');
+        expect(loadCart('M5', [sirloin]).editing?.ref).toBe('ref-1');
+        settleCart('M5', 'ref-1');
+        expect(loadCart('M5', [sirloin]).lines).toHaveLength(0);
+
+        saveCart('M5', sent);
+        expect(stopEditing('M5').editing).toBeFalsy();
+        expect(loadCart('M5', [sirloin]).editing).toBeFalsy();
     });
 });
