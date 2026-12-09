@@ -15,15 +15,15 @@
     "saus": {
       "name": "Saus",
       "values": [
-        "Barbeque",
+        "BBQ",
         "Mushroom",
-        "Blackpepper"
+        "Black Pepper"
       ]
     },
     "saus_salmon": {
       "name": "Saus",
       "values": [
-        "Barbeque",
+        "BBQ",
         "Mushroom"
       ]
     },

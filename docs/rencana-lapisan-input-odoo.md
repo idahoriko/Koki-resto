@@ -191,7 +191,7 @@ Pelanggan scan QR di meja dan memesan
 | P5 Tagihan ke kasir | Writer + job: baris yang keluar dari dapur → `sync_from_ui` ke meja | Dibangun 4 Des 2026 |
 | P6 Pilot Obonk Solo | Menu sungguhan, perangkat (tablet service station, layar dapur dan bar, Wi-Fi, stiker QR), pelatihan | |
 
-**Keputusan bersama finance sebelum P6:** kasir outlet pilot pindah dari Odoo 12 ke Odoo 20. Ini sama dengan mulai memakai Odoo 20 untuk akuntansi outlet itu.
+**Keputusan bersama finance sebelum P6:** kasir outlet pilot pindah dari Odoo 12 ke Odoo 20. Ini sama dengan mulai memakai Odoo 20 untuk akuntansi outlet itu. Diputuskan 9 Des 2026: Obonk Solo mulai 1 Januari 2027, kasir di perusahaan OBONK SOLO (lihat "Alur keuangan dan peralihan Obonk Solo").
 
 **Hasil P1 di staging:**
 - Modul `point_of_sale` dan `pos_restaurant` terpasang.
@@ -269,14 +269,93 @@ Keputusan: kepala outlet (staf peran Kepala outlet, dengan PIN) mengelola meja, 
   - **daftar pilihan bersama** (kelompok dan isinya) hanya diatur back office, di halaman baru **Pilihan menu**;
   - kepala outlet dan back office memasang/melepas kelompok di menu, mencentang isinya, dan mengisi harga tambahan. Untuk kepala outlet, harga tambahan baru atau berubah menunggu persetujuan seperti harga menu; sisanya langsung. Back office selalu langsung.
 - Daftar pilihan = atribut Odoo "tanpa varian" beserta nilainya. Atribut Odoo tidak berperusahaan, jadi satu daftar dipakai semua outlet dan brand: mengganti nama atau urutan berlaku di semua menu.
-- Pilihan per menu = baris atribut produk di Odoo. Melepas pilihan yang sudah pernah terjual diarsipkan Odoo (tidak dihapus), sehingga tagihan lama tetap utuh.
-- Temuan: daftar Saus di staging punya nilai ganda (BBQ/Barbeque, Black Pepper/Blackpepper) dari draf menu. Aplikasi belum bisa menggabungkan atau menghapus isi daftar, jadi perlu dirapikan di Odoo.
+- Pilihan per menu = baris atribut produk di Odoo. Melepas pilihan membuat Odoo menghapus pilihan itu, juga dari baris penjualan lama (uji 8 Des 2026). Nama baris dan harganya tetap, jadi struk dan total tidak berubah; hanya tanda pilihan di baris itu yang hilang, termasuk di tagihan meja yang masih terbuka.
+- Temuan: daftar Saus di staging punya nilai ganda (BBQ/Barbeque, Black Pepper/Blackpepper): BBQ/Black Pepper dari `pos-uji.py`, Barbeque/Blackpepper dari draf e-menu. Dirapikan 8 Des 2026 dengan `deploy/odoo-staging/gabung-pilihan.py`: nama yang dipakai **BBQ** (nama di kasir Odoo 12) dan **Black Pepper**. Isi milik menu sungguhan diganti nama (id pilihan tetap), isi ganda milik menu UJI diarsipkan, dan draf menu JSON ikut diubah. Aplikasi belum bisa menggabungkan atau menghapus isi daftar.
 
 ## Temuan pilot Obonk Solo (21 Nov 2026)
 
 Uji coba pertama di staging dengan satu HP dan staf uji: terima barang, waste, hitung stok, dan minta barang masuk ke Odoo tanpa error. Satu bug ditemukan dan diperbaiki: waste 1,4 kg dicatat dan **ditahan** sebelum hitung stok, lalu keduanya disetujui. Hitung stok membandingkan dengan stok Odoo yang belum dipotong waste itu, sehingga waste terpotong dua kali (stok −0,4 kg, seharusnya 1 kg). Hal yang sama berlaku untuk terima barang yang tertunda dan hitung stok yang berurutan. Sekarang hitung stok hanya bisa disetujui setelah input yang dicatat sebelum jam hitung diputuskan, dan selisihnya dihitung ulang terhadap stok Odoo yang memuat input-input itu. Bila waste ditolak, kekurangannya tetap muncul sebagai selisih hitung.
 
+## Uji alur stok dengan bahan sungguhan (9 Des 2026)
+
+Sebelumnya alur stok hanya pernah dijalankan dengan UJI F0 Tenderloin. Uji ini memakai 6 bahan hasil impor untuk Obonk Solo di Odoo 20 staging, lewat kode yang dipanggil layar staf (`RecordSubmission`, `DecideSubmission`, writer), dengan database lokal terpisah dan supplier "UJI F0 Supplier".
+
+**Hasil:**
+- **Minta barang** 5 bahan bersatuan kg, pcs, porsi, dan L → RFQ P00007 di OBONK SOLO, harga dari biaya Solo, kedatangan 10/12 09.00 WIB. Purchasing mengubah baris kentang menjadi 5.000 g, lalu mengonfirmasi PO.
+- **Terima barang** dengan foto, tenderloin datang 18 dari 20 → OSOLO/IN/00004 selesai dengan foto dan catatan. Sisa 2 pcs menjadi kiriman susulan OSOLO/IN/00005.
+- **Waste** 2 pcs tenderloin (Rp31.000) langsung masuk sebagai SP/00005. Waste 5 porsi Aus Tenderloin (Rp265.000) ditolak tanpa foto. Dengan foto, input itu ditahan, disetujui, lalu masuk sebagai SP/00006 dengan lampiran dan keterangan pencatat. Tag alasan "Salah masak" dibuat otomatis.
+- **Hitung stok** 6 barang, termasuk air mineral yang belum pernah punya stok. Empat barang ditandai, dan setelah disetujui stok Odoo sama persis dengan hitungan. Stok awal air mineral (2,4 L) terbentuk dari hitung ini.
+- **Penerimaan dari HP tanpa sinyal yang masuk setelah hitung stok** ditahan, karena dicatat sebelum hitung yang sudah disetujui. Setelah disetujui, hitung berikutnya dikoreksi +2 pcs (stok terbaca 15, dasar 17). Stok akhir 17, bukan 19.
+- **Semua input ditulis ulang ke Odoo** seperti retry: tidak ada dokumen ganda, dan stok tidak berubah.
+
+**Temuan:**
+- Odoo 20 mencatat penerimaan dalam satuan produk walau baris PO memakai satuan lain (5.000 g → gerakan 5 kg). Koreksi hitung stok (`StockCountBaseline`), yang menambahkan jumlah diterima ke stok produk, jadi aman untuk satuan lain. Kemasan (`uom_ids`) belum diuji, karena impor tidak membuat kemasan.
+- Mengubah satuan baris PO lewat API tidak menghitung ulang harga (harga per kg menjadi harga per gram). Layar Odoo menghitung ulang lewat onchange. Ini catatan untuk skrip, bukan untuk alur aplikasi.
+- Tidak ada bug aplikasi.
+
+**Belum tercakup:**
+- Layar staf dan antrean offline di perangkat (dicakup tes otomatis).
+- Server aplikasi staging.
+- Waste untuk bahan tanpa stok. Odoo menolaknya (diketahui sejak F0), jadi hitung stok pertama harus disetujui sebelum staf mencatat waste.
+
+**Data uji di staging** (bertanda UJI): P00007, OSOLO/IN/00004–00005, SP/00005–00006, dan stok Solo untuk 6 bahan itu. Hitung stok pertama pilot menimpanya.
+
+**Kesiapan:** alur stok siap secara teknis untuk pilot. Yang menghalangi pemakaian resmi ada di luar kode:
+- Odoo 20 belum produksi.
+- PO Solo masih dibuat di Odoo 12, padahal Terima barang hanya menampilkan PO Odoo 20.
+- Tanpa BoM dan kasir Odoo 20, penjualan tidak mengurangi bahan, sehingga selisih hitung mingguan sama dengan pemakaian.
+
+Stok awal diambil dari hitung stok pertama.
+
+## Alur keuangan dan peralihan Obonk Solo ke Odoo 20 (9 Des 2026)
+
+Prinsip tetap: aplikasi tidak membuat pembukuan sendiri. Setiap input menjadi dokumen Odoo, dan jurnalnya dibuat Odoo.
+
+**Keputusan:**
+1. **Satu perusahaan untuk Obonk Solo.** Kasir pindah dari perusahaan POS OBONK SOLO ke OBONK SOLO, sehingga stok, pembelian, penjualan, dan PB1 outlet ada di satu perusahaan. POS OBONK SOLO tidak dipakai lagi. Outlet lain diputuskan saat peralihannya. Aplikasi sudah siap: tanpa perusahaan POS (`odoo_pos_company_id` kosong), sinkron menu, tagihan meja, dan perubahan menu/meja memakai perusahaan operasional. `odoo:sinkron-outlet` mengosongkannya setelah perusahaan POS OBONK SOLO diarsipkan di Odoo.
+2. **PT Koki induk, outlet = cabang.** PT Koki adalah perusahaan pengelola. Perusahaan outlet menjadi cabang Odoo: bagan akun, pajak, dan akun bersama milik PT Koki, jurnal kas/bank per cabang. Laporan keuangan dibaca per cabang (= per outlet); gabungan = PT Koki.
+3. **Penilaian persediaan perpetual dengan biaya rata-rata (AVCO)** untuk bahan.
+4. **Obonk Solo mulai 1 Januari 2027.** Desember 2026 masa transisi; Odoo 12 tetap resmi sampai 31 Desember.
+
+**Cara kerja perpetual di Odoo 20** (berbeda dari Odoo ≤18; namanya "Perpetual (at invoicing)", diatur per perusahaan dan per kategori produk):
+
+| Kejadian | Jurnal |
+|---|---|
+| Terima barang | Belum ada jurnal. Biaya rata-rata diperbarui dari harga PO |
+| Tagihan supplier diposting | Persediaan / Hutang usaha (biaya rata-rata dikoreksi ke harga tagihan) |
+| Waste | Beban waste / Persediaan, saat scrap. Butuh akun di lokasi Scrap |
+| Hitung stok | Selisih persediaan ↔ Persediaan. Butuh akun di lokasi Inventory adjustment |
+| Tutup sesi kasir | Kas / QRIS / Piutang pelanggan pada Pendapatan + PB1 terutang; HPP / Persediaan untuk bahan yang terpakai |
+
+- Gerakan stok hanya dijurnal bila lokasi lawannya punya akun, jadi akun lokasi Scrap dan Inventory adjustment Obonk Solo wajib diisi.
+- Barang yang diterima tapi tagihannya belum diposting belum masuk persediaan di buku: tagihan supplier diposting sebelum tutup bulan.
+- HPP dari penjualan butuh resep (BoM kit, F3). Sebelum ada resep, penjualan tidak mengurangi bahan, sehingga pemakaian bahan muncul di akun Selisih persediaan saat hitung stok mingguan. Laba rugi bulanan tetap benar bila ada hitung stok di akhir bulan; hanya HPP dan selisih belum terpisah.
+- Hitung stok awal 31 Desember memakai akun lawan **saldo awal** (ekuitas), bukan Selisih persediaan, supaya stok awal tidak tercatat sebagai pendapatan. Sesudahnya akun lokasi dikembalikan ke Selisih persediaan.
+
+**Layar laporan keuangan (belum diputuskan).** Odoo Community tidak punya layar Neraca, Laba Rugi, dan Buku Besar. Tiga pilihan:
+
+| | Modul OCA di Odoo | Odoo Enterprise | Laporan baca-saja di aplikasi |
+|---|---|---|---|
+| Isi | `mis_builder` (Laba Rugi/Neraca dari template), `account_financial_report` (neraca saldo, buku besar, umur hutang) | Laporan lengkap bawaan | Laba Rugi per outlet/bulan, Neraca, neraca saldo, dibaca dari jurnal Odoo yang sudah diposting |
+| Siap untuk Odoo 20 | Belum (9 Des 2026): `mis_builder` 20.0 masih `installable: False`, PR migrasi terbuka sejak 30 Sep; `account_financial_report` PR migrasi terbuka sejak 5 Okt | Ya | Dibangun sendiri |
+| Biaya | Gratis, pasang di addons server Odoo | Lisensi per pengguna per bulan | Waktu pengembangan |
+| Kelemahan | Menunggu rilis, atau memasang kode PR yang belum direview | Biaya; banyak fitur yang tidak dipakai | Kebenaran susunan laporan (pemetaan akun, laba ditahan, tutup tahun) jadi tanggung jawab kode aplikasi; auditor tetap meminta buku besar dari Odoo |
+
+Usulan: laporan manajemen baca-saja di aplikasi untuk Januari (Laba Rugi per outlet per bulan, digabung dengan waste, pembatalan, dan nanti food cost), dengan pivot Journal Items Odoo (hak "Show Full Accounting Features"; dikelompokkan per akun dan cabang, bisa diunduh Excel) sebagai neraca saldo resmi untuk finance. Modul OCA dipasang setelah dirilis untuk Odoo 20, untuk Neraca dan buku besar.
+
+**Masa transisi Desember 2026 (Obonk Solo):**
+- Odoo 20 produksi disiapkan (server, cadangan harian). Data induk diimpor ulang dengan keputusan final back office, menu Solo final, 45 meja.
+- Kasir di OBONK SOLO: lantai dan meja (dipindah dari kasir lama agar kode QR tetap), metode bayar Tunai, QRIS, dan Akun Saldo dengan jurnal OBONK SOLO, daftar harga Solo, PB1 aktif (posisi fiskal "Tanpa PB1" hanya untuk staging).
+- Akuntansi: akun Persediaan, Beban waste, Selisih persediaan, HPP, Pendapatan, PB1 terutang, dan Saldo awal; kategori bahan AVCO + perpetual.
+- Uji kasir dan aplikasi di staging dengan transaksi tiruan sampai sesi kasir ditutup dan jurnalnya diperiksa finance.
+- PO untuk kiriman mulai 1 Januari dibuat di Odoo 20, supaya Terima barang dipakai sejak hari pertama. Kiriman sampai 31 Desember tetap di Odoo 12.
+- 31 Desember setelah tutup: hitung stok lewat aplikasi = persediaan awal.
+- Saldo awal 1 Januari: modal kas kasir, saldo bank/QRIS, hutang supplier yang masih terbuka di Odoo 12, dan saldo Akun Saldo pelanggan bila ada.
+- 1 Januari: kasir Odoo 12 Solo berhenti dipakai; PB1 Januari dihitung dari Odoo 20.
+
 ## Keputusan struktur perusahaan Odoo 20 (14 Nov 2026)
+
+**Diubah 9 Des 2026:** Obonk Solo tidak memakai perusahaan POS terpisah (lihat "Alur keuangan dan peralihan Obonk Solo").
 
 Sumber: ekspor hanya-baca Odoo 12 (`php artisan odoo12:ekspor`), 15 perusahaan di bawah PT KOKI.
 
