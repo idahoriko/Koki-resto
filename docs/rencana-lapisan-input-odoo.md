@@ -363,6 +363,7 @@ Gantinya, kasir menyalin pesanan dari **Rekap kasir**:
 3. Kasir memasukkannya ke meja yang sama di Odoo 12, lalu menekan "Sudah".
 4. Porsi yang dibatalkan dapur atau di tagihan (PIN manager) sesudah dimasukkan kembali muncul sebagai "Hapus", sampai kasir menekan "Sudah dihapus".
 5. Tab "Sudah dimasukkan" menampilkan pesanan dan total hari ini untuk dicocokkan dengan penjualan kasir saat tutup shift.
+6. Obonk Solo dan Senyawa masih punya kasir Odoo 12 sendiri, jadi rekap dipisah menurut stasiun: Kasir Obonk (dapur, bar) dan Kasir Senyawa (barista, pastry). Tiap perangkat kasir mengingat pilihannya, dan total hariannya juga terpisah.
 
 Mulai 1 Januari sakelar dinyalakan di produksi, dan tagihan otomatis masuk ke kasir Odoo 20.
 

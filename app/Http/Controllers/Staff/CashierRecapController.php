@@ -11,7 +11,8 @@ use Inertia\Response;
 
 /**
  * The cashier's recap (Rekap kasir): confirmed QR orders the cashier copies by hand into a cashier not on Odoo 20 yet,
- * per table, until marked entered (App\Ordering\CashierRecap). Any signed-in staff member of the device's outlet may
+ * per table, until marked entered (App\Ordering\CashierRecap), one cashier at a time when the outlet's dishes go to
+ * more than one cashier (Obonk and Senyawa at Obonk Solo). Any signed-in staff member of the device's outlet may
  * open it; a cashier device (Device kind cashier) opens on it.
  */
 class CashierRecapController extends Controller
@@ -26,9 +27,10 @@ class CashierRecapController extends Controller
             'outlet' => $outlet->name,
             'staff' => $request->attributes->get('staff')->name,
             'manual' => ! $outlet->billsToOdoo(),
+            // Obonk Solo: Obonk's dishes and Senyawa's go to two cashiers; each picks theirs on the screen.
+            'counters' => $this->recap->counters($outlet),
             'tables' => fn () => $this->recap->tables($outlet),
-            'entered' => fn () => $this->recap->entered($outlet)['orders'],
-            'today' => fn () => $this->recap->entered($outlet)['today'],
+            'entered' => fn () => $this->recap->entered($outlet),
         ]);
     }
 

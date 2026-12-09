@@ -110,15 +110,41 @@ it('lists confirmed dishes per table for the cashier to copy, with options, note
     atCashier($this)->get('/staf/kasir')->assertOk()->assertInertia(fn ($page) => $page
         ->component('staf/Kasir')
         ->where('manual', true)
+        ->where('counters', [['key' => 'obonk', 'label' => 'Kasir Obonk']])
         ->has('tables', 2)
         ->where('tables.0.table', 'Meja 5')
-        ->where('tables.0.total', 202400 * 2 + 22000 * 2)
         ->has('tables.0.lines', 3)
-        ->where('tables.0.lines.0', fn ($l) => $l['name'] === 'Sirloin Wagyu' && $l['enter'] === 2 && $l['remove'] === 0
+        ->where('tables.0.lines.0', fn ($l) => $l['name'] === 'Sirloin Wagyu' && $l['enter'] === 2 && $l['remove'] === 0 && $l['counter'] === 'obonk'
             && $l['options'] === ['Medium', 'Black Pepper'] && $l['note'] === 'saus dipisah' && $l['unit'] == 202400 && $l['out'] === false)
         ->where('tables.0.lines.2.enter', 1)
         ->where('tables.1.table', 'Meja 7')
         ->where('tables.1.lines.0.id', GuestOrderLine::withoutTenancy()->where('guest_order_id', $other->id)->value('id')));
+});
+
+it('splits the recap between the Obonk cashier and the Senyawa cashier, by station', function () {
+    // Senyawa's drinks and food go to the barista and pastry screens, and Senyawa still has its own Odoo 12 cashier.
+    $coffee = makeMenuCategory($this->t, ['name' => 'Espresso Base', 'station' => 'barista']);
+    $cakes = makeMenuCategory($this->t, ['name' => 'Dessert', 'station' => 'pastry']);
+    $latte = makeMenuItem($this->t, ['menu_category_id' => $coffee->id, 'name' => 'Caffe Latte', 'price' => 30000, 'display_price' => 33000, 'options' => []]);
+    $cake = makeMenuItem($this->t, ['menu_category_id' => $cakes->id, 'name' => 'Brownies', 'price' => 25000, 'display_price' => 27500, 'options' => []]);
+    $this->travel(1)->minutes();
+    recapOrder($this, $this->table, [['item_id' => $latte->id, 'qty' => 2], ['item_id' => $cake->id, 'qty' => 1]]);
+
+    atCashier($this)->get('/staf/kasir')->assertInertia(fn ($page) => $page
+        ->where('counters', [['key' => 'obonk', 'label' => 'Kasir Obonk'], ['key' => 'senyawa', 'label' => 'Kasir Senyawa']])
+        ->has('tables', 1)
+        ->where('tables.0.lines', fn ($lines) => collect($lines)->mapWithKeys(fn ($l) => [$l['name'] => $l['counter']])->all()
+            === ['Sirloin Wagyu' => 'obonk', 'French Fries' => 'obonk', 'Caffe Latte' => 'senyawa', 'Brownies' => 'senyawa']));
+
+    // Each cashier marks their own dishes; the day's totals stay apart, for each cashier's own sales.
+    markEntered($this, ['Caffe Latte' => 2, 'Brownies' => 1]);
+    markEntered($this, ['Sirloin Wagyu' => 2]);
+    atCashier($this)->get('/staf/kasir')->assertInertia(fn ($page) => $page
+        ->where('tables.0.lines', fn ($lines) => collect($lines)->pluck('name')->all() === ['French Fries'])
+        ->where('entered.obonk.orders.0.lines', ['2× Sirloin Wagyu (Medium, Black Pepper)'])
+        ->where('entered.obonk.today', ['orders' => 1, 'total' => 202400 * 2])
+        ->where('entered.senyawa.orders.0.lines', ['2× Caffe Latte', '1× Brownies'])
+        ->where('entered.senyawa.today', ['orders' => 1, 'total' => 33000 * 2 + 27500]));
 });
 
 it('keeps dishes out of the kitchen off the Odoo bill at an outlet whose cashier copies orders', function () {
@@ -141,18 +167,17 @@ it('takes dishes off the recap once the cashier marks them entered', function ()
     atCashier($this)->get('/staf/kasir')->assertInertia(fn ($page) => $page
         ->has('tables', 1)
         ->has('tables.0.lines', 1)
-        ->where('tables.0.lines.0.name', 'French Fries')
-        ->where('tables.0.total', 22000));
+        ->where('tables.0.lines.0.name', 'French Fries'));
 
     markEntered($this, ['French Fries' => 1]);
     atCashier($this)->get('/staf/kasir')->assertInertia(fn ($page) => $page
         ->has('tables', 0)
-        ->has('entered', 1)
-        ->where('entered.0.table', 'Meja 5')
-        ->where('entered.0.by', 'Sari')
-        ->where('entered.0.total', 202400 * 2 + 22000)
-        ->where('entered.0.lines', ['2× Sirloin Wagyu (Medium, Black Pepper)', '1× French Fries'])
-        ->where('today', ['orders' => 1, 'total' => 202400 * 2 + 22000]));
+        ->has('entered.obonk.orders', 1)
+        ->where('entered.obonk.orders.0.table', 'Meja 5')
+        ->where('entered.obonk.orders.0.by', 'Sari')
+        ->where('entered.obonk.orders.0.total', 202400 * 2 + 22000)
+        ->where('entered.obonk.orders.0.lines', ['2× Sirloin Wagyu (Medium, Black Pepper)', '1× French Fries'])
+        ->where('entered.obonk.today', ['orders' => 1, 'total' => 202400 * 2 + 22000]));
 });
 
 it('asks the cashier to remove portions the kitchen cancelled after they were entered', function () {
@@ -166,8 +191,7 @@ it('asks the cashier to remove portions the kitchen cancelled after they were en
     atCashier($this)->get('/staf/kasir')->assertInertia(fn ($page) => $page
         ->has('tables', 1)
         ->where('tables.0.lines.0', fn ($l) => $l['name'] === 'Sirloin Wagyu' && $l['enter'] === 0 && $l['remove'] === 1
-            && $l['qty'] === 1 && $l['reason'] === 'Dibatalkan dapur: Bahan habis')
-        ->where('tables.0.total', 0));
+            && $l['qty'] === 1 && $l['reason'] === 'Dibatalkan dapur: Bahan habis'));
 
     markEntered($this, ['Sirloin Wagyu' => 1])->assertSessionHas('notice', 'Meja 5: 1× Sirloin Wagyu sudah dihapus dari kasir.');
     expect(recapLine('Sirloin Wagyu')->cashier_qty)->toBe(1);

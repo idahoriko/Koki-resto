@@ -17,20 +17,32 @@ type Line = {
     out: boolean;
     time: string;
     reason: string | null;
+    counter: string;
 };
-type Table = { key: number; table: string; since: string; guest: string | null; total: number; lines: Line[] };
+type Table = { key: number; table: string; since: string; guest: string | null; lines: Line[] };
 type Entered = { id: number; table: string; time: string; guest: string | null; by: string | null; lines: string[]; total: number };
+type Counter = { key: string; label: string };
 
 const props = defineProps<{
     outlet: string;
     staff: string;
     manual: boolean;
+    counters: Counter[];
     tables: Table[];
-    entered: Entered[];
-    today: { orders: number; total: number };
+    entered: Record<string, { orders: Entered[]; today: { orders: number; total: number } }>;
 }>();
 
 const TITLE = 'Rekap kasir';
+// Obonk Solo: Obonk's dishes (kitchen, bar) and Senyawa's (barista, pastry) go to two cashiers. Each device keeps
+// the cashier picked on it, so the PC next to each cashier stays on its own dishes.
+const COUNTER_KEY = 'koki_kasir';
+const saved = typeof localStorage === 'undefined' ? null : localStorage.getItem(COUNTER_KEY);
+const counter = ref(props.counters.find((c) => c.key === saved)?.key ?? props.counters[0]?.key ?? '');
+const counterLabel = computed(() => props.counters.find((c) => c.key === counter.value)?.label ?? 'kasir');
+const pick = (key: string) => {
+    counter.value = key;
+    localStorage.setItem(COUNTER_KEY, key);
+};
 const tab = ref<'belum' | 'sudah'>('belum');
 const rupiah = (n: number) => 'Rp' + Math.round(n).toLocaleString('id-ID');
 
@@ -69,10 +81,19 @@ const enableSound = async () => {
 };
 onBeforeUnmount(() => audio?.close().catch(() => {}));
 
-const { stale, since } = useLiveScreen(5000, ['tables', 'entered', 'today'], { onStale: alarm });
+const { stale, since } = useLiveScreen(5000, ['tables', 'entered'], { onStale: alarm });
 
-// Something new to enter or remove (a new dish, or a dish cancelled after it was entered) chimes.
-const work = (list: Table[]) => new Set(list.flatMap((t) => t.lines.map((l) => `${l.id}:${l.enter}:${l.remove}`)));
+// A line marked done leaves the screen at once; the list then follows the server.
+const leaving = ref(new Set<number>());
+const linesOf = (t: Table, key: string) => t.lines.filter((l) => l.counter === key && !leaving.value.has(l.id));
+const shown = (t: Table) => linesOf(t, counter.value);
+const visible = computed(() => props.tables.filter((t) => shown(t).length));
+const waitingAt = (key: string) => props.tables.filter((t) => linesOf(t, key).length).length;
+const day = computed(() => props.entered[counter.value] ?? { orders: [], today: { orders: 0, total: 0 } });
+
+// Something new for this cashier to enter or remove (a new dish, or a dish cancelled after it was entered) chimes.
+const work = (list: Table[]) =>
+    new Set(list.flatMap((t) => t.lines.filter((l) => l.counter === counter.value).map((l) => `${l.id}:${l.enter}:${l.remove}`)));
 let known = work(props.tables);
 watch(
     () => props.tables,
@@ -83,12 +104,14 @@ watch(
         if (fresh) chime();
     },
 );
-watch([() => props.tables.length, stale], ([n, off]) => (document.title = (off ? '⚠ ' : '') + (n ? `(${n}) ${TITLE}` : TITLE)), { immediate: true });
+watch(counter, () => (known = work(props.tables)));
+// The tab title says how many tables wait for this cashier, and ⚠ while the screen is out of date.
+const title = computed(() => {
+    const name = props.counters.length > 1 ? `${TITLE} · ${counterLabel.value}` : TITLE;
+    const n = visible.value.length;
+    return (stale.value ? '⚠ ' : '') + (n ? `(${n}) ${name}` : name);
+});
 
-// A line marked done leaves the screen at once; the list then follows the server.
-const leaving = ref(new Set<number>());
-const shown = (t: Table) => t.lines.filter((l) => !leaving.value.has(l.id));
-const visible = computed(() => props.tables.filter((t) => shown(t).length));
 const mark = (lines: Line[]) => {
     const ids = lines.map((l) => l.id);
     ids.forEach((id) => leaving.value.add(id));
@@ -109,8 +132,22 @@ const allLabel = (t: Table) => {
 
 <template>
     <StaffLayout :outlet="outlet" :staff-name="staff" :title="TITLE" wide>
-        <Head :title="TITLE" />
+        <Head :title="title" />
         <ConnectionBanner v-if="stale" :since="since" what="Pesanan" />
+
+        <div v-if="counters.length > 1" class="counters" role="tablist" aria-label="Kasir">
+            <button
+                v-for="c in counters"
+                :key="c.key"
+                type="button"
+                role="tab"
+                class="counter"
+                :aria-pressed="counter === c.key"
+                @click="pick(c.key)"
+            >
+                {{ c.label }} <b v-if="waitingAt(c.key)" class="count">{{ waitingAt(c.key) }}</b>
+            </button>
+        </div>
 
         <div class="bar">
             <div class="chips" role="tablist">
@@ -130,7 +167,8 @@ const allLabel = (t: Table) => {
 
         <template v-if="tab === 'belum'">
             <p v-if="!visible.length" class="card hint">
-                Semua pesanan meja sudah dimasukkan ke kasir. Pesanan baru muncul di sini setelah dikonfirmasi pelayan.
+                Semua pesanan meja untuk {{ counters.length > 1 ? counterLabel : 'kasir' }} sudah dimasukkan. Pesanan baru muncul di sini setelah
+                dikonfirmasi pelayan.
             </p>
             <div class="grid">
                 <article v-for="t in visible" :key="t.key" class="card ticket">
@@ -148,7 +186,7 @@ const allLabel = (t: Table) => {
                                 <small v-if="l.remove" class="reason">{{ l.reason }}</small>
                                 <small v-else class="meta">
                                     {{ rupiah(l.unit) }}<template v-if="l.enter > 1"> × {{ l.enter }} = {{ rupiah(l.unit * l.enter) }}</template> ·
-                                    pesan {{ l.time }} · {{ l.out ? 'sudah keluar' : 'di dapur' }}
+                                    pesan {{ l.time }} · {{ l.out ? 'sudah keluar' : 'belum keluar' }}
                                 </small>
                             </div>
                             <button type="button" class="ghost" @click="mark([l])">{{ l.remove ? 'Sudah dihapus' : 'Sudah' }}</button>
@@ -167,13 +205,13 @@ const allLabel = (t: Table) => {
 
         <template v-else>
             <div class="card day">
-                <span>Hari ini {{ today.orders }} pesanan QR dimasukkan ke kasir</span>
-                <b>{{ rupiah(today.total) }}</b>
+                <span>Hari ini {{ day.today.orders }} pesanan QR dimasukkan ke {{ counters.length > 1 ? counterLabel : 'kasir' }}</span>
+                <b>{{ rupiah(day.today.total) }}</b>
             </div>
             <p class="hint">Cocokkan dengan penjualan di kasir saat tutup shift. Menu yang dibatalkan sesudahnya sudah dikurangi.</p>
-            <p v-if="!entered.length" class="card hint">Belum ada pesanan yang dimasukkan hari ini.</p>
+            <p v-if="!day.orders.length" class="card hint">Belum ada pesanan yang dimasukkan hari ini.</p>
             <ul v-else class="card done">
-                <li v-for="e in entered" :key="e.id">
+                <li v-for="e in day.orders" :key="e.id">
                     <div class="what">
                         <b
                             >{{ e.table }} · {{ e.time }}<template v-if="e.guest"> · {{ e.guest }}</template></b
@@ -189,6 +227,30 @@ const allLabel = (t: Table) => {
 </template>
 
 <style scoped>
+.counters {
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.counter {
+    padding: 12px 14px;
+    border: 2px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    font-size: 17px;
+    font-weight: 800;
+}
+.counter[aria-pressed='true'] {
+    border-color: var(--api);
+    background: var(--api);
+    color: #fff;
+}
+.counter[aria-pressed='true'] .count {
+    background: #fff;
+    color: var(--api);
+}
 .bar {
     display: flex;
     flex-wrap: wrap;

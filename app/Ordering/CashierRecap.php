@@ -5,6 +5,7 @@ namespace App\Ordering;
 use App\Models\GuestOrder;
 use App\Models\GuestOrderCancellation;
 use App\Models\GuestOrderLine;
+use App\Models\MenuItem;
 use App\Models\Outlet;
 use App\Models\StaffMember;
 use App\Support\Money;
@@ -20,11 +21,47 @@ use Illuminate\Validation\ValidationException;
  * Per table, the dishes still to enter (qty above cashier_qty) and the portions cancelled after they were entered
  * (cashier_qty above qty), until the cashier marks them done. The cashier always says how many portions are now on
  * their bill, as the screen showed them, so a cancellation in between comes back as something to remove.
+ *
+ * Each dish belongs to the cashier of its station (COUNTERS): at Obonk Solo, Senyawa's dishes (barista and pastry)
+ * go to Senyawa's own cashier, apart from Obonk's (kitchen and bar). The recap screen shows one cashier at a time.
  */
 class CashierRecap
 {
     /** How far back the recap looks for orders still to copy. */
     public const DAYS = 2;
+
+    /** The cashiers that bill an outlet's dishes, by the stations the dishes go to (MenuCategory::STATIONS). */
+    public const COUNTERS = [
+        'obonk' => ['label' => 'Kasir Obonk', 'stations' => ['dapur', 'bar']],
+        'senyawa' => ['label' => 'Kasir Senyawa', 'stations' => ['barista', 'pastry']],
+    ];
+
+    /** The cashier of a dish of this station (the first cashier for an unknown station). */
+    public static function counterOf(?string $station): string
+    {
+        foreach (self::COUNTERS as $key => $counter) {
+            if (in_array($station, $counter['stations'], true)) {
+                return $key;
+            }
+        }
+
+        return array_key_first(self::COUNTERS);
+    }
+
+    /**
+     * The cashiers the outlet's menu uses (the first always), for the cashier to pick theirs.
+     *
+     * @return array<int, array{key: string, label: string}>
+     */
+    public function counters(Outlet $outlet): array
+    {
+        return collect(self::COUNTERS)
+            ->filter(fn ($counter, $key) => $key === array_key_first(self::COUNTERS)
+                || MenuItem::where('outlet_id', $outlet->id)->where('active', true)
+                    ->whereHas('category', fn ($q) => $q->whereIn('station', $counter['stations']))->exists())
+            ->map(fn ($counter, $key) => ['key' => $key, 'label' => $counter['label']])
+            ->values()->all();
+    }
 
     /** @return array<int, array<string, mixed>> tables with dishes to enter or remove, the oldest order first */
     public function tables(Outlet $outlet): array
@@ -54,6 +91,7 @@ class CashierRecap
                         'out' => $l->prepared_at !== null,
                         'time' => $l->order->decided_at->timezone($tz)->format('H.i'),
                         'reason' => $have > $l->qty ? ($reasons[$l->id] ?? 'Dibatalkan') : null,
+                        'counter' => self::counterOf($l->station),
                     ];
                 })->values();
                 $first = $group->first()->order;
@@ -63,17 +101,16 @@ class CashierRecap
                     'table' => $first->table->label(),
                     'since' => $first->decided_at->toIso8601String(),
                     'guest' => $first->customer_name,
-                    'total' => Money::clean($items->sum(fn ($i) => $i['unit'] * $i['enter'])),
                     'lines' => $items->all(),
                 ];
             })->values()->all();
     }
 
     /**
-     * Orders the cashier entered today, newest first, with what is on the cashier's bill now (for the end-of-shift
-     * check against the cashier's sales), and the day's count and total.
+     * Per cashier, the orders entered today, newest first, with what is on that cashier's bill now (for the
+     * end-of-shift check against the cashier's own sales), and the day's count and total.
      *
-     * @return array{orders: array<int, array<string, mixed>>, today: array{orders: int, total: int|float}}
+     * @return array<string, array{orders: array<int, array<string, mixed>>, today: array{orders: int, total: int|float}}>
      */
     public function entered(Outlet $outlet, int $limit = 60): array
     {
@@ -83,21 +120,27 @@ class CashierRecap
             ->whereHas('lines', fn ($q) => $q->where('cashier_entered_at', '>=', now($tz)->startOfDay()->utc()))
             ->latest('decided_at')->latest('id')->get();
         $names = StaffMember::whereIn('id', $orders->flatMap->lines->pluck('cashier_entered_by')->filter()->unique())->pluck('name', 'id');
-        $total = fn (GuestOrder $o) => Money::clean($o->lines->sum(fn (GuestOrderLine $l) => $l->display_price * $l->cashier_qty));
+        $total = fn (Collection $lines) => Money::clean($lines->sum(fn (GuestOrderLine $l) => $l->display_price * $l->cashier_qty));
 
-        return [
-            'orders' => $orders->take($limit)->map(fn (GuestOrder $o) => [
-                'id' => $o->id,
-                'table' => $o->table->label(),
-                'time' => $o->decided_at->timezone($tz)->format('H.i'),
-                'guest' => $o->customer_name,
-                'by' => $names[$o->lines->sortByDesc('cashier_entered_at')->first()?->cashier_entered_by] ?? null,
-                'lines' => $o->lines->map(fn (GuestOrderLine $l) => "{$l->cashier_qty}× {$l->name}"
-                    .($l->options ? ' ('.implode(', ', array_map(fn ($opt) => $opt['value'], $l->options)).')' : ''))->values()->all(),
-                'total' => $total($o),
-            ])->values()->all(),
-            'today' => ['orders' => $orders->count(), 'total' => Money::clean($orders->sum($total))],
-        ];
+        return collect(self::COUNTERS)->map(function ($counter, $key) use ($orders, $names, $total, $tz, $limit) {
+            // Each order with only this cashier's dishes; orders without any are not theirs.
+            $mine = $orders->map(fn (GuestOrder $o) => [$o, $o->lines->filter(fn (GuestOrderLine $l) => self::counterOf($l->station) === $key)])
+                ->filter(fn ($pair) => $pair[1]->isNotEmpty())->values();
+
+            return [
+                'orders' => $mine->take($limit)->map(fn ($pair) => [
+                    'id' => $pair[0]->id,
+                    'table' => $pair[0]->table->label(),
+                    'time' => $pair[0]->decided_at->timezone($tz)->format('H.i'),
+                    'guest' => $pair[0]->customer_name,
+                    'by' => $names[$pair[1]->sortByDesc('cashier_entered_at')->first()?->cashier_entered_by] ?? null,
+                    'lines' => $pair[1]->map(fn (GuestOrderLine $l) => "{$l->cashier_qty}× {$l->name}"
+                        .($l->options ? ' ('.implode(', ', array_map(fn ($opt) => $opt['value'], $l->options)).')' : ''))->values()->all(),
+                    'total' => $total($pair[1]),
+                ])->all(),
+                'today' => ['orders' => $mine->count(), 'total' => Money::clean($mine->sum(fn ($pair) => $total($pair[1])))],
+            ];
+        })->all();
     }
 
     /** How many tables have something to enter or remove (for the staff home screen). */

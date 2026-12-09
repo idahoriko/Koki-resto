@@ -27,7 +27,7 @@ beforeEach(function () {
 
 it('does not list another tenant\'s dishes', function () {
     $this->withCookie(config('staff.device_cookie'), $this->token)->get('/staf/kasir')->assertOk()
-        ->assertInertia(fn ($page) => $page->has('tables', 0)->has('entered', 0));
+        ->assertInertia(fn ($page) => $page->has('tables', 0)->has('entered.obonk.orders', 0));
 });
 
 it('cannot mark another tenant\'s dish entered', function () {
