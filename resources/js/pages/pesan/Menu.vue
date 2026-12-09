@@ -429,7 +429,9 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
                 <p class="sheet-desc">
                     {{ outlet.tax_included ? 'Sudah' : 'Belum' }} termasuk pajak. Setelah dikirim, pelayan datang ke meja untuk mengonfirmasi pesanan
                     sebelum dimasak.
-                    <template v-if="nearby">Saat mengirim, HP meminta izin lokasi untuk memastikan Anda berada di {{ outlet.name }}.</template>
+                    <template v-if="nearby && !editing"
+                        >Saat mengirim, HP meminta izin lokasi untuk memastikan Anda berada di {{ outlet.name }}.</template
+                    >
                 </p>
                 <div v-if="cart.lines.length && !editing" class="guest-form">
                     <p class="field-title">Data pemesan</p>
