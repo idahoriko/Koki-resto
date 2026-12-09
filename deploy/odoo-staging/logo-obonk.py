@@ -1,6 +1,6 @@
 # Obonk logo for the Obonk cashiers in Odoo (receipt, cashier sign-in screen, customer display), instead of the
-# Odoo placeholder. Only the POS companies ("POS OBONK ...") change; the outlet companies used for stock and
-# purchasing keep theirs. Safe to run again.
+# Odoo placeholder. Only the companies that sell through an Obonk cashier change: the POS companies ("POS OBONK ..."),
+# and OBONK SOLO since its cashier moved there (9 Dec 2026). Other outlet companies keep theirs. Safe to run again.
 #
 #   scp public/brand/obonk/logo-merah.png root@<vps>:/tmp/logo-obonk.png
 #   ssh root@<vps> 'docker cp /tmp/logo-obonk.png koki-odoo:/tmp/logo-obonk.png'
@@ -19,9 +19,11 @@ try:  # Odoo 20 takes file content as a BinaryValue
 except ImportError:  # older Odoo takes base64
     logo = base64.b64encode(raw)
 
-companies = env['res.company'].sudo().search([('name', '=ilike', 'POS OBONK%')])
+# The companies of the Obonk restaurant cashiers: Obonk Solo's moved from POS OBONK SOLO to OBONK SOLO on 9 Dec 2026.
+companies = env['pos.config'].sudo().search([('name', '=ilike', 'POS OBONK%'), ('module_pos_restaurant', '=', True)]).company_id \
+    | env['res.company'].sudo().search([('name', '=ilike', 'POS OBONK%'), ('name', 'not ilike', '(tidak dipakai)')])
 if not companies:
-    raise SystemExit('Tidak ada perusahaan POS OBONK.')
+    raise SystemExit('Tidak ada perusahaan kasir Obonk.')
 
 for company in companies:
     company.logo = logo

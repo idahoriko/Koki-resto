@@ -1,6 +1,6 @@
 # Beri posisi di denah kasir untuk meja yang belum punya (floor_plan_layout kosong), supaya tidak bertumpuk di pojok.
 # Meja disusun berurutan nomor dalam grid 9 kolom (45 meja muat satu layar tablet), di bawah meja yang sudah punya posisi. Aman diulang: meja yang
-# sudah berposisi (termasuk yang digeser kasir) tidak diubah, kecuali dengan ULANG=1 (semua meja lantai kasir Obonk).
+# sudah berposisi (termasuk yang digeser kasir) tidak diubah, kecuali dengan ULANG=1 (semua meja lantai kasir "POS OBONK ...").
 #
 #   ssh root@<vps> 'docker exec -i koki-odoo odoo shell -d koki_staging --no-http' < deploy/odoo-staging/susun-meja.py
 #   ssh root@<vps> 'docker exec -i -e JALANKAN=1 koki-odoo odoo shell -d koki_staging --no-http' < deploy/odoo-staging/susun-meja.py
@@ -15,7 +15,7 @@ ULANG = os.environ.get('ULANG') == '1'  # susun ulang semua meja kasir Obonk, ju
 
 for floor in env['restaurant.floor'].sudo().search([]):
     tables = floor.table_ids.sorted('table_number')
-    redo = ULANG and any(c.company_id.name.upper().startswith('POS OBONK') for c in floor.pos_config_ids)
+    redo = ULANG and any(c.name.upper().startswith('POS OBONK') for c in floor.pos_config_ids)
     loose = tables if redo else tables.filtered(lambda t: not t.floor_plan_layout)
     if not loose:
         continue

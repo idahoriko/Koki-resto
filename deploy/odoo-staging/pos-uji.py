@@ -6,8 +6,9 @@
 # kategori POS, pilihan Kematangan dan Saus, menu "UJI ...", satu paket (combo), daftar harga Obonk Solo,
 # dan hak Point of Sale: User untuk user integrasi. Perusahaan anak memakai jurnal dan pajak induk (PT Koki).
 root = env.ref('base.main_company')
-solo = env['res.company'].search([('name', '=', 'POS OBONK SOLO')], limit=1)
-assert solo, 'Perusahaan POS OBONK SOLO belum ada (jalankan koki-odoo-datauji)'
+# Sejak 9 Des 2026 kasir Obonk Solo di perusahaan OBONK SOLO (satu perusahaan per outlet, pindah-kasir-solo.py).
+solo = env['res.company'].search([('name', '=', 'OBONK SOLO')], limit=1)
+assert solo, 'Perusahaan OBONK SOLO belum ada (jalankan koki-odoo-datauji)'
 
 
 def find_or_create(model, domain, values):

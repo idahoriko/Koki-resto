@@ -188,6 +188,21 @@ describe('dishes changed straight in the Odoo cashier', function () {
             ->and(voidLine('Sirloin Wagyu')->qty)->toBe(1);
     });
 
+    it('still reads a bill written in the company the outlet sold from before its cashier moved', function () {
+        // Obonk Solo's cashier moved from POS OBONK SOLO (34) to OBONK SOLO (30) on 9 Dec 2026; bills already sent stay in 34.
+        $this->odoo->records['res.company'] = [30 => ['id' => 30, 'name' => 'OBONK SOLO'], 34 => ['id' => 34, 'name' => 'POS OBONK SOLO (tidak dipakai)']];
+        foreach ($this->odoo->records['pos.order.line'] as $id => $line) {
+            $this->odoo->records['pos.order.line'][$id]['company_id'] = [34, 'POS OBONK SOLO'];
+        }
+        $this->t['outlet']->forceFill(['odoo_pos_company_id' => null])->save();
+
+        expect(checkBills($this))->toBe(0)
+            ->and(GuestOrderCancellation::withoutTenancy()->count())->toBe(0);
+
+        unset($this->odoo->records['pos.order.line'][voidLine('French Fries')->odoo_line_id]);
+        expect(checkBills($this))->toBe(1);
+    });
+
     it('does not count an approved cancellation still on its way to Odoo, nor after it arrived', function () {
         ($this->void)();
         $this->odoo->records['pos.order.line'][voidLine('Sirloin Wagyu')->odoo_line_id]['qty'] = 1.0;

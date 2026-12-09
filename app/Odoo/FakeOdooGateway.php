@@ -5,7 +5,7 @@ namespace App\Odoo;
 /**
  * In-memory stand-in for Odoo, for tests and for running the app before an Odoo
  * staging database exists. Domains: [field, op, value] with =, !=, in, not in, <, >, <=, >=, ilike
- * (many2one compared by id). res.partner and product.product follow a simplified multi-company rule: a
+ * (many2one compared by id). res.partner, product.product, and pos.order.line follow a simplified multi-company rule: a
  * record with a company_id is only seen when that company is in allowed_company_ids. A field made with
  * perCompany() reads like Odoo's company-dependent fields (standard_price): the value of the first allowed company.
  */
@@ -50,7 +50,7 @@ class FakeOdooGateway implements OdooGateway
         return ['__per_company__' => $values];
     }
 
-    private const COMPANY_RULE_MODELS = ['res.partner', 'product.product'];
+    private const COMPANY_RULE_MODELS = ['res.partner', 'product.product', 'pos.order.line'];
 
     public function searchRead(string $model, array $domain, array $fields = ['id'], int $limit = 0, array $context = []): array
     {

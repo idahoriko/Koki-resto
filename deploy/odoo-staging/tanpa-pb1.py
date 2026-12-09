@@ -16,7 +16,7 @@
 # membaca posisi fiskal kasir dan mengirim tagihan QR dengan pajak pengganti.
 import os
 
-PERUSAHAAN = 'POS OBONK SOLO'
+PERUSAHAAN = 'OBONK SOLO'  # perusahaan kasir Obonk Solo sejak 9 Des 2026
 POSISI = 'Tanpa PB1'
 JALANKAN = os.environ.get('JALANKAN') == '1'
 KEMBALIKAN = os.environ.get('KEMBALIKAN') == '1'

@@ -20,8 +20,9 @@ import re
 
 menu = json.loads(MENU_JSON)  # noqa: F821 (ditempelkan di depan skrip)
 
-solo = env['res.company'].search([('name', '=', 'POS OBONK SOLO')], limit=1)
-assert solo, 'Perusahaan POS OBONK SOLO belum ada'
+# Kasir Obonk Solo ada di perusahaan OBONK SOLO sejak 9 Des 2026 (pindah-kasir-solo.py), bukan POS OBONK SOLO.
+solo = env['res.company'].search([('name', '=', 'OBONK SOLO')], limit=1)
+assert solo, 'Perusahaan OBONK SOLO belum ada'
 root = env.ref('base.main_company')
 pb1 = env['account.tax'].with_company(root).search([('name', '=', 'PB1 10%'), ('company_id', '=', root.id)], limit=1)
 assert pb1, 'Pajak PB1 10% belum ada (jalankan pos-uji.py dulu)'

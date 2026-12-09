@@ -1,9 +1,10 @@
-# Metode bayar kasir Obonk Solo: Tunai (jurnal kas perusahaan POS kasir), QRIS, dan Akun Saldo. Aman diulang.
+# Metode bayar kasir Obonk Solo: Tunai (jurnal kas perusahaan kasir), QRIS, dan Akun Saldo. Aman diulang.
+# Kasir pindah ke perusahaan OBONK SOLO 9 Des 2026 (pindah-kasir-solo.py membuat jurnal dan metode yang sama).
 #
 #   ssh root@<vps> 'docker exec -i koki-odoo odoo shell -d koki_staging --no-http' < deploy/odoo-staging/metode-bayar.py
 #   ssh root@<vps> 'docker exec -i -e JALANKAN=1 koki-odoo odoo shell -d koki_staging --no-http' < deploy/odoo-staging/metode-bayar.py
 #
-# - QRIS: jurnal bank "QRIS" (kode QRIS) di perusahaan POS kasir; uang masuk dicocokkan dengan mutasi rekening QRIS.
+# - QRIS: jurnal bank "QRIS" (kode QRIS) di perusahaan kasir; uang masuk dicocokkan dengan mutasi rekening QRIS.
 #   QRIS statis di meja kasir; QR dinamis dari bank (qr_code_method) belum dipakai.
 # - Akun Saldo: metode tanpa jurnal = "Customer Account" (pay_later) Odoo. Kasir wajib memilih pelanggan; nilai
 #   tercatat sebagai piutang pelanggan itu, dan isi ulang/pelunasan diterima lewat Tunai/QRIS (Settle Account).

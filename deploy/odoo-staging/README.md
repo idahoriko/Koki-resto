@@ -132,3 +132,10 @@ Uji pembatalan 5 Des 2026 pada tagihan yang sama: satu baris uji dihapus dan sat
 
 Uji menu sungguhan 6 Des 2026 (P6) pada tagihan yang sama: Sirloin Meltique (Reguler, Medium, Barbeque) Rp114.000 dan Teh (Es) Rp6.000 dari aplikasi, dengan PB1. Tagihan 260-1-000001 sekarang berisi 5 baris (3 UJI lama, 2 menu sungguhan), total Rp547.800, masih draft. Bersihkan sebelum uji internal (checklist pilot).
 
+## Kasir Obonk Solo pindah ke perusahaan OBONK SOLO, dan persediaan perpetual (9 Des 2026)
+
+Keputusan: satu perusahaan per outlet, outlet = cabang PT Koki, persediaan perpetual dengan biaya rata-rata (lihat "Alur keuangan dan peralihan Obonk Solo" di `docs/rencana-lapisan-input-odoo.md`).
+
+- `penilaian-perpetual.py` (diterapkan 9 Des 2026 ke OBONK SOLO): penilaian perpetual + AVCO sebagai bawaan kategori cabang, akun PT Koki baru **51000020 Beban Waste Bahan** dan **51000030 Selisih Hitung Stok** (Cost of Revenue), lokasi Scrap dan Inventory adjustment cabang diberi akun itu. Diuji di transaksi yang dibatalkan: waste 0,5 kg buncis → Beban Waste Bahan Rp9.150 / Inventory; hitung kurang 0,25 kg → Selisih Hitung Stok / Inventory; keduanya tercatat atas nama cabang OBONK SOLO walau jurnal STJ milik PT Koki. `SALDO_AWAL=1` untuk hitung stok awal (akun lawan ekuitas).
+- `pindah-kasir-solo.py`: kasir "POS OBONK SOLO" dibuat ulang di OBONK SOLO (sesi, jurnal, dan gudang kasir lama terikat ke perusahaan lama) dengan pengaturan kasir lama, jurnal Tunai/QRIS dan metode bayar cabang, daftar harga dipindah, lantai beserta 45 meja dipindah (id meja tetap, kode QR aplikasi tidak berubah), kasir lama diarsipkan, perusahaan lama diberi akhiran "(tidak dipakai)" (tidak diarsipkan, supaya tagihan uji lama tetap terbaca), sesi kasir baru dibuka. Sesudahnya `php artisan odoo:sinkron-outlet` dan `odoo:sinkron-menu` di aplikasi.
+- `menu-solo.py`, `pos-uji.py`, `tanpa-pb1.py`, `susun-meja.py`, dan `logo-obonk.py` sudah menunjuk perusahaan atau kasir yang baru.

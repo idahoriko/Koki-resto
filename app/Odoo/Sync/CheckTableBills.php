@@ -32,10 +32,15 @@ class CheckTableBills
             ->whereNull('cancelled_at')->where('qty', '>', 0)->where('billed_at', '>=', now()->subDays(self::DAYS))
             ->whereNotIn('id', $voiding)->get();
 
+        // A bill stays in the Odoo company it was written to, which need not be the outlet's company now (Obonk Solo's
+        // cashier moved from POS OBONK SOLO to OBONK SOLO, 9 Dec 2026). Lines are read by id, so read them with every
+        // company the integration user may use: a line hidden by Odoo's company rule would look deleted.
+        $companies = $lines->isEmpty() ? [] : array_map(fn ($c) => (int) $c['id'], $this->odoo->searchRead('res.company', [], ['id']));
+
         $found = 0;
         foreach ($lines->groupBy(fn (GuestOrderLine $l) => $l->order->outlet_id) as $group) {
             $outlet = $group->first()->order->outlet;
-            $ctx = ['allowed_company_ids' => [$outlet->odoo_pos_company_id ?: $outlet->odoo_company_id]];
+            $ctx = ['allowed_company_ids' => $companies ?: [$outlet->odoo_pos_company_id ?: $outlet->odoo_company_id]];
             $inOdoo = collect($this->odoo->searchRead('pos.order.line', [['id', 'in', $group->pluck('odoo_line_id')->all()]], ['id', 'qty'], 0, $ctx))
                 ->keyBy('id');
 
