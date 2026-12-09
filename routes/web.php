@@ -12,6 +12,7 @@ use App\Http\Controllers\MenuController;
 use App\Http\Controllers\MenuOptionController;
 use App\Http\Controllers\OutletStaffController;
 use App\Http\Controllers\PosTableStatusController;
+use App\Http\Controllers\Staff\CashierRecapController;
 use App\Http\Controllers\Staff\GuestOrderController as StaffGuestOrderController;
 use App\Http\Controllers\Staff\HomeController;
 use App\Http\Controllers\Staff\KitchenDisplayController;
@@ -93,6 +94,9 @@ Route::prefix('staf')->name('staf.')->group(function () {
             Route::post('layar/{station}/keluar', [KitchenDisplayController::class, 'out'])->whereIn('station', MenuCategory::STATIONS)->name('display.out');
             Route::post('layar/{station}/kembalikan', [KitchenDisplayController::class, 'back'])->whereIn('station', MenuCategory::STATIONS)->name('display.back');
             Route::post('layar/{station}/batal', [KitchenDisplayController::class, 'cancel'])->whereIn('station', MenuCategory::STATIONS)->name('display.cancel');
+            // The cashier's recap: QR orders the cashier copies by hand while their cashier is not on Odoo 20.
+            Route::get('kasir', [CashierRecapController::class, 'index'])->name('cashier.index');
+            Route::post('kasir/catat', [CashierRecapController::class, 'record'])->name('cashier.record');
             // The outlet's manager (staff role lead): tables and seats on the Odoo cashier's floor plan.
             Route::get('kelola/meja', [TableManageController::class, 'index'])->name('tables.index');
             Route::get('kelola/meja/cetak', [TableManageController::class, 'print'])->name('tables.print');
@@ -145,6 +149,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('meja/{diningTable}/nonaktif', [DiningTableController::class, 'deactivate'])->whereNumber('diningTable')->name('tables.deactivate');
     Route::post('meja/{diningTable}/ganti-kode', [DiningTableController::class, 'regenerate'])->name('tables.regenerate');
     Route::patch('meja/pesan-qr/{outlet}', [DiningTableController::class, 'ordering'])->name('tables.ordering');
+    Route::patch('meja/tagihan/{outlet}', [DiningTableController::class, 'billing'])->name('tables.billing');
     Route::patch('meja/lokasi/{outlet}', [DiningTableController::class, 'location'])->name('tables.location');
 });
 

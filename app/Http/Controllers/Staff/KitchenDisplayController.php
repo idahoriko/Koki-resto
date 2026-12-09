@@ -28,7 +28,8 @@ use Inertia\Response;
  *
  * Out dishes go on the table's bill in Odoo POS (P5): one queued table bill per order (Submission table_bill, sent by
  * PushSubmissionToOdoo after config('ordering.bill_delay_seconds')). Until it is sent, putting a dish back cancels
- * it; once on the bill, the cashier removes it there.
+ * it; once on the bill, the cashier removes it there. Orders billed by hand (GuestOrder::manual_bill, while the
+ * outlet's cashier is not on Odoo 20) get no bill: the cashier copies them from the cashier's recap.
  */
 class KitchenDisplayController extends Controller
 {
@@ -48,6 +49,8 @@ class KitchenDisplayController extends Controller
             'station' => $station,
             'title' => 'Layar '.mb_strtolower(MenuCategory::STATION_LABELS[$station]),
             'undoMinutes' => self::UNDO_MINUTES,
+            // The cashier copies orders by hand: nothing goes on an Odoo bill, so a dish can always be put back.
+            'manualBilling' => ! $device->outlet->billsToOdoo(),
             'cancelReasons' => CancelGuestOrder::KITCHEN_REASONS,
             'canCancel' => in_array($request->attributes->get('staff')->role, CancelGuestOrder::KITCHEN_ROLES, true),
             'tickets' => fn () => GuestOrder::with(['table', 'decidedBy', 'lines' => $waiting])
@@ -99,11 +102,12 @@ class KitchenDisplayController extends Controller
             GuestOrderLine::whereIn('id', $lines->modelKeys())->whereNull('prepared_at')
                 ->update(['prepared_at' => now(), 'prepared_by' => $staff->id]);
 
-            // Outlets without an Odoo restaurant cashier keep the dishes out without a bill.
+            // Outlets without an Odoo restaurant cashier keep the dishes out without a bill; orders billed by hand
+            // (GuestOrder::manual_bill) are on the cashier's recap since they were confirmed.
             if (! $outlet->odoo_pos_config_id) {
                 return;
             }
-            foreach ($lines->groupBy('guest_order_id') as $group) {
+            foreach ($lines->reject(fn (GuestOrderLine $l) => $l->order->manual_bill)->groupBy('guest_order_id') as $group) {
                 $submission = Submission::create([
                     'outlet_id' => $outlet->id,
                     'staff_member_id' => $staff->id,

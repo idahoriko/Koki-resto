@@ -47,6 +47,8 @@ class DecideGuestOrder
             }
             $order->forceFill([
                 'status' => GuestOrder::CONFIRMED,
+                // Fixed now: an order confirmed while the cashier copies orders by hand stays with the cashier.
+                'manual_bill' => ! $order->outlet->billsToOdoo(),
                 'decided_by' => $staff->id,
                 'decided_at' => now(),
                 'item_count' => $kept->sum('qty'),

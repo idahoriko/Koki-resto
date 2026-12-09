@@ -14,10 +14,11 @@ const STATION_HINTS: Record<string, string> = {
 };
 
 defineProps<{
-    device: { name: string; kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar' | 'barista' | 'pastry'; outlet: string };
+    device: { name: string; kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar' | 'barista' | 'pastry' | 'cashier'; outlet: string };
     staff: { name: string; role: string | null };
     receipts: { open: number; next: string | null };
     guestOrders: { open: boolean; waiting: number };
+    cashier: { open: boolean; tables: number };
     stations: { key: string; label: string }[];
     canManage: boolean;
     recent: { id: string; title: string; who: string | null; at: string; status: { key: string; label: string } }[];
@@ -60,6 +61,14 @@ function drop(item: OutboxItem) {
                     <b>Layar {{ st.label.toLowerCase() }}</b
                     ><span>{{ STATION_HINTS[st.key] ?? 'Pesanan meja' }}</span>
                 </div>
+            </Link>
+            <Link v-if="cashier.open" :href="route('staf.cashier.index')" class="bigbtn" :class="{ primary: cashier.tables }">
+                <i class="ic">KS</i>
+                <div>
+                    <b>Rekap kasir</b>
+                    <span>{{ cashier.tables ? 'Pesanan meja belum dimasukkan ke kasir' : 'Pesanan meja untuk disalin kasir' }}</span>
+                </div>
+                <em v-if="cashier.tables" class="cnt">{{ cashier.tables }}</em>
             </Link>
             <Link :href="route('staf.receipts.index')" class="bigbtn" :class="{ primary: receipts.open }">
                 <i class="ic">IN</i>

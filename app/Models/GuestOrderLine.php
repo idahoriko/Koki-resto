@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * cancelled_at: every portion cancelled (GuestOrderCancellation keeps who, why and how many).
  * bill_submission_id: the queued table bill (Submission table_bill) that puts it on the table's bill in Odoo POS;
  * billed_at, odoo_order_id, odoo_line_id: it is there (App\Odoo\Writers\TableBillWriter).
+ * cashier_qty, cashier_entered_at/by: for an order billed by hand (GuestOrder::manual_bill), the portions the cashier
+ * says are on their bill, from the cashier's recap (App\Ordering\CashierRecap).
  */
 class GuestOrderLine extends Model
 {
@@ -26,6 +28,7 @@ class GuestOrderLine extends Model
     protected $fillable = [
         'tenant_id', 'guest_order_id', 'menu_item_id', 'odoo_product_id', 'uuid', 'name', 'qty', 'ordered_qty', 'price', 'display_price', 'options', 'note',
         'station', 'prepared_at', 'prepared_by', 'cancelled_at', 'bill_submission_id', 'billed_at', 'odoo_order_id', 'odoo_line_id',
+        'cashier_qty', 'cashier_entered_at', 'cashier_entered_by',
     ];
 
     protected function casts(): array
@@ -42,12 +45,28 @@ class GuestOrderLine extends Model
             'billed_at' => 'datetime',
             'odoo_order_id' => 'integer',
             'odoo_line_id' => 'integer',
+            'cashier_qty' => 'integer',
+            'cashier_entered_at' => 'datetime',
         ];
     }
 
     public function order(): BelongsTo
     {
         return $this->belongsTo(GuestOrder::class, 'guest_order_id');
+    }
+
+    /**
+     * Whether the dish is on the table's bill, so that cancelling it needs the manager's PIN: sent to the Odoo bill,
+     * or, for an order billed by hand, out of the kitchen or already entered at the cashier.
+     */
+    public function onBill(): bool
+    {
+        if ($this->qty <= 0) {
+            return false;
+        }
+
+        return $this->billed_at !== null
+            || ($this->order->manual_bill && ($this->prepared_at !== null || (int) $this->cashier_qty > 0));
     }
 
     public function menuItem(): BelongsTo

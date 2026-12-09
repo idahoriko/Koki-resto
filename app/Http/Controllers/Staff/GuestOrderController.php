@@ -89,7 +89,7 @@ class GuestOrderController extends Controller
                         ->map(fn (GuestOrderLine $l) => ($o->status === GuestOrder::CONFIRMED ? $l->qty : $l->ordered_qty ?? $l->qty)."× {$l->name}")->implode(', '),
                     // Dishes the kitchen or bar cancelled, for the waiter to tell the guest.
                     // Dishes on the table's bill, which a manager's PIN can cancel.
-                    'billed' => $o->status === GuestOrder::CONFIRMED ? $o->lines->filter(fn (GuestOrderLine $l) => $l->billed_at && $l->qty > 0)
+                    'billed' => $o->status === GuestOrder::CONFIRMED ? $o->lines->each->setRelation('order', $o)->filter(fn (GuestOrderLine $l) => $l->onBill())
                         ->map(fn (GuestOrderLine $l) => ['id' => $l->id, 'name' => $l->name, 'qty' => $l->qty])->values() : [],
                     'kitchen_cancelled' => $o->cancellations->where('stage', 'dapur')->map(fn ($c) => "{$c->qty}× {$c->name}: {$c->reason}")->values(),
                     // How many dishes the kitchen and bar marked out, for the waiter taking them to the table.

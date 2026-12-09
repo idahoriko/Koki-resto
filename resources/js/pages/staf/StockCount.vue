@@ -9,7 +9,7 @@ import { computed, ref, watch } from 'vue';
 type Product = { id: number; name: string; uom: string; category: string | null };
 
 const props = defineProps<{
-    device: { name: string; kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar' | 'barista' | 'pastry'; outlet: string };
+    device: { name: string; kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar' | 'barista' | 'pastry' | 'cashier'; outlet: string };
     staff: { name: string };
     products: Product[];
 }>();

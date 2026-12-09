@@ -15,6 +15,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * waiting → confirmed (the service station checked it with the guest; the kitchen makes it) or rejected
  * (decision_note says why, and the guest sees it). App\Ordering\DecideGuestOrder.
+ *
+ * manual_bill: confirmed while the outlet did not send bills to Odoo (Outlet::billsToOdoo), so the cashier copies it
+ * from the cashier's recap by hand; it stays that way when the outlet switches, so nothing is billed twice.
  */
 class GuestOrder extends Model
 {
@@ -30,13 +33,14 @@ class GuestOrder extends Model
     public const CANCELLED = 'cancelled';
 
     protected $fillable = [
-        'tenant_id', 'outlet_id', 'dining_table_id', 'customer_id', 'customer_name', 'customer_phone', 'client_ref', 'status', 'item_count', 'total', 'distance_m', 'location_accuracy_m',
+        'tenant_id', 'outlet_id', 'dining_table_id', 'customer_id', 'customer_name', 'customer_phone', 'client_ref', 'status', 'manual_bill', 'item_count', 'total', 'distance_m', 'location_accuracy_m',
         'decided_by', 'decided_at', 'decision_note',
     ];
 
     protected function casts(): array
     {
         return [
+            'manual_bill' => 'boolean',
             'item_count' => 'integer',
             'total' => 'decimal:2',
             'distance_m' => 'integer',

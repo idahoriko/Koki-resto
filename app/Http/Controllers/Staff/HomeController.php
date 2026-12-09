@@ -8,6 +8,7 @@ use App\Models\GuestOrder;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\Submission;
+use App\Ordering\CashierRecap;
 use App\Staff\SubmissionSummary;
 use App\Submissions\SubmissionType;
 use Illuminate\Http\Request;
@@ -16,7 +17,7 @@ use Inertia\Response;
 
 class HomeController extends Controller
 {
-    public function __invoke(Request $request): Response
+    public function __invoke(Request $request, CashierRecap $recap): Response
     {
         $device = $request->attributes->get('device');
         $staff = $request->attributes->get('staff');
@@ -33,6 +34,12 @@ class HomeController extends Controller
                 'open' => (bool) $device->outlet->qr_ordering,
                 'waiting' => GuestOrder::where('outlet_id', $device->outlet_id)->where('status', GuestOrder::WAITING)->count(),
             ],
+            // While the outlet's cashier copies QR orders by hand (or still has some to copy): the cashier's recap.
+            'cashier' => (function () use ($device, $recap) {
+                $tables = $recap->waitingTables($device->outlet);
+
+                return ['open' => ($device->outlet->qr_ordering && ! $device->outlet->billsToOdoo()) || $tables > 0, 'tables' => $tables];
+            })(),
             // Screens of the stations the outlet's menu uses (kitchen and bar always).
             'stations' => collect(MenuCategory::STATIONS)
                 ->filter(fn ($s) => in_array($s, ['dapur', 'bar'], true) || MenuItem::where('outlet_id', $device->outlet_id)->where('active', true)

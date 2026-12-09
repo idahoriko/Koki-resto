@@ -15,6 +15,7 @@ const props = defineProps<{
     station: 'dapur' | 'bar' | 'barista' | 'pastry';
     title: string;
     undoMinutes: number;
+    manualBilling: boolean;
     cancelReasons: string[];
     canCancel: boolean;
     tickets: Ticket[];
@@ -202,7 +203,8 @@ const dishCount = computed(() => props.tickets.reduce((n, t) => n + t.lines.redu
         </template>
 
         <template v-else>
-            <p class="hint">
+            <p v-if="manualBilling" class="hint">Menu yang keluar {{ undoMinutes }} menit terakhir. Salah ketuk? Kembalikan ke antrian.</p>
+            <p v-else class="hint">
                 Menu yang keluar {{ undoMinutes }} menit terakhir. Salah ketuk? Kembalikan sebelum masuk tagihan kasir (sekitar 2 menit); setelah itu
                 hapus di kasir.
             </p>

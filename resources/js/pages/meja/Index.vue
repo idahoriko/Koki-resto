@@ -14,7 +14,15 @@ type Change = { id: string; title: string; who: string | null; at: string; statu
 
 const props = defineProps<{
     outlets: { id: number; name: string }[];
-    outlet: { id: number; name: string; qr_ordering: boolean; coordinates: string | null; order_radius_m: number | null } | null;
+    outlet: {
+        id: number;
+        name: string;
+        qr_ordering: boolean;
+        bills_to_odoo: boolean;
+        has_cashier: boolean;
+        coordinates: string | null;
+        order_radius_m: number | null;
+    } | null;
     defaultRadius: number;
     tables: Table[];
     lastSync: { at: string; warnings: string[] } | null;
@@ -32,6 +40,14 @@ const notice = computed(() => page.props.flash?.notice);
 const active = computed(() => props.tables.filter((t) => t.active).length);
 
 const pickOutlet = (e: Event) => router.get('/meja', { outlet: (e.target as HTMLSelectElement).value }, { preserveScroll: true });
+const toggleBilling = () => {
+    if (!props.outlet) return;
+    const on = !props.outlet.bills_to_odoo;
+    const ask = on
+        ? `Kirim tagihan meja ${props.outlet.name} ke kasir Odoo? Pesanan yang dikonfirmasi setelah ini masuk tagihan kasir Odoo, bukan Rekap kasir.`
+        : `Berhenti mengirim tagihan meja ${props.outlet.name} ke kasir Odoo? Kasir menyalin pesanan dari Rekap kasir.`;
+    if (confirm(ask)) router.patch(route('tables.billing', props.outlet.id), { on }, { preserveScroll: true });
+};
 const toggleOrdering = () => {
     if (props.outlet) router.patch(route('tables.ordering', props.outlet.id), { on: !props.outlet.qr_ordering }, { preserveScroll: true });
 };
@@ -158,6 +174,27 @@ const regenerate = (t: Table) => {
                 </div>
                 <Button v-if="canManage" :variant="outlet.qr_ordering ? 'outline' : 'default'" @click="toggleOrdering">
                     {{ outlet.qr_ordering ? 'Tutup pesanan' : 'Buka pesanan' }}
+                </Button>
+            </div>
+
+            <div v-if="outlet" class="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4">
+                <div class="min-w-0 flex-1">
+                    <p class="font-medium">Kirim tagihan ke kasir Odoo: {{ outlet.bills_to_odoo ? 'ya' : 'tidak, kasir menyalin' }}</p>
+                    <p class="text-sm text-muted-foreground">
+                        <template v-if="outlet.bills_to_odoo">
+                            Menu yang keluar dari dapur dan bar masuk tagihan meja di kasir Odoo.
+                            <template v-if="!outlet.has_cashier"
+                                >Kasir Odoo outlet ini belum ditemukan saat sinkron, jadi belum ada tagihan.</template
+                            >
+                        </template>
+                        <template v-else>
+                            Kasir masih memakai sistem lain: pesanan yang sudah dikonfirmasi tampil di Rekap kasir per meja, dan kasir menyalinnya
+                            lalu menekan "Sudah dimasukkan". Buka Rekap kasir dari beranda staf, atau daftarkan perangkat jenis "Layar kasir".
+                        </template>
+                    </p>
+                </div>
+                <Button v-if="canManage" variant="outline" @click="toggleBilling">
+                    {{ outlet.bills_to_odoo ? 'Kasir menyalin pesanan' : 'Kirim ke kasir Odoo' }}
                 </Button>
             </div>
 

@@ -20,7 +20,8 @@ use Illuminate\Support\Str;
  * - the service station's refusal of a waiting order is recorded too (DecideGuestOrder);
  * - once confirmed, only the kitchen or bar (staff roles in KITCHEN_ROLES) cancels portions of a dish not out yet;
  * - once on the table's bill, staff cancel portions with the PIN of the outlet's manager (role lead): a table bill
- *   void (Submission table_bill_void) removes them from the Odoo bill and leaves a note there.
+ *   void (Submission table_bill_void) removes them from the Odoo bill and leaves a note there. For an order billed by
+ *   hand (GuestOrder::manual_bill) nothing goes to Odoo: the cashier's recap asks the cashier to remove them.
  * Rows are locked so a cancellation never races a confirmation or a dish marked out.
  */
 class CancelGuestOrder
@@ -111,11 +112,18 @@ class CancelGuestOrder
     {
         return DB::transaction(function () use ($line, $staff, $manager, $qty, $reason) {
             $line = GuestOrderLine::with('order.table')->whereKey($line->id)->lockForUpdate()->firstOrFail();
-            if (! $line->billed_at || $line->qty === 0) {
+            if (! $line->onBill()) {
                 return 'Menu itu belum masuk tagihan kasir, atau sudah dibatalkan.';
             }
             if ($qty > $line->qty) {
                 return "Paling banyak {$line->qty} porsi {$line->name} yang bisa dibatalkan.";
+            }
+
+            if ($line->order->manual_bill) {
+                $this->record($line, 'kasir', $qty, $reason, $staff, $manager);
+                $this->lower($line, $qty);
+
+                return null;
             }
 
             $submission = Submission::create([
@@ -136,12 +144,7 @@ class CancelGuestOrder
                 ],
             ]);
             $this->record($line, 'kasir', $qty, $reason, $staff, $manager, $submission->id);
-            $line->qty -= $qty;
-            if ($line->qty === 0) {
-                $line->cancelled_at = now();
-            }
-            $line->save();
-            $this->retotal(GuestOrder::whereKey($line->guest_order_id)->lockForUpdate()->firstOrFail());
+            $this->lower($line, $qty);
             PushSubmissionToOdoo::dispatch($submission->id)->afterCommit();
 
             return null;
@@ -185,6 +188,17 @@ class CancelGuestOrder
             'submission_id' => $submissionId,
             'happened_at' => now(),
         ]);
+    }
+
+    /** Fewer portions of the dish (none left: cancelled), and the order's total after. */
+    private function lower(GuestOrderLine $line, int $qty): void
+    {
+        $line->qty -= $qty;
+        if ($line->qty === 0) {
+            $line->cancelled_at = now();
+        }
+        $line->save();
+        $this->retotal(GuestOrder::whereKey($line->guest_order_id)->lockForUpdate()->firstOrFail());
     }
 
     /** item_count and total from the portions still ordered. */

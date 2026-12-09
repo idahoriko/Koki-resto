@@ -24,6 +24,7 @@ class Outlet extends Model
             'odoo_fiscal_position_id' => 'integer',
             'pos_tax_included' => 'boolean',
             'qr_ordering' => 'boolean',
+            'bills_to_odoo' => 'boolean',
             'latitude' => 'float',
             'longitude' => 'float',
             'order_radius_m' => 'integer',
@@ -31,6 +32,15 @@ class Outlet extends Model
             'odoo_stock_location_id' => 'integer',
             'odoo_scrap_location_id' => 'integer',
         ];
+    }
+
+    /**
+     * Whether dishes out of the kitchen go on the table's bill in the outlet's Odoo cashier. Off while the cashier
+     * still works in another system and copies orders by hand from the cashier's recap (Obonk Solo on Odoo 12).
+     */
+    public function billsToOdoo(): bool
+    {
+        return $this->bills_to_odoo && $this->odoo_pos_config_id;
     }
 
     /** Whether orders from the QR are checked against the outlet's location. */

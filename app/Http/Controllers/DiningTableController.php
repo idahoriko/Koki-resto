@@ -25,14 +25,15 @@ class DiningTableController extends Controller
 
     public function index(Request $request, CurrentTenant $tenant): Response
     {
-        $outlets = Outlet::orderBy('name')->get(['id', 'name', 'odoo_pos_config_id', 'qr_ordering', 'latitude', 'longitude', 'order_radius_m']);
+        $outlets = Outlet::orderBy('name')->get(['id', 'name', 'odoo_pos_config_id', 'qr_ordering', 'bills_to_odoo', 'latitude', 'longitude', 'order_radius_m']);
         $outlet = MenuController::pick($outlets, $request);
         $inUse = $outlet ? $this->editor->tables($outlet) : collect();
 
         return Inertia::render('meja/Index', [
             'outlets' => $outlets->map->only('id', 'name')->values(),
             'outlet' => $outlet ? [
-                ...$outlet->only('id', 'name', 'qr_ordering', 'order_radius_m'),
+                ...$outlet->only('id', 'name', 'qr_ordering', 'bills_to_odoo', 'order_radius_m'),
+                'has_cashier' => (bool) $outlet->odoo_pos_config_id,
                 'coordinates' => $outlet->checksOrderLocation() ? self::coordinates($outlet->latitude, $outlet->longitude) : null,
             ] : null,
             'defaultRadius' => (int) config('ordering.radius_m'),
@@ -107,6 +108,23 @@ class DiningTableController extends Controller
         return back()->with('notice', $on
             ? "Pelanggan di {$outlet->name} sekarang bisa memesan dari QR meja."
             : "Pesanan dari QR di {$outlet->name} ditutup. QR meja hanya menampilkan menu.");
+    }
+
+    /**
+     * Whether dishes out of the kitchen and bar go on the table's bill in the outlet's Odoo cashier. Off while the
+     * outlet's cashier still works elsewhere (Obonk Solo on Odoo 12 until 1 Jan 2027): orders confirmed meanwhile
+     * wait on the cashier's recap (Rekap kasir) for the cashier to copy by hand.
+     */
+    public function billing(Request $request, Outlet $outlet): RedirectResponse
+    {
+        Gate::authorize('manage-menu');
+        $on = $request->validate(['on' => ['required', 'boolean']])['on'];
+
+        $outlet->forceFill(['bills_to_odoo' => (bool) $on])->save();
+
+        return back()->with('notice', $on
+            ? "Menu yang keluar dari dapur dan bar di {$outlet->name} sekarang masuk tagihan kasir Odoo."
+            : "Tagihan meja {$outlet->name} tidak dikirim ke kasir Odoo. Kasir menyalin pesanan dari Rekap kasir.");
     }
 
     /**

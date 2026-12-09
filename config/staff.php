@@ -14,6 +14,7 @@ return [
         'bar' => (int) env('STAFF_IDLE_MINUTES_STATION', 720),
         'barista' => (int) env('STAFF_IDLE_MINUTES_STATION', 720),
         'pastry' => (int) env('STAFF_IDLE_MINUTES_STATION', 720),
+        'cashier' => (int) env('STAFF_IDLE_MINUTES_STATION', 720),
     ],
 
     // Wrong PIN attempts allowed per staff member per device before a one-minute lock.

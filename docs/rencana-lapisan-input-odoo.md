@@ -353,6 +353,19 @@ Usulan: laporan manajemen baca-saja di aplikasi untuk Januari (Laba Rugi per out
 - Saldo awal 1 Januari: modal kas kasir, saldo bank/QRIS, hutang supplier yang masih terbuka di Odoo 12, dan saldo Akun Saldo pelanggan bila ada.
 - 1 Januari: kasir Odoo 12 Solo berhenti dipakai; PB1 Januari dihitung dari Odoo 20.
 
+**Pesan QR selama Desember, kasir tetap Odoo 12 (keputusan 9 Des 2026).** Tamu bisa memesan lewat QR sebelum 1 Januari, sementara tagihan dan pembayaran tetap di kasir Odoo 12 Solo. Aplikasi tidak menulis ke Odoo 12, karena dua alasan:
+- **Tagihan meja tidak ada di server.** Kasir Odoo 12 menyimpan tagihan meja yang belum dibayar di browser kasir, dan server baru menerimanya setelah dibayar. Dicek lewat akun baca-saja, 30 hari terakhir kasir POS OBONK SOLO: 0 pesanan draft, 246 sudah dibayar. Akibatnya aplikasi tidak bisa menambah menu ke tagihan meja seperti `sync_from_ui` di Odoo 20.
+- **Butuh password user.** Odoo 12 belum punya API key.
+
+Gantinya, kasir menyalin pesanan dari **Rekap kasir**:
+1. Back office mematikan "Kirim tagihan ke kasir Odoo" untuk outlet di Meja & QR (`outlets.bills_to_odoo`).
+2. Pesanan yang dikonfirmasi selama sakelar mati (`guest_orders.manual_bill`, ditetapkan saat konfirmasi) tampil di rekap per meja, dan tidak pernah dikirim ke tagihan Odoo.
+3. Kasir memasukkannya ke meja yang sama di Odoo 12, lalu menekan "Sudah".
+4. Porsi yang dibatalkan dapur atau di tagihan (PIN manager) sesudah dimasukkan kembali muncul sebagai "Hapus", sampai kasir menekan "Sudah dihapus".
+5. Tab "Sudah dimasukkan" menampilkan pesanan dan total hari ini untuk dicocokkan dengan penjualan kasir saat tutup shift.
+
+Mulai 1 Januari sakelar dinyalakan di produksi, dan tagihan otomatis masuk ke kasir Odoo 20.
+
 **Di staging (9 Des 2026):**
 - **Penilaian perpetual AVCO diterapkan** ke OBONK SOLO (`deploy/odoo-staging/penilaian-perpetual.py`). Akun PT Koki baru (tipe Cost of Revenue, jadi masuk laba kotor): 51000020 Beban Waste Bahan (lokasi Scrap) dan 51000030 Selisih Hitung Stok (lokasi Inventory adjustment). HPP 51000010 dan Persediaan 11300180 dari bagan akun Indonesia sudah terpasang di kategori. Uji di transaksi yang dibatalkan: waste 0,5 kg buncis → Beban Waste Bahan Rp9.150 / Inventory, hitung kurang 0,25 kg → Selisih Hitung Stok / Inventory. Keduanya tercatat atas nama cabang OBONK SOLO walau jurnal stoknya (STJ) milik PT Koki: jurnal bersama PT Koki tetap dilaporkan per cabang.
 - Stok uji yang sudah ada sebelum perpetual tidak punya jurnal masuk, sehingga saldo Persediaan staging tidak sama dengan nilai stok. Di produksi penilaian dipasang **sebelum** hitung stok awal, dan hitung awal memakai `SALDO_AWAL=1` (akun lawan 39000000, dikonfirmasi finance).
