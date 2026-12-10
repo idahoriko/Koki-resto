@@ -101,7 +101,7 @@ class CashierRecap
 
                 return [
                     'key' => $bill ? "b{$bill->id}" : "t{$first->dining_table_id}",
-                    'table' => ($first->table->takeaway ? 'Take Away' : $first->table->label()).($split && ! $first->table->takeaway ? " · {$bill->label()}" : ''),
+                    'table' => $first->table->label().($split && ! $first->table->takeaway ? " · {$bill->label()}" : ''),
                     'since' => $first->decided_at->toIso8601String(),
                     'guest' => $group->pluck('order.customer_name')->filter()->unique()->implode(', ') ?: null,
                     'lines' => $items->all(),

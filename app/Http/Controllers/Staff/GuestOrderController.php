@@ -212,7 +212,8 @@ class GuestOrderController extends Controller
     /** The guest who ordered, as the waiter needs them at the table. */
     private static function customer(GuestOrder $o): ?array
     {
-        if (! $o->customer_name) {
+        // An ojol order's name (the platform's order number) is already in its place: "GoFood · F-123".
+        if (! $o->customer_name || $o->channel) {
             return null;
         }
         $c = $o->customer;

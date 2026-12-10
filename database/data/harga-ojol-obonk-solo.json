@@ -1,0 +1,638 @@
+{
+ "source": "Daftar harga kasir Odoo 12 Obonk Solo (harga sebelum PB1)",
+ "channels": {
+  "grabfood": {
+   "pricelist": "Update Pricelist Grab Obonk Solo Maret 2025 Modifier (IDR)",
+   "items": {
+    "Sirloin Wagyu": {
+     "price": 223000
+    },
+    "Ribeye Wagyu": {
+     "price": 223000
+    },
+    "Tenderloin Wagyu": {
+     "price": 235000
+    },
+    "Sirloin Import": {
+     "price": 134000
+    },
+    "Tenderloin Import": {
+     "price": 146000
+    },
+    "Sirloin Meltique": {
+     "price": 100000,
+     "extras": {
+      "Ukuran: Small": 0,
+      "Ukuran: Reguler": 25000
+     },
+     "only": null
+    },
+    "Obonk Special Cut": {
+     "price": 88000,
+     "extras": {
+      "Ukuran: Small": 0,
+      "Ukuran: Reguler": 20000
+     },
+     "only": null
+    },
+    "Picanha Meltique": {
+     "price": 75000,
+     "extras": {
+      "Ukuran: Small": 0,
+      "Ukuran: Reguler": 13000
+     },
+     "only": null
+    },
+    "Rib Eye Meltique": {
+     "price": 123000
+    },
+    "Rib Lokal": {
+     "price": 100000
+    },
+    "Tenderloin Lokal": {
+     "price": 75000
+    },
+    "Chicken Breast": {
+     "price": 56000
+    },
+    "Chicken Leg": {
+     "price": 56000
+    },
+    "Mix Grill": {
+     "price": 88000
+    },
+    "Salmon": {
+     "price": 108000
+    },
+    "Big Beef Crispy": {
+     "price": 50000
+    },
+    "Big Chicken Crispy": {
+     "price": 37000
+    },
+    "Mixed Crispy": {
+     "price": 45000
+    },
+    "Chicken Cheese": {
+     "price": 43000
+    },
+    "Chicken Cordon Bleu": {
+     "price": 47000
+    },
+    "Beef Cordon Bleu": {
+     "price": 56000
+    },
+    "Nasi Sapi Mongol": {
+     "price": 50000
+    },
+    "Nasi Portugis": {
+     "price": 50000
+    },
+    "Nasi Cream Sapi Spesial": {
+     "price": 50000
+    },
+    "Nasi Stroganof": {
+     "price": 50000
+    },
+    "Nasi Ribs": {
+     "price": 50000
+    },
+    "Nasi Kari Katsu": {
+     "price": 50000
+    },
+    "French Fries": {
+     "price": 24000
+    },
+    "Chicken Strips": {
+     "price": 26000
+    },
+    "Chicken Wings": {
+     "price": 31000
+    },
+    "Sweet Corn": {
+     "price": 20000
+    },
+    "Mix Veggie": {
+     "price": 20000
+    },
+    "Kentang Lokal": {
+     "price": 24000
+    },
+    "Mashed Potato": {
+     "price": 24000
+    },
+    "Sauce": {
+     "price": 7000,
+     "extras": {
+      "Saus: BBQ": 0,
+      "Saus: Mushroom": 0,
+      "Saus: Black Pepper": 0
+     },
+     "only": null
+    },
+    "Brown Sauce": {
+     "price": 8000
+    },
+    "Nasi": {
+     "price": 7000
+    },
+    "Milk Shake Special": {
+     "price": 29000,
+     "extras": {
+      "Rasa: Vanilla": 0,
+      "Rasa: Chocolate": 0,
+      "Rasa: Strawberry": 0
+     },
+     "only": null
+    },
+    "Milk Shake": {
+     "price": 22000,
+     "extras": {
+      "Rasa: Vanilla": 0,
+      "Rasa: Chocolate": 0,
+      "Rasa: Strawberry": 0
+     },
+     "only": null
+    },
+    "Avocado Float": {
+     "price": 29000
+    },
+    "Cappuccino Float": {
+     "price": 22000
+    },
+    "Jus Jeruk": {
+     "price": 22000
+    },
+    "Jus Jambu": {
+     "price": 22000
+    },
+    "Jus Alpukat": {
+     "price": 22000
+    },
+    "Jus Melon": {
+     "price": 22000
+    },
+    "Jus Mangga": {
+     "price": 22000
+    },
+    "Jus Strawberry": {
+     "price": 22000
+    },
+    "Jus Sirsak": {
+     "price": 22000
+    },
+    "Jus Durian": {
+     "price": 29000
+    },
+    "Squash": {
+     "price": 22000,
+     "extras": {
+      "Rasa: Lime": 0,
+      "Rasa: Orange": 0
+     },
+     "only": null
+    },
+    "Soda Gembira": {
+     "price": 22000
+    },
+    "Jeruk": {
+     "price": 15000
+    },
+    "Chocolate": {
+     "price": 15000
+    },
+    "Lime Tea": {
+     "price": 15000
+    },
+    "Teh": {
+     "price": 7000
+    },
+    "Air Mineral": {
+     "price": 7000
+    }
+   }
+  },
+  "gofood": {
+   "pricelist": "Update Pricelist Gojek Obonk Solo Maret 2025 Modifier (IDR)",
+   "items": {
+    "Sirloin Wagyu": {
+     "price": 244000
+    },
+    "Ribeye Wagyu": {
+     "price": 244000
+    },
+    "Tenderloin Wagyu": {
+     "price": 257000
+    },
+    "Sirloin Import": {
+     "price": 146000
+    },
+    "Tenderloin Import": {
+     "price": 160000
+    },
+    "Sirloin Meltique": {
+     "price": 109000,
+     "extras": {
+      "Ukuran: Small": 0,
+      "Ukuran: Reguler": 28000
+     },
+     "only": null
+    },
+    "Obonk Special Cut": {
+     "price": 96000,
+     "extras": {
+      "Ukuran: Small": 0,
+      "Ukuran: Reguler": 22000
+     },
+     "only": null
+    },
+    "Picanha Meltique": {
+     "price": 82000,
+     "extras": {
+      "Ukuran: Small": 0,
+      "Ukuran: Reguler": 14000
+     },
+     "only": null
+    },
+    "Rib Eye Meltique": {
+     "price": 134000
+    },
+    "Rib Lokal": {
+     "price": 109000
+    },
+    "Tenderloin Lokal": {
+     "price": 82000
+    },
+    "Chicken Breast": {
+     "price": 61000
+    },
+    "Chicken Leg": {
+     "price": 61000
+    },
+    "Mix Grill": {
+     "price": 96000
+    },
+    "Salmon": {
+     "price": 118000
+    },
+    "Big Beef Crispy": {
+     "price": 54000
+    },
+    "Big Chicken Crispy": {
+     "price": 41000
+    },
+    "Mixed Crispy": {
+     "price": 49000
+    },
+    "Chicken Cheese": {
+     "price": 47000
+    },
+    "Chicken Cordon Bleu": {
+     "price": 52000
+    },
+    "Beef Cordon Bleu": {
+     "price": 61000
+    },
+    "Nasi Sapi Mongol": {
+     "price": 54000
+    },
+    "Nasi Portugis": {
+     "price": 54000
+    },
+    "Nasi Cream Sapi Spesial": {
+     "price": 54000
+    },
+    "Nasi Stroganof": {
+     "price": 54000
+    },
+    "Nasi Ribs": {
+     "price": 54000
+    },
+    "Nasi Kari Katsu": {
+     "price": 54000
+    },
+    "French Fries": {
+     "price": 26000
+    },
+    "Chicken Strips": {
+     "price": 29000
+    },
+    "Chicken Wings": {
+     "price": 34000
+    },
+    "Sweet Corn": {
+     "price": 22000
+    },
+    "Mix Veggie": {
+     "price": 22000
+    },
+    "Kentang Lokal": {
+     "price": 26000
+    },
+    "Mashed Potato": {
+     "price": 26000
+    },
+    "Sauce": {
+     "price": 7000,
+     "extras": {
+      "Saus: BBQ": 0,
+      "Saus: Mushroom": 0,
+      "Saus: Black Pepper": 0
+     },
+     "only": null
+    },
+    "Brown Sauce": {
+     "price": 8000
+    },
+    "Nasi": {
+     "price": 7000
+    },
+    "Milk Shake Special": {
+     "price": 31000,
+     "extras": {
+      "Rasa: Vanilla": 0,
+      "Rasa: Chocolate": 0,
+      "Rasa: Strawberry": 0
+     },
+     "only": null
+    },
+    "Milk Shake": {
+     "price": 24000,
+     "extras": {
+      "Rasa: Vanilla": 0,
+      "Rasa: Chocolate": 0,
+      "Rasa: Strawberry": 0
+     },
+     "only": null
+    },
+    "Avocado Float": {
+     "price": 31000
+    },
+    "Cappuccino Float": {
+     "price": 24000
+    },
+    "Jus Jeruk": {
+     "price": 24000
+    },
+    "Jus Jambu": {
+     "price": 24000
+    },
+    "Jus Alpukat": {
+     "price": 24000
+    },
+    "Jus Melon": {
+     "price": 24000
+    },
+    "Jus Mangga": {
+     "price": 24000
+    },
+    "Jus Strawberry": {
+     "price": 24000
+    },
+    "Jus Sirsak": {
+     "price": 24000
+    },
+    "Jus Durian": {
+     "price": 31000
+    },
+    "Squash": {
+     "price": 24000,
+     "extras": {
+      "Rasa: Lime": 0,
+      "Rasa: Orange": 0
+     },
+     "only": null
+    },
+    "Soda Gembira": {
+     "price": 24000
+    },
+    "Jeruk": {
+     "price": 17000
+    },
+    "Chocolate": {
+     "price": 17000
+    },
+    "Lime Tea": {
+     "price": 17000
+    },
+    "Teh": {
+     "price": 7000
+    },
+    "Air Mineral": {
+     "price": 7000
+    }
+   }
+  },
+  "shopeefood": {
+   "pricelist": "Update Pricelist Shopee Obonk Solo Maret 2025 Modifier (IDR)",
+   "items": {
+    "Sirloin Wagyu": {
+     "price": 254000
+    },
+    "Ribeye Wagyu": {
+     "price": 254000
+    },
+    "Tenderloin Wagyu": {
+     "price": 268000
+    },
+    "Sirloin Import": {
+     "price": 153000
+    },
+    "Tenderloin Import": {
+     "price": 166000
+    },
+    "Sirloin Meltique": {
+     "price": 114000,
+     "extras": {
+      "Ukuran: Small": 0,
+      "Ukuran: Reguler": 29000
+     },
+     "only": null
+    },
+    "Obonk Special Cut": {
+     "price": 100000,
+     "extras": {
+      "Ukuran: Small": 0,
+      "Ukuran: Reguler": 23000
+     },
+     "only": null
+    },
+    "Picanha Meltique": {
+     "price": 85000,
+     "extras": {
+      "Ukuran: Small": 0,
+      "Ukuran: Reguler": 15000
+     },
+     "only": null
+    },
+    "Rib Eye Meltique": {
+     "price": 140000
+    },
+    "Rib Lokal": {
+     "price": 114000
+    },
+    "Tenderloin Lokal": {
+     "price": 85000
+    },
+    "Chicken Breast": {
+     "price": 64000
+    },
+    "Chicken Leg": {
+     "price": 64000
+    },
+    "Mix Grill": {
+     "price": 100000
+    },
+    "Salmon": {
+     "price": 123000
+    },
+    "Big Beef Crispy": {
+     "price": 56000
+    },
+    "Big Chicken Crispy": {
+     "price": 43000
+    },
+    "Mixed Crispy": {
+     "price": 51000
+    },
+    "Chicken Cheese": {
+     "price": 49000
+    },
+    "Chicken Cordon Bleu": {
+     "price": 54000
+    },
+    "Beef Cordon Bleu": {
+     "price": 64000
+    },
+    "Nasi Sapi Mongol": {
+     "price": 56000
+    },
+    "Nasi Portugis": {
+     "price": 56000
+    },
+    "Nasi Cream Sapi Spesial": {
+     "price": 56000
+    },
+    "Nasi Stroganof": {
+     "price": 56000
+    },
+    "Nasi Ribs": {
+     "price": 56000
+    },
+    "Nasi Kari Katsu": {
+     "price": 56000
+    },
+    "French Fries": {
+     "price": 28000
+    },
+    "Chicken Strips": {
+     "price": 30000
+    },
+    "Chicken Wings": {
+     "price": 35000
+    },
+    "Sweet Corn": {
+     "price": 23000
+    },
+    "Mix Veggie": {
+     "price": 23000
+    },
+    "Kentang Lokal": {
+     "price": 28000
+    },
+    "Mashed Potato": {
+     "price": 28000
+    },
+    "Sauce": {
+     "price": 8000,
+     "extras": {
+      "Saus: BBQ": 0,
+      "Saus: Mushroom": 0,
+      "Saus: Black Pepper": 0
+     },
+     "only": null
+    },
+    "Brown Sauce": {
+     "price": 9000
+    },
+    "Nasi": {
+     "price": 8000
+    },
+    "Milk Shake Special": {
+     "price": 33000,
+     "extras": {
+      "Rasa: Vanilla": 0,
+      "Rasa: Chocolate": 0,
+      "Rasa: Strawberry": 0
+     },
+     "only": null
+    },
+    "Milk Shake": {
+     "price": 25000,
+     "extras": {
+      "Rasa: Vanilla": 0,
+      "Rasa: Chocolate": 0,
+      "Rasa: Strawberry": 0
+     },
+     "only": null
+    },
+    "Avocado Float": {
+     "price": 33000
+    },
+    "Cappuccino Float": {
+     "price": 25000
+    },
+    "Jus Jeruk": {
+     "price": 25000
+    },
+    "Jus Jambu": {
+     "price": 25000
+    },
+    "Jus Alpukat": {
+     "price": 25000
+    },
+    "Jus Melon": {
+     "price": 25000
+    },
+    "Jus Mangga": {
+     "price": 25000
+    },
+    "Jus Strawberry": {
+     "price": 25000
+    },
+    "Jus Sirsak": {
+     "price": 25000
+    },
+    "Jus Durian": {
+     "price": 33000
+    },
+    "Squash": {
+     "price": 25000,
+     "extras": {
+      "Rasa: Lime": 0,
+      "Rasa: Orange": 0
+     },
+     "only": null
+    },
+    "Soda Gembira": {
+     "price": 25000
+    },
+    "Jeruk": {
+     "price": 18000
+    },
+    "Chocolate": {
+     "price": 18000
+    },
+    "Lime Tea": {
+     "price": 18000
+    },
+    "Teh": {
+     "price": 8000
+    },
+    "Air Mineral": {
+     "price": 8000
+    }
+   }
+  }
+ }
+}

@@ -26,7 +26,7 @@ class DecideGuestOrder
      */
     public function confirm(GuestOrder $order, StaffMember $staff, array $changes, array $added = [], ?int $revision = null, string|int|null $bill = null): ?string
     {
-        $newRows = $added ? app(PlaceGuestOrder::class)->rows($order->outlet_id, $added, 'added') : [];
+        $newRows = $added ? app(PlaceGuestOrder::class)->rows($order->outlet_id, $added, 'added', $order->channel) : [];
 
         return DB::transaction(function () use ($order, $staff, $changes, $newRows, $revision, $bill) {
             $order = GuestOrder::whereKey($order->id)->lockForUpdate()->firstOrFail();

@@ -2,14 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ChannelPrice;
 use App\Models\DiningTable;
 use App\Models\Outlet;
 use App\Ordering\ChangedBy;
+use App\Ordering\ChannelPrices;
 use App\Ordering\TableEditor;
 use App\Tenancy\CurrentTenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -46,9 +49,15 @@ class DiningTableController extends Controller
                     'seats' => $t->seats,
                     'active' => $t->active,
                     'takeaway' => $t->takeaway,
+                    'channel' => $t->channel,
                     'qr_url' => $t->qrUrl(),
                 ]) : [],
             'lastSync' => MenuController::lastSync($tenant),
+            // Ojol platforms and how many dishes each sells here (prices from koki:harga-ojol).
+            'channels' => $outlet ? collect(ChannelPrices::CHANNELS)->map(fn ($label, $key) => [
+                'key' => $key, 'label' => $label,
+                'dishes' => ChannelPrice::where('outlet_id', $outlet->id)->where('channel', $key)->count(),
+            ])->values() : [],
             'canManage' => Gate::allows('manage-menu'),
             'ready' => $outlet && $this->editor->floor($outlet) !== null,
             'totals' => TableEditor::totals($inUse),
@@ -103,15 +112,18 @@ class DiningTableController extends Controller
      * The outlet's take away QR, put at the cashier: guests (or the cashier) order from it like from a table, each
      * order its own bill. Made once; asking again keeps the same code.
      */
-    public function takeaway(Outlet $outlet): RedirectResponse
+    public function takeaway(Request $request, Outlet $outlet): RedirectResponse
     {
         Gate::authorize('manage-menu');
-        $table = DiningTable::takeawayFor($outlet);
+        $channel = $request->validate(['channel' => ['nullable', Rule::in(array_keys(ChannelPrices::CHANNELS))]])['channel'] ?? null;
+        $table = DiningTable::takeawayFor($outlet, $channel);
         if (! $table->active) {
             $table->forceFill(['active' => true])->save();
         }
 
-        return back()->with('notice', "QR Take Away {$outlet->name} siap. Cetak lalu taruh di kasir.");
+        return back()->with('notice', $channel
+            ? "QR {$table->label()} {$outlet->name} siap. Staf memindainya untuk memasukkan pesanan {$table->label()} dengan harga {$table->label()}."
+            : "QR Take Away {$outlet->name} siap. Cetak lalu taruh di kasir.");
     }
 
     public function ordering(Request $request, Outlet $outlet): RedirectResponse

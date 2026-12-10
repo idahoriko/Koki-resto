@@ -34,7 +34,7 @@ class GuestOrder extends Model
     public const CANCELLED = 'cancelled';
 
     protected $fillable = [
-        'tenant_id', 'outlet_id', 'dining_table_id', 'table_bill_id', 'ordered_table_id', 'customer_id', 'customer_name', 'customer_phone', 'client_ref', 'status', 'revision', 'revised_at', 'manual_bill', 'item_count', 'total', 'distance_m', 'location_accuracy_m',
+        'tenant_id', 'outlet_id', 'dining_table_id', 'channel', 'table_bill_id', 'ordered_table_id', 'customer_id', 'customer_name', 'customer_phone', 'client_ref', 'status', 'revision', 'revised_at', 'manual_bill', 'item_count', 'total', 'distance_m', 'location_accuracy_m',
         'decided_by', 'decided_at', 'decision_note',
     ];
 
@@ -58,13 +58,13 @@ class GuestOrder extends Model
         $query->where(fn ($q) => $q->where('dining_table_id', $table->id)->orWhere('ordered_table_id', $table->id));
     }
 
-    /** Where the order is served, as staff read it: "Meja 5", or "Take Away · Budi" for a take away order. */
+    /** Where the order is served, as staff read it: "Meja 5", or "Take Away · Budi" for a take away order, "GoFood · F-123" for an ojol one. */
     public function place(): string
     {
         // Inside the model, $this->table is Eloquent's table name, not the relation.
         $table = $this->getRelationValue('table');
 
-        return $table->takeaway ? 'Take Away · '.($this->customer_name ?: "#{$this->id}") : $table->label();
+        return $table->takeaway ? $table->label().' · '.($this->customer_name ?: "#{$this->id}") : $table->label();
     }
 
     public function outlet(): BelongsTo

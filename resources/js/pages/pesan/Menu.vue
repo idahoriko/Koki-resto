@@ -29,6 +29,8 @@ const props = defineProps<{
     code: string;
     ordering: boolean;
     nearby: boolean;
+    /** An ojol QR ("GoFood"): staff enter the platform's order with its number, at the platform's prices. */
+    channel: string | null;
     categories: {
         id: number;
         name: string;
@@ -111,6 +113,8 @@ try {
     /* nothing remembered */
 }
 const guestErrors = ref<Record<string, string>>({});
+// Ojol: the platform's order number (or the driver's name) instead of the guest's own data; not remembered.
+const ojolRef = ref('');
 const phoneOk = (p: string) => /^(\+?62|0)?8\d{7,12}$/.test(p.replace(/[\s-]/g, ''));
 
 // Sending the cart. The server prices it again from the menu.
@@ -159,18 +163,22 @@ const send = async () => {
     error.value = null;
     if (editing.value) return saveEdit();
     guestErrors.value = {};
-    if (guest.value.name.trim().length < 2) guestErrors.value.name = 'Isi nama Anda.';
-    if (!phoneOk(guest.value.phone)) guestErrors.value.phone = 'Isi nomor HP yang aktif, mis. 0812 3456 7890.';
+    if (props.channel) {
+        if (ojolRef.value.trim().length < 2) guestErrors.value.name = `Isi nomor pesanan ${props.channel}.`;
+    } else {
+        if (guest.value.name.trim().length < 2) guestErrors.value.name = 'Isi nama Anda.';
+        if (!phoneOk(guest.value.phone)) guestErrors.value.phone = 'Isi nomor HP yang aktif, mis. 0812 3456 7890.';
+    }
     if (Object.keys(guestErrors.value).length) return;
     try {
-        localStorage.setItem(GUEST_KEY, JSON.stringify(guest.value));
+        if (!props.channel) localStorage.setItem(GUEST_KEY, JSON.stringify(guest.value));
     } catch {
         /* private browsing */
     }
 
     // The outlet takes orders only from phones nearby: read this one's location first.
     let location: Reading | null = null;
-    if (props.nearby) {
+    if (props.nearby && !props.channel) {
         locating.value = true;
         try {
             location = await readPosition();
@@ -201,7 +209,9 @@ const send = async () => {
         route('guest.order.store', props.code),
         {
             client_ref: cart.value.client_ref,
-            guest: { name: guest.value.name.trim(), phone: guest.value.phone, consent: guest.value.consent },
+            guest: props.channel
+                ? { name: ojolRef.value.trim() }
+                : { name: guest.value.name.trim(), phone: guest.value.phone, consent: guest.value.consent },
             lines: cart.value.lines.map((l) => ({ item_id: l.item_id, qty: l.qty, option_ids: l.option_ids, note: l.note || null })),
             location,
         },
@@ -472,14 +482,24 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
                     <span>Total</span>
                     <strong>{{ rupiah(total) }}</strong>
                 </div>
-                <p class="sheet-desc">
+                <p v-if="channel" class="sheet-desc">
+                    Pesanan {{ channel }} dengan harga {{ channel }}. Setelah dikirim, konfirmasi di service station lalu masuk dapur dan bar.
+                </p>
+                <div v-if="channel && cart.lines.length && !editing" class="guest-form">
+                    <label class="field">
+                        <span>Nomor pesanan {{ channel }}</span>
+                        <input v-model="ojolRef" type="text" maxlength="60" :placeholder="`Nomor pesanan / nama di aplikasi ${channel}`" />
+                        <small v-if="guestErrors.name" class="error">{{ guestErrors.name }}</small>
+                    </label>
+                </div>
+                <p v-else-if="!channel" class="sheet-desc">
                     {{ outlet.tax_included ? 'Sudah' : 'Belum' }} termasuk pajak. Setelah dikirim, pelayan datang ke meja untuk mengonfirmasi pesanan
                     sebelum dimasak.
                     <template v-if="nearby && !editing"
                         >Saat mengirim, HP meminta izin lokasi untuk memastikan Anda berada di {{ outlet.name }}.</template
                     >
                 </p>
-                <div v-if="cart.lines.length && !editing" class="guest-form">
+                <div v-if="!channel && cart.lines.length && !editing" class="guest-form">
                     <p class="field-title">Data pemesan</p>
                     <label class="field">
                         <span>Nama</span>

@@ -9,7 +9,17 @@ import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, reactive, ref, watch } from 'vue';
 
-type Table = { id: number; label: string; number: number; floor_name: string; seats: number; active: boolean; takeaway: boolean; qr_url: string };
+type Table = {
+    id: number;
+    label: string;
+    number: number;
+    floor_name: string;
+    seats: number;
+    active: boolean;
+    takeaway: boolean;
+    channel: string | null;
+    qr_url: string;
+};
 type Change = { id: string; title: string; who: string | null; at: string; status: { key: string; label: string } };
 
 const props = defineProps<{
@@ -25,6 +35,7 @@ const props = defineProps<{
     } | null;
     defaultRadius: number;
     tables: Table[];
+    channels: { key: string; label: string; dishes: number }[];
     lastSync: { at: string; warnings: string[] } | null;
     canManage: boolean;
     ready: boolean;
@@ -38,9 +49,11 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Meja & QR', href: '/meja' }];
 const page = usePage<SharedData>();
 const notice = computed(() => page.props.flash?.notice);
 const active = computed(() => props.tables.filter((t) => t.active).length);
-const hasTakeaway = computed(() => props.tables.some((t) => t.takeaway && t.active));
-const makeTakeaway = () => {
-    if (props.outlet) router.post(route('tables.takeaway', props.outlet.id), {}, { preserveScroll: true });
+const hasTakeaway = computed(() => props.tables.some((t) => t.takeaway && !t.channel && t.active));
+// Ojol QRs for the platforms with prices here (koki:harga-ojol) that have none yet.
+const missingChannels = computed(() => props.channels.filter((c) => c.dishes > 0 && !props.tables.some((t) => t.channel === c.key && t.active)));
+const makeTakeaway = (channel: string | null = null) => {
+    if (props.outlet) router.post(route('tables.takeaway', props.outlet.id), { channel }, { preserveScroll: true });
 };
 
 const pickOutlet = (e: Event) => router.get('/meja', { outlet: (e.target as HTMLSelectElement).value }, { preserveScroll: true });
@@ -255,7 +268,10 @@ const regenerate = (t: Table) => {
             <div v-if="outlet" class="flex flex-wrap items-center justify-between gap-3">
                 <p class="font-medium">{{ totals.tables }} meja · {{ totals.seats }} kursi</p>
                 <div class="flex flex-wrap gap-2">
-                    <Button v-if="canManage && !hasTakeaway" variant="outline" @click="makeTakeaway">Buat QR Take Away</Button>
+                    <Button v-if="canManage && !hasTakeaway" variant="outline" @click="makeTakeaway()">Buat QR Take Away</Button>
+                    <Button v-for="c in canManage ? missingChannels : []" :key="c.key" variant="outline" @click="makeTakeaway(c.key)">
+                        Buat QR {{ c.label }}
+                    </Button>
                     <Button v-if="canManage && ready && !add.open" :disabled="busy" @click="openAdd">Tambah meja</Button>
                 </div>
             </div>
@@ -307,7 +323,13 @@ const regenerate = (t: Table) => {
                     <div v-else class="flex flex-wrap items-center gap-3">
                         <div class="min-w-0 flex-1">
                             <p class="font-medium">{{ t.label }}</p>
-                            <p v-if="t.takeaway" class="text-sm text-muted-foreground">
+                            <p v-if="t.channel" class="text-sm text-muted-foreground">
+                                Untuk staf: pindai untuk memasukkan pesanan {{ t.label }} dengan harga {{ t.label }} ({{
+                                    channels.find((c) => c.key === t.channel)?.dishes ?? 0
+                                }}
+                                menu).
+                            </p>
+                            <p v-else-if="t.takeaway" class="text-sm text-muted-foreground">
                                 Taruh di kasir. Setiap pesanan punya tagihan sendiri, harga sama dengan menu outlet.
                             </p>
                             <p v-else class="text-sm text-muted-foreground">

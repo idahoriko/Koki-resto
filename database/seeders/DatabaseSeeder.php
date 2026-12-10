@@ -101,5 +101,7 @@ class DatabaseSeeder extends Seeder
 
         // Category photos on the guest menu, cut from the Obonk Solo e-menu 2025 (left alone once back office changes them).
         Artisan::call('koki:foto-menu');
+        // Ojol prices of the first Obonk outlet (Obonk Solo), from the Odoo 12 pricelists.
+        Artisan::call('koki:harga-ojol', ['outlet' => KokiSiapkan::OUTLETS[0][0]]);
     }
 }

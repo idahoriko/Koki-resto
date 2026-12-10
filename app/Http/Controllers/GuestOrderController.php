@@ -33,7 +33,8 @@ class GuestOrderController extends Controller
             'client_ref' => ['required', 'uuid'],
             'guest' => ['required', 'array'],
             'guest.name' => ['required', 'string', 'min:2', 'max:60'],
-            'guest.phone' => ['required', 'string', 'max:20'],
+            // An ojol order carries the platform's order number or the driver's name, without a phone.
+            'guest.phone' => [$table->channel ? 'nullable' : 'required', 'string', 'max:20'],
             'guest.consent' => ['boolean'],
             ...self::lineRules(),
             'location' => ['nullable', 'array'],
@@ -51,8 +52,8 @@ class GuestOrderController extends Controller
             'location.*' => 'Lokasi HP tidak terbaca. Coba kirim lagi.',
         ]);
 
-        $phone = Phone::normalize($data['guest']['phone']);
-        if (! $phone) {
+        $phone = $table->channel ? null : Phone::normalize($data['guest']['phone']);
+        if (! $phone && ! $table->channel) {
             throw ValidationException::withMessages(['guest.phone' => 'Nomor HP tidak dikenali. Contoh: 0812 3456 7890.']);
         }
         $guest = ['name' => preg_replace('/\s+/', ' ', trim($data['guest']['name'])), 'phone' => $phone];

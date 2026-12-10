@@ -7,6 +7,7 @@ use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\Outlet;
 use App\Ordering\CategoryPhotos;
+use App\Ordering\ChannelPrices;
 use App\Support\BrandTheme;
 use App\Support\Money;
 use App\Tenancy\CurrentTenant;
@@ -30,13 +31,15 @@ class CustomerMenuController extends Controller
 
         $tenant->set($table->tenant_id);
         $outlet = $table->outlet;
-        $dishes = MenuItem::where('outlet_id', $outlet->id)->where('active', true)->orderBy('sequence')->orderBy('id')->get();
+        $dishes = ChannelPrices::apply(MenuItem::where('outlet_id', $outlet->id)->where('active', true)->orderBy('sequence')->orderBy('id')->get(), $table->channel)->values();
         $items = $dishes->groupBy('menu_category_id');
 
         return Inertia::render('pesan/Menu', [
             'outlet' => self::outlet($outlet),
             'table' => $table->label(),
             'code' => $table->qr_code,
+            // An ojol QR: staff enter the platform's order (its number instead of the guest's name and phone).
+            'channel' => $table->channel ? $table->label() : null,
             'ordering' => (bool) $outlet->qr_ordering,
             // The order asks for the phone's location; the outlet's own stays on the server.
             'nearby' => $outlet->checksOrderLocation(),

@@ -46,19 +46,21 @@ class PlaceGuestOrder
         if (! $table->outlet->qr_ordering) {
             throw ValidationException::withMessages(['order' => 'Pemesanan dari meja belum dibuka di outlet ini. Silakan panggil pelayan untuk memesan.']);
         }
-        [$distance, $accuracy] = $this->nearby($table->outlet, $location);
+        // Ojol orders are entered by staff at the outlet: no location, and the platform's guest is not ours to keep.
+        [$distance, $accuracy] = $table->channel ? [null, null] : $this->nearby($table->outlet, $location);
 
-        $rows = $this->rows($table->outlet_id, $lines);
+        $rows = $this->rows($table->outlet_id, $lines, 'lines', $table->channel);
 
         try {
             return DB::transaction(function () use ($table, $clientRef, $rows, $distance, $accuracy, $guest) {
-                $customer = $this->customer($table, $guest);
+                $customer = $table->channel ? null : $this->customer($table, $guest);
                 $order = GuestOrder::create([
                     'outlet_id' => $table->outlet_id,
                     'dining_table_id' => $table->id,
-                    'customer_id' => $customer->id,
-                    'customer_name' => $customer->name,
-                    'customer_phone' => $customer->phone,
+                    'channel' => $table->channel,
+                    'customer_id' => $customer?->id,
+                    'customer_name' => $customer?->name ?? $guest['name'],
+                    'customer_phone' => $customer?->phone,
                     'client_ref' => $clientRef,
                     'status' => GuestOrder::WAITING,
                     'item_count' => array_sum(array_column($rows, 'qty')),
@@ -89,7 +91,7 @@ class PlaceGuestOrder
      */
     public function revise(GuestOrder $order, array $lines, int $revision): ?string
     {
-        $rows = $this->rows($order->outlet_id, $lines);
+        $rows = $this->rows($order->outlet_id, $lines, 'lines', $order->channel);
 
         return DB::transaction(function () use ($order, $rows, $revision) {
             $order = GuestOrder::whereKey($order->id)->lockForUpdate()->firstOrFail();
@@ -124,10 +126,11 @@ class PlaceGuestOrder
      * @param  array<int, array{item_id: int, qty: int, option_ids?: array<int, int>, note?: ?string}>  $lines
      * @return array<int, array<string, mixed>>
      */
-    public function rows(int $outletId, array $lines, string $field = 'lines'): array
+    public function rows(int $outletId, array $lines, string $field = 'lines', ?string $channel = null): array
     {
         $items = MenuItem::with('category')->where('outlet_id', $outletId)->where('active', true)
             ->whereIn('id', array_map(fn ($l) => (int) $l['item_id'], $lines))->get()->keyBy('id');
+        $items = ChannelPrices::apply($items, $channel);
 
         $rows = [];
         foreach (array_values($lines) as $i => $line) {

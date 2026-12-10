@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\ChannelPrice;
 use App\Models\DiningTable;
 use App\Models\TableBill;
 use App\Models\TableSession;
@@ -58,4 +59,11 @@ it('cannot make a take away QR for another tenant\'s outlet', function () {
     $this->actingAs($this->a['user'])->post("/meja/{$this->b['outlet']->id}/take-away")->assertNotFound();
 
     expect(DiningTable::withoutTenancy()->where('takeaway', true)->count())->toBe(0);
+});
+
+it('keeps ojol prices to their own tenant', function () {
+    $item = makeMenuItem($this->b, ['name' => 'Sirloin', 'price' => 100, 'display_price' => 100, 'options' => []]);
+    app(CurrentTenant::class)->run($this->b['tenant']->id, fn () => ChannelPrice::create(['outlet_id' => $this->b['outlet']->id, 'menu_item_id' => $item->id, 'channel' => 'gofood', 'price' => 120]));
+
+    app(CurrentTenant::class)->run($this->a['tenant']->id, fn () => expect(ChannelPrice::count())->toBe(0));
 });

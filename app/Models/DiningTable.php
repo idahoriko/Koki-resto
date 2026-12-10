@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Ordering\ChannelPrices;
 use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -22,7 +23,7 @@ class DiningTable extends Model
     private const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
     protected $fillable = [
-        'tenant_id', 'outlet_id', 'odoo_table_id', 'odoo_floor_id', 'floor_name', 'number', 'takeaway', 'seats', 'qr_code', 'active', 'synced_at',
+        'tenant_id', 'outlet_id', 'odoo_table_id', 'odoo_floor_id', 'floor_name', 'number', 'takeaway', 'channel', 'seats', 'qr_code', 'active', 'synced_at',
     ];
 
     protected function casts(): array
@@ -45,6 +46,10 @@ class DiningTable extends Model
 
     public function label(): string
     {
+        if ($this->channel) {
+            return ChannelPrices::CHANNELS[$this->channel] ?? $this->channel;
+        }
+
         return $this->takeaway ? 'Take Away' : "Meja {$this->number}";
     }
 
@@ -54,10 +59,13 @@ class DiningTable extends Model
         $query->where('takeaway', false);
     }
 
-    /** The outlet's take away QR at the cashier, made when back office first asks for it. */
-    public static function takeawayFor(Outlet $outlet): self
+    /**
+     * The outlet's take away QR at the cashier, or an ojol platform's QR (staff scan it to enter that platform's
+     * order at its prices), made when back office first asks for it.
+     */
+    public static function takeawayFor(Outlet $outlet, ?string $channel = null): self
     {
-        return static::firstOrCreate(['outlet_id' => $outlet->id, 'takeaway' => true],
+        return static::firstOrCreate(['outlet_id' => $outlet->id, 'takeaway' => true, 'channel' => $channel],
             ['number' => 0, 'seats' => 0, 'floor_name' => 'Kasir', 'qr_code' => static::newQrCode(), 'active' => true]);
     }
 
