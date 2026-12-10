@@ -138,7 +138,7 @@ class CashierRecap
                     'table' => $pair[0]->place(),
                     'time' => $pair[0]->decided_at->timezone($tz)->format('H.i'),
                     'channel' => $pair[0]->channel ? $pair[0]->table->label() : null,
-                    'guest' => $pair[0]->customer_name,
+                    'guest' => $pair[0]->table->takeaway ? null : $pair[0]->customer_name,
                     'by' => $names[$pair[1]->sortByDesc('cashier_entered_at')->first()?->cashier_entered_by] ?? null,
                     'lines' => $pair[1]->map(fn (GuestOrderLine $l) => "{$l->cashier_qty}× {$l->name}"
                         .($l->options ? ' ('.implode(', ', array_map(fn ($opt) => $opt['value'], $l->options)).')' : ''))->values()->all(),

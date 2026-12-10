@@ -92,6 +92,8 @@ it('marks the platform on the cashier recap for orders billed by hand', function
         expect($recap->tables($this->t['outlet']))->sequence(fn ($t) => $t->channel->toBe('GoFood')->table->toBe('GoFood'));
         $line = $order->lines()->first();
         $recap->record($this->t['outlet'], $staff, [['id' => $line->id, 'qty' => 1]]);
-        expect(collect($recap->entered($this->t['outlet']))->flatMap(fn ($c) => $c['orders'])->first()['channel'])->toBe('GoFood');
+        $entered = collect($recap->entered($this->t['outlet']))->flatMap(fn ($c) => $c['orders'])->first();
+        expect($entered['channel'])->toBe('GoFood')->and($entered['guest'])->toBeNull()
+            ->and($entered['table'])->toContain('F-');
     });
 });

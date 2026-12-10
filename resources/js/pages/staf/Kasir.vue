@@ -163,8 +163,8 @@ const allLabel = (t: Table) => {
                     <header class="ticket-head">
                         <strong class="table">{{ t.table }}</strong>
                         <span v-if="t.guest" class="guest">{{ t.guest }}</span>
-                        <span v-if="t.channel" class="ojol">Ojol {{ t.channel }} · pakai daftar harga {{ t.channel }}</span>
                     </header>
+                    <p v-if="t.channel" class="ojol ojol-row">Ojol {{ t.channel }} · pakai daftar harga {{ t.channel }}</p>
                     <ul class="dishes">
                         <li v-for="l in shown(t)" :key="l.id" :class="{ removal: l.remove }">
                             <div class="what">
@@ -304,6 +304,10 @@ const allLabel = (t: Table) => {
     color: #1f1c1a;
     font-size: 0.8rem;
     font-weight: 700;
+}
+.ojol-row {
+    justify-self: start;
+    margin: -2px 0 0;
 }
 .guest {
     overflow: hidden;
