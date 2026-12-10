@@ -21,13 +21,14 @@ class DecideGuestOrder
      *                                                                         the line), or that get the waiter's note where the guest wrote none
      * @param  array<int, array{item_id: int, qty: int, option_ids?: array<int, int>, note?: ?string}>  $added  dishes the waiter adds
      * @param  int|null  $revision  the version of the order the waiter saw; a guest's edit since then stops the confirmation
+     * @param  string|int|null  $bill  which bill of the table it goes on (TableOccupancy::assign): the table's bill by default
      * @return string|null why nothing was done (already decided), or null when confirmed
      */
-    public function confirm(GuestOrder $order, StaffMember $staff, array $changes, array $added = [], ?int $revision = null): ?string
+    public function confirm(GuestOrder $order, StaffMember $staff, array $changes, array $added = [], ?int $revision = null, string|int|null $bill = null): ?string
     {
         $newRows = $added ? app(PlaceGuestOrder::class)->rows($order->outlet_id, $added, 'added') : [];
 
-        return DB::transaction(function () use ($order, $staff, $changes, $newRows, $revision) {
+        return DB::transaction(function () use ($order, $staff, $changes, $newRows, $revision, $bill) {
             $order = GuestOrder::whereKey($order->id)->lockForUpdate()->firstOrFail();
             if ($order->status !== GuestOrder::WAITING) {
                 return $this->already($order);
@@ -73,6 +74,8 @@ class DecideGuestOrder
                 'status' => GuestOrder::CONFIRMED,
                 // Fixed now: an order confirmed while the cashier copies orders by hand stays with the cashier.
                 'manual_bill' => ! $order->outlet->billsToOdoo(),
+                // The table is taken from now until its bills are paid; this order joins one of them.
+                'table_bill_id' => app(TableOccupancy::class)->assign($order, $bill)->id,
                 'decided_by' => $staff->id,
                 'decided_at' => now(),
                 'item_count' => $kept->sum('qty'),

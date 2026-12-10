@@ -23,6 +23,7 @@ class SubmissionSummary
                 .(isset($p['needed_by']) ? ' · untuk '.self::day($p['needed_by'], 'j M') : ''),
             SubmissionType::TableBill => 'Tagihan '.($p['table'] ?? 'meja').' · '.($p['summary'] ?? 'menu keluar'),
             SubmissionType::TableBillVoid => 'Batal di tagihan '.($p['table'] ?? 'meja').' · '.($p['summary'] ?? 'menu'),
+            SubmissionType::TableMove => 'Pindah meja · '.($p['summary'] ?? 'tagihan'),
             SubmissionType::TableChange => 'Meja · '.($p['summary'] ?? 'ubah denah'),
             SubmissionType::MenuChange => 'Menu · '.($p['summary'] ?? 'ubah menu'),
             SubmissionType::OptionChange => 'Pilihan · '.($p['summary'] ?? 'ubah daftar pilihan'),

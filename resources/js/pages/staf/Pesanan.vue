@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ConnectionBanner from '@/components/staf/ConnectionBanner.vue';
 import GuestProfile, { type Choice, type Profile } from '@/components/staf/GuestProfile.vue';
+import OccupiedTables, { type Occupied, type OccupiedBill } from '@/components/staf/OccupiedTables.vue';
 import { useAlertSound } from '@/composables/useAlertSound';
 import { useLiveScreen } from '@/composables/useLiveScreen';
 import StaffLayout from '@/layouts/StaffLayout.vue';
@@ -19,6 +20,7 @@ type Waiting = {
     time: string;
     total: number;
     customer: Guest | null;
+    bills: OccupiedBill[];
     lines: Line[];
 };
 type Recent = {
@@ -47,11 +49,16 @@ const props = defineProps<{
     managers: { id: number; name: string }[];
     waiting: Waiting[];
     recent: Recent[];
+    occupied: Occupied[];
+    freeTables: { id: number; label: string }[];
     dishes: MenuDish[];
     menu: { id: number; name: string; items: { id: number; name: string; sold_out: boolean; unavailable: boolean }[] }[];
 }>();
 
-const tab = ref<'baru' | 'selesai' | 'habis'>('baru');
+const tab = ref<'baru' | 'selesai' | 'meja' | 'habis'>('baru');
+// A table in use: the order joins its bill unless the waiter splits it off for guests paying apart.
+const bills = reactive<Record<number, string>>({});
+const billOf = (o: Waiting) => bills[o.id] ?? 'gabung';
 const STATUS: Record<Recent['status'], string> = { confirmed: 'Dikonfirmasi', rejected: 'Ditolak', cancelled: 'Dibatalkan tamu' };
 const rupiah = (n: number) => 'Rp' + Math.round(n).toLocaleString('id-ID');
 const soldOutCount = computed(() => props.menu.reduce((n, c) => n + c.items.filter((i) => i.sold_out).length, 0));
@@ -73,7 +80,7 @@ const enableSound = async () => {
 
 // New orders arrive without a reload; a loud sound, a buzz and the tab title tell staff across the counter. A screen
 // that stopped refreshing says so with a red banner and, once sound is on, an alarm every half minute.
-const { stale, since } = useLiveScreen(4000, ['waiting', 'recent'], { onStale: alarm });
+const { stale, since } = useLiveScreen(4000, ['waiting', 'recent', 'occupied', 'freeTables'], { onStale: alarm });
 
 let known = new Set(props.waiting.map((o) => o.id));
 watch(
@@ -213,6 +220,7 @@ const done = (id: number) => {
     delete edits[id];
     delete added[id];
     delete notes[id];
+    delete bills[id];
     if (picking.value === id) picking.value = null;
     delete profiles[id];
     if (openProfile.value === id) openProfile.value = null;
@@ -229,7 +237,7 @@ const confirm = (o: Waiting) => {
     const extra = addedOf(o).map((a) => ({ item_id: a.item_id, qty: a.qty, option_ids: a.option_ids, note: a.note || null }));
     router.post(
         route('staf.orders.confirm', o.id),
-        { revision: o.revision, lines, added: extra, customer: profiles[o.id] ?? null },
+        { revision: o.revision, lines, added: extra, bill: o.bills.length ? billOf(o) : null, customer: profiles[o.id] ?? null },
         {
             preserveScroll: true,
             onSuccess: () => done(o.id),
@@ -326,6 +334,9 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                     Pesanan baru <b v-if="waiting.length" class="count">{{ waiting.length }}</b>
                 </button>
                 <button type="button" class="chip" role="tab" :aria-pressed="tab === 'selesai'" @click="tab = 'selesai'">Sudah diputuskan</button>
+                <button type="button" class="chip" role="tab" :aria-pressed="tab === 'meja'" @click="tab = 'meja'">
+                    Meja terisi <b v-if="occupied.length" class="count dim">{{ occupied.length }}</b>
+                </button>
                 <button type="button" class="chip" role="tab" :aria-pressed="tab === 'habis'" @click="tab = 'habis'">
                     Menu habis <b v-if="soldOutCount" class="count dim">{{ soldOutCount }}</b>
                 </button>
@@ -459,6 +470,25 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                     </div>
                     <button v-else-if="rejecting !== o.id" type="button" class="ghost small add-dish" @click="startPick(o)">+ Tambah menu</button>
 
+                    <div v-if="o.bills.length" class="bill-pick">
+                        <p class="flabel">{{ o.table }} sedang terisi. Tagihan untuk pesanan ini:</p>
+                        <div class="chips">
+                            <button
+                                v-for="b in o.bills"
+                                :key="b.id"
+                                type="button"
+                                class="chip"
+                                :aria-pressed="billOf(o) === String(b.id) || (billOf(o) === 'gabung' && b.id === o.bills[0].id)"
+                                @click="bills[o.id] = String(b.id)"
+                            >
+                                Gabung {{ b.label }}<template v-if="b.guests.length"> ({{ b.guests.join(', ') }})</template>
+                            </button>
+                            <button type="button" class="chip" :aria-pressed="billOf(o) === 'pisah'" @click="bills[o.id] = 'pisah'">
+                                Tagihan terpisah
+                            </button>
+                        </div>
+                    </div>
+
                     <div class="order-total">
                         <span>Total{{ changed(o) ? ' (diubah)' : '' }}</span>
                         <b>{{ rupiah(totalOf(o)) }}</b>
@@ -496,6 +526,10 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                     </div>
                 </article>
             </div>
+        </template>
+
+        <template v-else-if="tab === 'meja'">
+            <OccupiedTables :tables="occupied" :free-tables="freeTables" :managers="managers" />
         </template>
 
         <!-- Decided in the last hours -->

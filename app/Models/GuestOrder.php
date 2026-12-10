@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Tenancy\BelongsToTenant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -33,7 +34,7 @@ class GuestOrder extends Model
     public const CANCELLED = 'cancelled';
 
     protected $fillable = [
-        'tenant_id', 'outlet_id', 'dining_table_id', 'customer_id', 'customer_name', 'customer_phone', 'client_ref', 'status', 'revision', 'revised_at', 'manual_bill', 'item_count', 'total', 'distance_m', 'location_accuracy_m',
+        'tenant_id', 'outlet_id', 'dining_table_id', 'table_bill_id', 'ordered_table_id', 'customer_id', 'customer_name', 'customer_phone', 'client_ref', 'status', 'revision', 'revised_at', 'manual_bill', 'item_count', 'total', 'distance_m', 'location_accuracy_m',
         'decided_by', 'decided_at', 'decision_note',
     ];
 
@@ -51,6 +52,12 @@ class GuestOrder extends Model
         ];
     }
 
+    /** Orders at this table, and those ordered from its QR by guests who moved to another table since. */
+    public function scopeAtTable(Builder $query, DiningTable $table): void
+    {
+        $query->where(fn ($q) => $q->where('dining_table_id', $table->id)->orWhere('ordered_table_id', $table->id));
+    }
+
     public function outlet(): BelongsTo
     {
         return $this->belongsTo(Outlet::class);
@@ -59,6 +66,12 @@ class GuestOrder extends Model
     public function table(): BelongsTo
     {
         return $this->belongsTo(DiningTable::class, 'dining_table_id');
+    }
+
+    /** The bill of the table in use this order went on when confirmed (App\Ordering\TableOccupancy). */
+    public function bill(): BelongsTo
+    {
+        return $this->belongsTo(TableBill::class, 'table_bill_id');
     }
 
     public function customer(): BelongsTo

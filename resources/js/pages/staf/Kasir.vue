@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ConnectionBanner from '@/components/staf/ConnectionBanner.vue';
+import OccupiedTables, { type Occupied } from '@/components/staf/OccupiedTables.vue';
 import { useAlertSound } from '@/composables/useAlertSound';
 import { useLiveScreen } from '@/composables/useLiveScreen';
 import StaffLayout from '@/layouts/StaffLayout.vue';
@@ -20,7 +21,7 @@ type Line = {
     reason: string | null;
     counter: string;
 };
-type Table = { key: number; table: string; since: string; guest: string | null; lines: Line[] };
+type Table = { key: string; table: string; since: string; guest: string | null; lines: Line[] };
 type Entered = { id: number; table: string; time: string; guest: string | null; by: string | null; lines: string[]; total: number };
 type Counter = { key: string; label: string };
 
@@ -31,6 +32,9 @@ const props = defineProps<{
     counters: Counter[];
     tables: Table[];
     entered: Record<string, { orders: Entered[]; today: { orders: number; total: number } }>;
+    occupied: Occupied[];
+    freeTables: { id: number; label: string }[];
+    managers: { id: number; name: string }[];
 }>();
 
 const TITLE = 'Rekap kasir';
@@ -44,13 +48,13 @@ const pick = (key: string) => {
     counter.value = key;
     localStorage.setItem(COUNTER_KEY, key);
 };
-const tab = ref<'belum' | 'sudah'>('belum');
+const tab = ref<'belum' | 'sudah' | 'meja'>('belum');
 const rupiah = (n: number) => 'Rp' + Math.round(n).toLocaleString('id-ID');
 
 // A loud repeated ring when a table gets something new to copy, once sound is on (browsers need a tap first).
 const { soundOn, vibrateOn, canVibrate, enable: enableSound, ring: chime, alarm, toggleVibrate } = useAlertSound(1046);
 
-const { stale, since } = useLiveScreen(5000, ['tables', 'entered'], { onStale: alarm });
+const { stale, since } = useLiveScreen(5000, ['tables', 'entered', 'occupied', 'freeTables'], { onStale: alarm });
 
 // A line marked done leaves the screen at once; the list then follows the server.
 const leaving = ref(new Set<number>());
@@ -124,6 +128,9 @@ const allLabel = (t: Table) => {
                     Belum dimasukkan <b v-if="visible.length" class="count">{{ visible.length }}</b>
                 </button>
                 <button type="button" class="chip" role="tab" :aria-pressed="tab === 'sudah'" @click="tab = 'sudah'">Sudah dimasukkan</button>
+                <button type="button" class="chip" role="tab" :aria-pressed="tab === 'meja'" @click="tab = 'meja'">
+                    Meja terisi <b v-if="occupied.length" class="count">{{ occupied.length }}</b>
+                </button>
             </div>
             <button v-if="!soundOn" type="button" class="sound" @click="enableSound">Nyalakan suara</button>
             <span v-else class="sound on">Suara aktif</span>
@@ -175,6 +182,9 @@ const allLabel = (t: Table) => {
             </p>
         </template>
 
+        <template v-else-if="tab === 'meja'">
+            <OccupiedTables :tables="occupied" :free-tables="freeTables" :managers="managers" />
+        </template>
         <template v-else>
             <div class="card day">
                 <span>Hari ini {{ day.today.orders }} pesanan QR dimasukkan ke {{ counters.length > 1 ? counterLabel : 'kasir' }}</span>

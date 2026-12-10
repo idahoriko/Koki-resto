@@ -74,7 +74,8 @@ class CashierRecap
         $reasons = $this->reasons($lines->filter(fn (GuestOrderLine $l) => (int) $l->cashier_qty > $l->qty));
         $tz = config('app.display_timezone');
 
-        return $lines->groupBy('order.dining_table_id')
+        // One group per bill: guests at one table paying apart have their own (TableOccupancy).
+        return $lines->groupBy(fn (GuestOrderLine $l) => $l->order->table_bill_id ? "b{$l->order->table_bill_id}" : "t{$l->order->dining_table_id}")
             ->map(function (Collection $group) use ($reasons, $tz) {
                 $items = $group->map(function (GuestOrderLine $l) use ($reasons, $tz) {
                     $have = (int) $l->cashier_qty;
@@ -95,12 +96,14 @@ class CashierRecap
                     ];
                 })->values();
                 $first = $group->first()->order;
+                $bill = $first->bill;
+                $split = $bill && ($bill->number > 1 || $bill->session->bills()->count() > 1);
 
                 return [
-                    'key' => $first->dining_table_id,
-                    'table' => $first->table->label(),
+                    'key' => $bill ? "b{$bill->id}" : "t{$first->dining_table_id}",
+                    'table' => $first->table->label().($split ? " · {$bill->label()}" : ''),
                     'since' => $first->decided_at->toIso8601String(),
-                    'guest' => $first->customer_name,
+                    'guest' => $group->pluck('order.customer_name')->filter()->unique()->implode(', ') ?: null,
                     'lines' => $items->all(),
                 ];
             })->values()->all();
@@ -149,7 +152,7 @@ class CashierRecap
         return $this->manualLines($outlet)
             ->whereHas('order', fn ($q) => $q->where('decided_at', '>=', now()->subDays(self::DAYS)))
             ->whereRaw('qty <> coalesce(cashier_qty, 0)')
-            ->get()->pluck('order.dining_table_id')->unique()->count();
+            ->get()->map(fn (GuestOrderLine $l) => $l->order->table_bill_id ? "b{$l->order->table_bill_id}" : "t{$l->order->dining_table_id}")->unique()->count();
     }
 
     /**
@@ -201,7 +204,7 @@ class CashierRecap
     /** Lines of the outlet's confirmed orders billed by hand. */
     private function manualLines(Outlet $outlet): Builder
     {
-        return GuestOrderLine::with('order.table')->whereHas('order', fn ($q) => $q->where('outlet_id', $outlet->id)
+        return GuestOrderLine::with(['order.table', 'order.bill.session'])->whereHas('order', fn ($q) => $q->where('outlet_id', $outlet->id)
             ->where('status', GuestOrder::CONFIRMED)->where('manual_bill', true));
     }
 

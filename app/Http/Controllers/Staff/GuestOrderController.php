@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Staff;
 
 use App\Customers\UpdateCustomerProfile;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Staff\Concerns\ChecksManagerPin;
 use App\Models\Customer;
 use App\Models\GuestOrder;
 use App\Models\GuestOrderLine;
@@ -12,13 +13,11 @@ use App\Models\MenuItem;
 use App\Models\StaffMember;
 use App\Ordering\CancelGuestOrder;
 use App\Ordering\DecideGuestOrder;
+use App\Ordering\TableOccupancy;
 use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -29,6 +28,8 @@ use Inertia\Response;
  */
 class GuestOrderController extends Controller
 {
+    use ChecksManagerPin;
+
     public const REJECT_REASONS = ['Tamu tidak ada di meja', 'Salah meja', 'Pesanan dobel', 'Menu habis', 'Dibatalkan tamu'];
 
     public function index(Request $request): Response
@@ -36,6 +37,13 @@ class GuestOrderController extends Controller
         $device = $request->attributes->get('device');
         $staff = $request->attributes->get('staff');
         $tz = config('app.display_timezone');
+
+        $occupancy = app(TableOccupancy::class);
+        $occupied = function () use ($occupancy, $device) {
+            static $tables;
+
+            return $tables ??= collect($occupancy->tables($device->outlet))->keyBy('table_id')->all();
+        };
 
         $menu = MenuItem::where('outlet_id', $device->outlet_id)->where('active', true)->orderBy('sequence')->orderBy('id')->get()->groupBy('menu_category_id');
 
@@ -53,6 +61,9 @@ class GuestOrderController extends Controller
             // Whose PIN approves cancelling a dish already on the bill.
             'managers' => StaffMember::where('outlet_id', $device->outlet_id)->where('role', CancelGuestOrder::MANAGER_ROLE)
                 ->where('active', true)->orderBy('name')->get(['id', 'name']),
+            // Tables in use: their bills, which the waiter can move, and the cashier marks paid.
+            'occupied' => fn () => array_values($occupied()),
+            'freeTables' => fn () => $occupancy->freeTables($device->outlet)->map(fn ($t) => ['id' => $t->id, 'label' => $t->label()])->values(),
             'waiting' => fn () => GuestOrder::with(['lines', 'table', 'customer' => fn ($q) => $q->withCount(['orders' => fn ($o) => $o->where('status', GuestOrder::CONFIRMED)])])
                 ->where('outlet_id', $device->outlet_id)->where('status', GuestOrder::WAITING)
                 ->orderBy('created_at')->orderBy('id')->limit(50)->get()
@@ -66,6 +77,8 @@ class GuestOrderController extends Controller
                     'time' => $o->created_at->timezone($tz)->format('H.i'),
                     'total' => Money::clean($o->total),
                     'customer' => self::customer($o),
+                    // The table is in use: the order joins one of its unpaid bills, or the waiter splits it off.
+                    'bills' => collect($occupied()[$o->dining_table_id]['bills'] ?? [])->where('paid', false)->values(),
                     'lines' => $o->lines->map(fn (GuestOrderLine $l) => [
                         'id' => $l->id,
                         'name' => $l->name,
@@ -127,6 +140,7 @@ class GuestOrderController extends Controller
             'lines.*.id' => ['required', 'integer'],
             'lines.*.qty' => ['required', 'integer', 'min:0', 'max:20'],
             'lines.*.note' => ['nullable', 'string', 'max:200'],
+            'bill' => ['nullable', 'regex:/^(gabung|pisah|\d{1,10})$/'],
             'added' => ['nullable', 'array', 'max:20'],
             'added.*.item_id' => ['required', 'integer'],
             'added.*.qty' => ['required', 'integer', 'min:1', 'max:20'],
@@ -142,7 +156,7 @@ class GuestOrderController extends Controller
         $guestOrder = $this->find($request, $order);
 
         $already = $decide->confirm($guestOrder, $request->attributes->get('staff'), $data['lines'] ?? [], $data['added'] ?? [],
-            isset($data['revision']) ? (int) $data['revision'] : null);
+            isset($data['revision']) ? (int) $data['revision'] : null, isset($data['bill']) ? (string) $data['bill'] : null);
         if (! $already && $guestOrder->customer && isset($data['customer'])) {
             $profile->handle($guestOrder->customer, $request->attributes->get('staff'), $data['customer']);
         }
@@ -235,20 +249,7 @@ class GuestOrderController extends Controller
         $guestLine = GuestOrderLine::with('order.table')->whereKey($line)
             ->whereHas('order', fn ($q) => $q->where('outlet_id', $device->outlet_id))->firstOrFail();
 
-        $manager = StaffMember::where('outlet_id', $device->outlet_id)->where('role', CancelGuestOrder::MANAGER_ROLE)
-            ->where('active', true)->find($data['manager_id']);
-        if (! $manager) {
-            throw ValidationException::withMessages(['manager_id' => 'Pilih manager outlet ini.']);
-        }
-        $key = "void-pin:{$device->id}:{$manager->id}";
-        if (RateLimiter::tooManyAttempts($key, config('staff.pin_attempts'))) {
-            throw ValidationException::withMessages(['pin' => 'Terlalu banyak PIN salah. Coba lagi dalam '.RateLimiter::availableIn($key).' detik.']);
-        }
-        if (! $manager->pin_hash || ! Hash::check($data['pin'], $manager->pin_hash)) {
-            RateLimiter::hit($key, 60);
-            throw ValidationException::withMessages(['pin' => 'PIN manager salah.']);
-        }
-        RateLimiter::clear($key);
+        $manager = $this->managerByPin($device, (int) $data['manager_id'], $data['pin']);
 
         $why = $cancel->atCashier($guestLine, $request->attributes->get('staff'), $manager, (int) $data['qty'], $data['reason']);
 

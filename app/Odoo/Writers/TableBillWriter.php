@@ -4,6 +4,7 @@ namespace App\Odoo\Writers;
 
 use App\Models\GuestOrderLine;
 use App\Models\Submission;
+use App\Models\TableBill;
 use App\Odoo\OdooException;
 use App\Odoo\OdooGateway;
 use Illuminate\Support\Collection;
@@ -26,7 +27,7 @@ class TableBillWriter implements SubmissionWriter
 
     public function write(Submission $submission, OdooGateway $odoo): OdooResult
     {
-        $lines = GuestOrderLine::with(['order.table', 'order.outlet'])
+        $lines = GuestOrderLine::with(['order.table', 'order.outlet', 'order.bill'])
             ->where('bill_submission_id', $submission->id)->whereNotNull('prepared_at')->whereNull('billed_at')->get();
         if ($lines->isEmpty()) {
             // Put back on the kitchen screen before it was sent, or already on the bill.
@@ -56,8 +57,28 @@ class TableBillWriter implements SubmissionWriter
             return new OdooResult('pos.order', (int) $lines->max(fn ($l) => $inOdoo[$l->uuid]['order_id']), null);
         }
 
-        $bill = $odoo->searchRead('pos.order', [['table_id', '=', $table], ['state', '=', 'draft'], ['config_id', '=', $config]],
-            ['id', 'uuid', 'amount_paid', 'amount_return'], 1, $ctx)[0] ?? null;
+        // The table's bill in Odoo: this bill's own order, or (the first time) the cashier's open order for the table
+        // that is not another bill of the table. pos_restaurant puts a draft sent with a table on the table's newest
+        // open order, so once a table has split bills in Odoo each is sent by its uuid alone and given its table after.
+        $tableBill = $order->bill;
+        $others = $tableBill ? TableBill::where('table_session_id', $tableBill->table_session_id)->whereKeyNot($tableBill->id)
+            ->whereNotNull('odoo_order_uuid')->pluck('odoo_order_uuid')->all() : [];
+        $fields = ['id', 'uuid', 'state', 'amount_paid', 'amount_return'];
+        $bill = null;
+        if ($tableBill?->odoo_order_uuid) {
+            $found = $odoo->searchRead('pos.order', [['uuid', '=', $tableBill->odoo_order_uuid]], $fields, 1, $ctx)[0] ?? null;
+            // Paid in the cashier already: what comes out of the kitchen now starts a new order for this bill.
+            $bill = ($found['state'] ?? null) === 'draft' ? $found : null;
+        } elseif (! $tableBill || $tableBill->number === 1) {
+            $domain = [['table_id', '=', $table], ['state', '=', 'draft'], ['config_id', '=', $config]];
+            if ($others) {
+                $domain[] = ['uuid', 'not in', $others];
+            }
+            $bill = $odoo->searchRead('pos.order', $domain, $fields, 1, $ctx)[0] ?? null;
+        }
+        $uuid = $bill['uuid'] ?? (string) Str::uuid();
+        $withTable = $others === [];
+
         $kept = $bill ? $odoo->searchRead('pos.order.line', [['order_id', '=', (int) $bill['id']]], ['uuid', 'price_subtotal', 'price_subtotal_incl'], 0, $ctx) : [];
         $kept = array_filter($kept, fn ($l) => ! $send->contains('uuid', $l['uuid'] ?? null));
 
@@ -67,10 +88,10 @@ class TableBillWriter implements SubmissionWriter
 
         $odoo->call('pos.order', 'sync_from_ui', [], [
             'orders' => [[
-                'uuid' => $bill['uuid'] ?? (string) Str::uuid(),
+                'uuid' => $uuid,
                 'session_id' => (int) $session['id'],
                 'state' => 'draft',
-                'table_id' => $table,
+                ...($withTable ? ['table_id' => $table] : []),
                 ...($outlet->odoo_fiscal_position_id ? ['fiscal_position_id' => $outlet->odoo_fiscal_position_id] : []),
                 'amount_total' => round($total, 2),
                 'amount_tax' => round($total - $untaxed, 2),
@@ -80,6 +101,13 @@ class TableBillWriter implements SubmissionWriter
             ]],
             'context' => $ctx,
         ]);
+        if (! $withTable && ! $bill) {
+            $created = $odoo->searchRead('pos.order', [['uuid', '=', $uuid]], ['id'], 1, $ctx)[0] ?? null;
+            if ($created) {
+                $odoo->call('pos.order', 'write', [(int) $created['id']], ['vals' => ['table_id' => $table], 'context' => $ctx]);
+            }
+        }
+        $tableBill?->forceFill(['odoo_order_uuid' => $uuid])->save();
 
         $inOdoo = $this->linesInOdoo($odoo, $send->pluck('uuid')->all(), $ctx);
         $missing = $send->reject(fn (GuestOrderLine $l) => isset($inOdoo[$l->uuid]));

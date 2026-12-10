@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
+use App\Models\StaffMember;
+use App\Ordering\CancelGuestOrder;
 use App\Ordering\CashierRecap;
+use App\Ordering\TableOccupancy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -31,6 +34,11 @@ class CashierRecapController extends Controller
             'counters' => $this->recap->counters($outlet),
             'tables' => fn () => $this->recap->tables($outlet),
             'entered' => fn () => $this->recap->entered($outlet),
+            // Tables in use: the cashier marks each bill paid here, which frees the table (TableOccupancy).
+            'occupied' => fn () => app(TableOccupancy::class)->tables($outlet),
+            'freeTables' => fn () => app(TableOccupancy::class)->freeTables($outlet)->map(fn ($t) => ['id' => $t->id, 'label' => $t->label()])->values(),
+            'managers' => StaffMember::where('outlet_id', $outlet->id)->where('role', CancelGuestOrder::MANAGER_ROLE)
+                ->where('active', true)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

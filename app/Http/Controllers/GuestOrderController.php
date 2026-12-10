@@ -76,7 +76,7 @@ class GuestOrderController extends Controller
             return CustomerMenuController::notFound($request);
         }
         $tenant->set($table->tenant_id);
-        $order = GuestOrder::where('dining_table_id', $table->id)->where('client_ref', strtolower($ref))->first();
+        $order = GuestOrder::atTable($table)->where('client_ref', strtolower($ref))->first();
         if (! $order) {
             return CustomerMenuController::notFound($request, 'Pesanan ini tidak ditemukan untuk meja ini.');
         }
@@ -126,7 +126,7 @@ class GuestOrderController extends Controller
             return CustomerMenuController::notFound($request);
         }
         $tenant->set($table->tenant_id);
-        $order = GuestOrder::where('dining_table_id', $table->id)->where('client_ref', strtolower($ref))->first();
+        $order = GuestOrder::atTable($table)->where('client_ref', strtolower($ref))->first();
         if (! $order) {
             return CustomerMenuController::notFound($request, 'Pesanan ini tidak ditemukan untuk meja ini.');
         }
@@ -145,7 +145,7 @@ class GuestOrderController extends Controller
         }
         $tenant->set($table->tenant_id);
 
-        $order = GuestOrder::where('dining_table_id', $table->id)->where('client_ref', strtolower($ref))->with(['lines', 'cancellations'])->first();
+        $order = GuestOrder::atTable($table)->where('client_ref', strtolower($ref))->with(['lines', 'cancellations'])->first();
         if (! $order) {
             return CustomerMenuController::notFound($request, 'Pesanan ini tidak ditemukan untuk meja ini.');
         }

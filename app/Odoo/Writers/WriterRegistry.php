@@ -15,6 +15,7 @@ class WriterRegistry
             SubmissionType::StockCount => StockCountWriter::class,
             SubmissionType::TableBill => TableBillWriter::class,
             SubmissionType::TableBillVoid => TableBillVoidWriter::class,
+            SubmissionType::TableMove => TableMoveWriter::class,
             SubmissionType::TableChange => TableLayoutWriter::class,
             SubmissionType::MenuChange => MenuChangeWriter::class,
             SubmissionType::OptionChange => OptionLibraryWriter::class,

@@ -18,6 +18,7 @@ use App\Http\Controllers\Staff\GuestOrderController as StaffGuestOrderController
 use App\Http\Controllers\Staff\HomeController;
 use App\Http\Controllers\Staff\KitchenDisplayController;
 use App\Http\Controllers\Staff\MenuManageController;
+use App\Http\Controllers\Staff\OccupiedTableController;
 use App\Http\Controllers\Staff\PairingController;
 use App\Http\Controllers\Staff\PurchaseRequestController;
 use App\Http\Controllers\Staff\ReceiptController;
@@ -89,6 +90,9 @@ Route::prefix('staf')->name('staf.')->group(function () {
             Route::post('pesanan/{order}/pelanggan', [StaffGuestOrderController::class, 'customerProfile'])->whereNumber('order')->name('orders.customer');
             Route::post('pesanan/{order}/tolak', [StaffGuestOrderController::class, 'reject'])->whereNumber('order')->name('orders.reject');
             Route::post('pesanan/baris/{line}/batal-kasir', [StaffGuestOrderController::class, 'voidLine'])->whereNumber('line')->name('orders.void');
+            Route::post('meja-terisi/tagihan/{bill}/lunas', [OccupiedTableController::class, 'pay'])->whereNumber('bill')->name('occupied.pay');
+            Route::post('meja-terisi/{session}/pindah', [OccupiedTableController::class, 'move'])->whereNumber('session')->name('occupied.move');
+            Route::post('meja-terisi/{session}/buka', [OccupiedTableController::class, 'unlock'])->whereNumber('session')->name('occupied.unlock');
             Route::post('menu/{item}/habis', [StaffGuestOrderController::class, 'soldOut'])->whereNumber('item')->name('menu.soldout');
             // Kitchen and bar screens (POS P4): confirmed dishes per station until marked out.
             Route::get('layar/{station}', [KitchenDisplayController::class, 'index'])->whereIn('station', MenuCategory::STATIONS)->name('display.index');
