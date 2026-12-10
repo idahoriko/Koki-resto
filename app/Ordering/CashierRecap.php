@@ -103,6 +103,8 @@ class CashierRecap
                     'key' => $bill ? "b{$bill->id}" : "t{$first->dining_table_id}",
                     'table' => $first->table->label().($split && ! $first->table->takeaway ? " · {$bill->label()}" : ''),
                     'since' => $first->decided_at->toIso8601String(),
+                    // An ojol order: the cashier enters it with that platform's pricelist.
+                    'channel' => $first->channel ? $first->table->label() : null,
                     'guest' => $group->pluck('order.customer_name')->filter()->unique()->implode(', ') ?: null,
                     'lines' => $items->all(),
                 ];
@@ -135,6 +137,7 @@ class CashierRecap
                     'id' => $pair[0]->id,
                     'table' => $pair[0]->place(),
                     'time' => $pair[0]->decided_at->timezone($tz)->format('H.i'),
+                    'channel' => $pair[0]->channel ? $pair[0]->table->label() : null,
                     'guest' => $pair[0]->customer_name,
                     'by' => $names[$pair[1]->sortByDesc('cashier_entered_at')->first()?->cashier_entered_by] ?? null,
                     'lines' => $pair[1]->map(fn (GuestOrderLine $l) => "{$l->cashier_qty}× {$l->name}"

@@ -21,8 +21,17 @@ type Line = {
     reason: string | null;
     counter: string;
 };
-type Table = { key: string; table: string; since: string; guest: string | null; lines: Line[] };
-type Entered = { id: number; table: string; time: string; guest: string | null; by: string | null; lines: string[]; total: number };
+type Table = { key: string; table: string; since: string; channel: string | null; guest: string | null; lines: Line[] };
+type Entered = {
+    id: number;
+    table: string;
+    time: string;
+    channel: string | null;
+    guest: string | null;
+    by: string | null;
+    lines: string[];
+    total: number;
+};
 type Counter = { key: string; label: string };
 
 const props = defineProps<{
@@ -154,6 +163,7 @@ const allLabel = (t: Table) => {
                     <header class="ticket-head">
                         <strong class="table">{{ t.table }}</strong>
                         <span v-if="t.guest" class="guest">{{ t.guest }}</span>
+                        <span v-if="t.channel" class="ojol">Ojol {{ t.channel }} · pakai daftar harga {{ t.channel }}</span>
                     </header>
                     <ul class="dishes">
                         <li v-for="l in shown(t)" :key="l.id" :class="{ removal: l.remove }">
@@ -196,7 +206,8 @@ const allLabel = (t: Table) => {
                 <li v-for="e in day.orders" :key="e.id">
                     <div class="what">
                         <b
-                            >{{ e.table }} · {{ e.time }}<template v-if="e.guest"> · {{ e.guest }}</template></b
+                            >{{ e.table }} · {{ e.time }}<template v-if="e.guest"> · {{ e.guest }}</template
+                            ><span v-if="e.channel" class="ojol">Ojol {{ e.channel }}</span></b
                         >
                         <small>{{ e.lines.join(', ') }}</small>
                         <small v-if="e.by">dimasukkan {{ e.by }}</small>
@@ -283,6 +294,16 @@ const allLabel = (t: Table) => {
 .table {
     font-size: 26px;
     line-height: 1;
+}
+.ojol {
+    display: inline-block;
+    margin-left: 0.5rem;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: #f2b33d;
+    color: #1f1c1a;
+    font-size: 0.8rem;
+    font-weight: 700;
 }
 .guest {
     overflow: hidden;

@@ -6,6 +6,9 @@ use App\Models\DiningTable;
 use App\Models\GuestOrder;
 use App\Odoo\FakeOdooGateway;
 use App\Odoo\OdooGateway;
+use App\Ordering\CashierRecap;
+use App\Ordering\DecideGuestOrder;
+use App\Tenancy\CurrentTenant;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
@@ -77,4 +80,18 @@ it('updates the prices on a second import and drops dishes no longer listed', fu
     $this->artisan('koki:harga-ojol', ['outlet' => $this->t['outlet']->name, 'file' => $file])->assertSuccessful();
 
     expect(ChannelPrice::withoutTenancy()->pluck('menu_item_id')->all())->toBe([$this->kampul->id]);
+});
+
+it('marks the platform on the cashier recap for orders billed by hand', function () {
+    ojolOrder($this, [['item_id' => $this->steak->id, 'qty' => 1, 'option_ids' => [1]]]);
+    $order = GuestOrder::withoutTenancy()->sole();
+    $staff = makeStaff($this->t, '2468', ['name' => 'Rina']);
+    app(CurrentTenant::class)->run($this->t['tenant']->id, function () use ($order, $staff) {
+        app(DecideGuestOrder::class)->confirm($order, $staff, []);
+        $recap = app(CashierRecap::class);
+        expect($recap->tables($this->t['outlet']))->sequence(fn ($t) => $t->channel->toBe('GoFood')->table->toBe('GoFood'));
+        $line = $order->lines()->first();
+        $recap->record($this->t['outlet'], $staff, [['id' => $line->id, 'qty' => 1]]);
+        expect(collect($recap->entered($this->t['outlet']))->flatMap(fn ($c) => $c['orders'])->first()['channel'])->toBe('GoFood');
+    });
 });
