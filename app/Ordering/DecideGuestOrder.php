@@ -17,7 +17,8 @@ use Illuminate\Validation\ValidationException;
 class DecideGuestOrder
 {
     /**
-     * @param  array<int, array{id: int, qty: int}>  $changes  lines whose confirmed portions differ; 0 removes the line
+     * @param  array<int, array{id: int, qty: int, note?: ?string}>  $changes  lines whose confirmed portions differ (0 removes
+     *                                                                         the line), or that get the waiter's note where the guest wrote none
      * @param  array<int, array{item_id: int, qty: int, option_ids?: array<int, int>, note?: ?string}>  $added  dishes the waiter adds
      * @param  int|null  $revision  the version of the order the waiter saw; a guest's edit since then stops the confirmation
      * @return string|null why nothing was done (already decided), or null when confirmed
@@ -43,6 +44,14 @@ class DecideGuestOrder
                     throw ValidationException::withMessages(["lines.$i" => 'Paling banyak '.PlaceGuestOrder::MAX_QTY.' porsi per menu.']);
                 }
                 $line->qty = $qty;
+                $note = trim((string) ($change['note'] ?? ''));
+                if ($note !== '' && $note !== $line->note) {
+                    // The waiter adds what the guest told them at the table; the guest's own words stay as written.
+                    if (filled($line->note)) {
+                        throw ValidationException::withMessages(["lines.$i" => 'Menu ini sudah punya catatan dari tamu.']);
+                    }
+                    $line->note = $note;
+                }
             }
             foreach ($newRows as $row) {
                 // ordered_qty 0: the guest did not order it; the waiter added it at the table.

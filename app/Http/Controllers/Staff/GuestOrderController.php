@@ -126,6 +126,7 @@ class GuestOrderController extends Controller
             'lines' => ['nullable', 'array', 'max:30'],
             'lines.*.id' => ['required', 'integer'],
             'lines.*.qty' => ['required', 'integer', 'min:0', 'max:20'],
+            'lines.*.note' => ['nullable', 'string', 'max:200'],
             'added' => ['nullable', 'array', 'max:20'],
             'added.*.item_id' => ['required', 'integer'],
             'added.*.qty' => ['required', 'integer', 'min:1', 'max:20'],

@@ -174,14 +174,20 @@ const addPicked = (o: Waiting) => {
     pickDish.value = null;
 };
 
+// What the guest told the waiter at the table, on dishes the guest left without a note.
+const notes = reactive<Record<number, Record<number, string>>>({});
+const noteOf = (o: Waiting, l: Line) => (notes[o.id] ??= {})[l.id] ?? '';
+const setNote = (o: Waiting, l: Line, text: string) => ((notes[o.id] ??= {})[l.id] = text);
+
 // The guest changed an order from their phone: what the waiter had changed on the old version no longer applies.
 const seenRevision: Record<number, number> = Object.fromEntries(props.waiting.map((o) => [o.id, o.revision]));
 watch(
     () => props.waiting,
     (list) => {
         for (const o of list) {
-            if (seenRevision[o.id] !== undefined && seenRevision[o.id] !== o.revision && (edits[o.id] || added[o.id])) {
+            if (seenRevision[o.id] !== undefined && seenRevision[o.id] !== o.revision && (edits[o.id] || added[o.id] || notes[o.id])) {
                 delete edits[o.id];
+                delete notes[o.id];
                 delete added[o.id];
                 errors[o.id] = 'Tamu baru saja mengubah pesanan ini. Periksa lagi, lalu konfirmasi.';
             }
@@ -206,6 +212,7 @@ const errors = reactive<Record<number, string>>({});
 const done = (id: number) => {
     delete edits[id];
     delete added[id];
+    delete notes[id];
     if (picking.value === id) picking.value = null;
     delete profiles[id];
     if (openProfile.value === id) openProfile.value = null;
@@ -215,7 +222,10 @@ const done = (id: number) => {
 
 const confirm = (o: Waiting) => {
     busy.value = o.id;
-    const lines = o.lines.filter((l) => qtyOf(o, l) !== l.qty).map((l) => ({ id: l.id, qty: qtyOf(o, l) }));
+    const noted = (l: Line) => !l.note && noteOf(o, l).trim() !== '' && qtyOf(o, l) > 0;
+    const lines = o.lines
+        .filter((l) => qtyOf(o, l) !== l.qty || noted(l))
+        .map((l) => ({ id: l.id, qty: qtyOf(o, l), note: noted(l) ? noteOf(o, l).trim() : null }));
     const extra = addedOf(o).map((a) => ({ item_id: a.item_id, qty: a.qty, option_ids: a.option_ids, note: a.note || null }));
     router.post(
         route('staf.orders.confirm', o.id),
@@ -362,6 +372,15 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                                 <b>{{ l.name }}</b>
                                 <small v-if="l.options.length">{{ l.options.join(' · ') }}</small>
                                 <small v-if="l.note" class="line-note">“{{ l.note }}”</small>
+                                <input
+                                    v-else-if="qtyOf(o, l) > 0"
+                                    class="waiter-note"
+                                    maxlength="200"
+                                    placeholder="+ Catatan dari tamu (mis. tanpa es)"
+                                    :aria-label="`Catatan ${l.name} untuk ${o.table}`"
+                                    :value="noteOf(o, l)"
+                                    @input="setNote(o, l, ($event.target as HTMLInputElement).value)"
+                                />
                             </div>
                             <div class="stepper" role="group" :aria-label="`Jumlah ${l.name} untuk ${o.table}`">
                                 <button type="button" aria-label="Kurangi" :disabled="qtyOf(o, l) === 0" @click="setQty(o, l, qtyOf(o, l) - 1)">
@@ -676,6 +695,14 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
 .line-main small {
     color: var(--muted);
     font-size: 13px;
+}
+.waiter-note {
+    margin-top: 4px;
+    padding: 6px 8px;
+    border: 1px dashed var(--line);
+    border-radius: 8px;
+    font-size: 13px;
+    width: 100%;
 }
 .line-note {
     font-style: italic;

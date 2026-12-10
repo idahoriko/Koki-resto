@@ -53,7 +53,36 @@
       "name": "Penyajian",
       "values": [
         "Es",
-        "Hangat"
+        "Panas"
+      ]
+    },
+    "catatan_minuman": {
+      "name": "Catatan minuman",
+      "multi": true,
+      "values": [
+        "Less ice",
+        "No ice",
+        "Less sugar",
+        "No sugar"
+      ]
+    },
+    "catatan_alpukat": {
+      "name": "Catatan minuman",
+      "multi": true,
+      "values": [
+        "Less ice",
+        "No ice",
+        "Less sugar",
+        "No sugar",
+        "Less milk",
+        "No milk"
+      ]
+    },
+    "suhu_air": {
+      "name": "Suhu",
+      "values": [
+        "Dingin",
+        "Biasa"
       ]
     }
   },
@@ -371,23 +400,31 @@
           "name": "Milk Shake Special",
           "price": 26000,
           "options": [
-            "rasa_shake"
+            "rasa_shake",
+            "catatan_minuman"
           ]
         },
         {
           "name": "Milk Shake",
           "price": 20000,
           "options": [
-            "rasa_shake"
+            "rasa_shake",
+            "catatan_minuman"
           ]
         },
         {
           "name": "Avocado Float",
-          "price": 26000
+          "price": 26000,
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Cappuccino Float",
-          "price": 20000
+          "price": 20000,
+          "options": [
+            "catatan_minuman"
+          ]
         }
       ]
     },
@@ -398,35 +435,59 @@
       "items": [
         {
           "name": "Jus Jeruk",
-          "price": 20000
+          "price": 20000,
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Jus Jambu",
-          "price": 20000
+          "price": 20000,
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Jus Alpukat",
-          "price": 20000
+          "price": 20000,
+          "options": [
+            "catatan_alpukat"
+          ]
         },
         {
           "name": "Jus Melon",
-          "price": 20000
+          "price": 20000,
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Jus Mangga",
-          "price": 20000
+          "price": 20000,
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Jus Strawberry",
-          "price": 20000
+          "price": 20000,
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Jus Sirsak",
-          "price": 20000
+          "price": 20000,
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Jus Durian",
-          "price": 26000
+          "price": 26000,
+          "options": [
+            "catatan_minuman"
+          ]
         }
       ]
     },
@@ -439,44 +500,63 @@
           "name": "Squash",
           "price": 20000,
           "options": [
-            "rasa_squash"
+            "rasa_squash",
+            "catatan_minuman"
           ]
         },
         {
           "name": "Soda Gembira",
-          "price": 20000
+          "price": 20000,
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Jeruk",
           "price": 14000,
           "options": [
-            "penyajian"
+            "penyajian",
+            "catatan_minuman"
           ]
         },
         {
           "name": "Chocolate",
           "price": 14000,
           "options": [
-            "penyajian"
+            "penyajian",
+            "catatan_minuman"
           ]
         },
         {
           "name": "Lime Tea",
           "price": 14000,
           "options": [
-            "penyajian"
+            "penyajian",
+            "catatan_minuman"
           ]
         },
         {
           "name": "Teh",
           "price": 6000,
           "options": [
-            "penyajian"
+            "penyajian",
+            "catatan_minuman"
+          ]
+        },
+        {
+          "name": "Teh Kampul",
+          "price": 14000,
+          "options": [
+            "penyajian",
+            "catatan_minuman"
           ]
         },
         {
           "name": "Air Mineral",
-          "price": 6000
+          "price": 6000,
+          "options": [
+            "suhu_air"
+          ]
         }
       ]
     },
@@ -611,32 +691,50 @@
         {
           "name": "Mojito",
           "price": 19000,
-          "description": "Paduan perasan jeruk, irisan jeruk, sirup mint, sirup rum, soda dan daun mint."
+          "description": "Paduan perasan jeruk, irisan jeruk, sirup mint, sirup rum, soda dan daun mint.",
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Layer of Fruity",
           "price": 19000,
-          "description": "Paduan buah dari jambu, apel dan jeruk yang menyegarkan."
+          "description": "Paduan buah dari jambu, apel dan jeruk yang menyegarkan.",
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Gao",
           "price": 21000,
-          "description": "Paduan jahe, kencur, perasan dan irisan jeruk, serta soda yang menyegarkan."
+          "description": "Paduan jahe, kencur, perasan dan irisan jeruk, serta soda yang menyegarkan.",
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Caramel Mint Orange",
           "price": 19000,
-          "description": "Paduan perasan jeruk yang fresh dengan caramel dan lychee sirup."
+          "description": "Paduan perasan jeruk yang fresh dengan caramel dan lychee sirup.",
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Coffee Orange Ginger",
           "price": 17000,
-          "description": "Paduan kopi dengan perasan jeruk serta jahe dan harum lembutnya vanilla."
+          "description": "Paduan kopi dengan perasan jeruk serta jahe dan harum lembutnya vanilla.",
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Coconut Coffee",
           "price": 17000,
-          "description": "Paduan kopi dengan air kelapa yang segar, butterscotch dan nata de coco."
+          "description": "Paduan kopi dengan air kelapa yang segar, butterscotch dan nata de coco.",
+          "options": [
+            "catatan_minuman"
+          ]
         }
       ]
     },
@@ -648,32 +746,56 @@
         {
           "name": "Kopi Susu Senyawa",
           "price": 25000,
-          "description": "Espresso yang dipadukan dengan susu dan flavor pilihan."
+          "description": "Espresso yang dipadukan dengan susu dan flavor pilihan.",
+          "options": [
+            "penyajian",
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Caffe Latte",
           "price": 23000,
-          "description": "Espresso yang dipadukan dengan gurihnya steamed milk dengan foam tipis."
+          "description": "Espresso yang dipadukan dengan gurihnya steamed milk dengan foam tipis.",
+          "options": [
+            "penyajian",
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Cappuccino",
           "price": 23000,
-          "description": "Espresso yang dipadukan dengan gurihnya steamed milk dengan foam tebal."
+          "description": "Espresso yang dipadukan dengan gurihnya steamed milk dengan foam tebal.",
+          "options": [
+            "penyajian",
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Caramel Machiato",
           "price": 23000,
-          "description": "Espresso yang dipadukan dengan gurihnya steamed milk dan manisnya caramel sirup."
+          "description": "Espresso yang dipadukan dengan gurihnya steamed milk dan manisnya caramel sirup.",
+          "options": [
+            "penyajian",
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Kopi Susu Gula Aren",
           "price": 21000,
-          "description": "Espresso yang dipadukan dengan steamed milk, manisnya gula aren dan cream."
+          "description": "Espresso yang dipadukan dengan steamed milk, manisnya gula aren dan cream.",
+          "options": [
+            "penyajian",
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Moccacino",
           "price": 25000,
-          "description": "Espresso yang dipadukan dengan coklat dan steamed milk."
+          "description": "Espresso yang dipadukan dengan coklat dan steamed milk.",
+          "options": [
+            "penyajian",
+            "catatan_minuman"
+          ]
         }
       ]
     },
@@ -685,27 +807,42 @@
         {
           "name": "Berry Corn",
           "price": 25000,
-          "description": "Selai blueberry yang diblend bersama sereal jagung dan strawberry ice cream."
+          "description": "Selai blueberry yang diblend bersama sereal jagung dan strawberry ice cream.",
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Dragon Purple",
           "price": 25000,
-          "description": "Buah naga dicampur dengan strawberry ice cream hingga menimbulkan rasa manis dan creamy."
+          "description": "Buah naga dicampur dengan strawberry ice cream hingga menimbulkan rasa manis dan creamy.",
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Supreme Choco Delight",
           "price": 25000,
-          "description": "Seduhan blended dengan rasa coklat yang gurih dari granola dan cream."
+          "description": "Seduhan blended dengan rasa coklat yang gurih dari granola dan cream.",
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Kopi Corn",
           "price": 28000,
-          "description": "Kopi dengan sensasi rasa jagung disajikan secara dingin dengan topping pop corn."
+          "description": "Kopi dengan sensasi rasa jagung disajikan secara dingin dengan topping pop corn.",
+          "options": [
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Kopi Keju",
           "price": 28000,
-          "description": "Kopi dengan sensasi rasa keju disajikan secara dingin dengan topping marshmallow."
+          "description": "Kopi dengan sensasi rasa keju disajikan secara dingin dengan topping marshmallow.",
+          "options": [
+            "catatan_minuman"
+          ]
         }
       ]
     },
@@ -717,37 +854,65 @@
         {
           "name": "Chocolate Senyawa",
           "price": 23000,
-          "description": "Chocolate dengan cream dan steamed milk yang creamy."
+          "description": "Chocolate dengan cream dan steamed milk yang creamy.",
+          "options": [
+            "penyajian",
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Red Velvet Latte",
           "price": 23000,
-          "description": "Red velvet dengan cream dan steamed milk yang creamy."
+          "description": "Red velvet dengan cream dan steamed milk yang creamy.",
+          "options": [
+            "penyajian",
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Matcha Latte",
           "price": 23000,
-          "description": "Matcha dengan cream dan steamed milk yang creamy."
+          "description": "Matcha dengan cream dan steamed milk yang creamy.",
+          "options": [
+            "penyajian",
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Taro Latte",
           "price": 23000,
-          "description": "Taro dengan cream dan steamed milk yang creamy."
+          "description": "Taro dengan cream dan steamed milk yang creamy.",
+          "options": [
+            "penyajian",
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Hazelnut Latte",
           "price": 23000,
-          "description": "Hazelnut dengan cream dan steamed milk yang creamy."
+          "description": "Hazelnut dengan cream dan steamed milk yang creamy.",
+          "options": [
+            "penyajian",
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Jahe Kencur Latte",
           "price": 21000,
-          "description": "Jahe dan kencur dengan cream dan steamed milk yang creamy."
+          "description": "Jahe dan kencur dengan cream dan steamed milk yang creamy.",
+          "options": [
+            "penyajian",
+            "catatan_minuman"
+          ]
         },
         {
           "name": "Kunyit Asem Latte",
           "price": 21000,
-          "description": "Kunyit dan asem dengan cream dan steamed milk yang creamy."
+          "description": "Kunyit dan asem dengan cream dan steamed milk yang creamy.",
+          "options": [
+            "penyajian",
+            "catatan_minuman"
+          ]
         }
       ]
     }

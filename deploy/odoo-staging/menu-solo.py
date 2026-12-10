@@ -8,7 +8,8 @@
 #
 # Isi:
 # - kategori POS menurut urutan e-menu;
-# - pilihan tanpa varian (Kematangan, Saus, Ukuran, Rasa, Penyajian) dengan tambahan harga (Ukuran Reguler);
+# - pilihan tanpa varian (Kematangan, Saus, Ukuran, Rasa, Penyajian, Suhu) dengan tambahan harga (Ukuran Reguler),
+#   dan catatan cepat "boleh beberapa" (Catatan minuman: less/no ice, less/no sugar, less/no milk);
 # - produk menu (consu, PB1 10% di luar harga, deskripsi untuk halaman tamu) dan harganya di daftar harga
 #   "Harga Obonk Solo". Harga = harga cetak e-menu, sebelum PB1, sama dengan daftar harga kasir Odoo 12 Solo;
 # - kasir POS OBONK SOLO menampilkan harga sebelum pajak seperti e-menu (iface_tax_included = subtotal);
@@ -55,9 +56,10 @@ def by_xid(name, model, values):
     return record, True
 
 
-def attribute(name):
+def attribute(name, multi=False):
     a = env['product.attribute'].search([('name', '=', name)], limit=1)
-    return a or env['product.attribute'].create({'name': name, 'create_variant': 'no_variant', 'display_type': 'radio'})
+    display = 'multi' if multi else 'radio'
+    return a or env['product.attribute'].create({'name': name, 'create_variant': 'no_variant', 'display_type': display})
 
 
 def attribute_value(attr, name):
@@ -68,7 +70,7 @@ def attribute_value(attr, name):
 def option(spec):
     spec = menu['options'][spec] if isinstance(spec, str) else spec
     values = [(v, 0) if isinstance(v, str) else (v[0], v[1]) for v in spec['values']]
-    attr = attribute(spec['name'])
+    attr = attribute(spec['name'], spec.get('multi', False))
     found = [(attribute_value(attr, n), extra) for n, extra in values]
     # Guests see the values in e-menu order (Rare to Well Done), also when an older value came first.
     for i, (value, _) in enumerate(found):

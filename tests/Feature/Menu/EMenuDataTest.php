@@ -30,7 +30,7 @@ it('keeps the e-menu file whole: known options, prices before PB1, one name per 
         }
     }
 
-    expect($names)->toHaveCount(97)->and(array_unique($names))->toHaveCount(97);
+    expect($names)->toHaveCount(98)->and(array_unique($names))->toHaveCount(98);
 });
 
 it('sends each category to the station Odoo menu sync would pick from its name', function () {
@@ -48,7 +48,7 @@ it('seeds the e-menu with printed prices, before PB1, like the draft cashier', f
         $sirloin = MenuItem::where('outlet_id', $solo->id)->where('name', 'Sirloin Meltique')->sole();
 
         expect($solo->pos_tax_included)->toBeFalse()
-            ->and(MenuItem::where('outlet_id', $solo->id)->where('active', true)->count())->toBe(97)
+            ->and(MenuItem::where('outlet_id', $solo->id)->where('active', true)->count())->toBe(98)
             ->and((float) $sirloin->price)->toBe(91000.0)
             ->and((float) $sirloin->display_price)->toBe(91000.0)
             ->and(array_column($sirloin->options, 'name'))->toBe(['Ukuran', 'Kematangan', 'Saus'])

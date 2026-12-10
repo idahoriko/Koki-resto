@@ -40,7 +40,7 @@ final class ObonkMenu
                     return [
                         'attribute_id' => crc32($option['name']) % 1000,
                         'name' => $option['name'],
-                        'display_type' => 'radio',
+                        'display_type' => empty($option['multi']) ? 'radio' : 'multi',
                         'values' => array_map(function ($value) use (&$valueId) {
                             [$name, $extra] = is_array($value) ? $value : [$value, 0];
 

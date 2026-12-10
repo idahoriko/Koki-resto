@@ -129,6 +129,31 @@ it('confirms fewer portions than ordered after checking with the guest', functio
         ->and($order->lines[0]->ordered_qty)->toBe(2);
 });
 
+it('lets the waiter write a note on a dish the guest left without one', function () {
+    [, $token] = station($this);
+    [$steak, $tea] = $this->order->lines->all();
+
+    asStation($this, $token)->post("/staf/pesanan/{$this->order->id}/konfirmasi", ['lines' => [
+        ['id' => $tea->id, 'qty' => 3, 'note' => '  gula sedikit  '],
+    ]])->assertRedirect('/staf/pesanan');
+
+    $order = freshOrder($this->order);
+    expect($order->status)->toBe(GuestOrder::CONFIRMED)
+        ->and($order->lines->firstWhere('id', $tea->id)->note)->toBe('gula sedikit')
+        ->and($order->lines->firstWhere('id', $steak->id)->note)->toBe('saus dipisah');
+});
+
+it('keeps the guest\'s own note when the waiter sends another', function () {
+    [, $token] = station($this);
+    [$steak] = $this->order->lines->all();
+
+    asStation($this, $token)->post("/staf/pesanan/{$this->order->id}/konfirmasi", ['lines' => [
+        ['id' => $steak->id, 'qty' => 2, 'note' => 'lain'],
+    ]])->assertSessionHasErrors('lines.0');
+
+    expect(freshOrder($this->order)->status)->toBe(GuestOrder::WAITING);
+});
+
 it('does not confirm more than 20 portions or an order with nothing left', function (array $lines) {
     [, $token] = station($this);
     [$steak, $tea] = $this->order->lines->all();
