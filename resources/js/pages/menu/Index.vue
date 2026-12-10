@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CategoryPhotosForm, { type CategoryPhotos } from '@/components/menu/CategoryPhotosForm.vue';
 import OptionsEditor from '@/components/menu/OptionsEditor.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -25,7 +26,7 @@ type Item = {
     option_groups: PickedGroup[];
     options_known: boolean;
 };
-type Category = { id: number; name: string; station: Station; items: Item[] };
+type Category = { id: number; name: string; station: Station; photos: CategoryPhotos; items: Item[] };
 type Change = { id: string; title: string; who: string | null; at: string; status: { key: string; label: string } };
 
 const props = defineProps<{
@@ -62,6 +63,9 @@ const setStation = (c: Category, station: Station) => {
     if (c.station !== station) router.patch(route('menu.station', c.id), { station }, { preserveScroll: true });
 };
 const sync = () => router.post(route('menu.sync'), {}, { preserveScroll: true });
+// One category's guest-menu photos are open at a time.
+const photosFor = ref<number | null>(null);
+const photoCount = (c: Category) => [c.photos.photo, c.photos.side_photo].filter(Boolean).length;
 const optionText = (i: Item) =>
     i.options.map((o) => `${o.name}: ${o.values.map((v) => (v.extra ? `${v.name} (+${rupiah(v.extra)})` : v.name)).join(', ')}`).join(' · ');
 
@@ -259,8 +263,20 @@ const sendAdd = () => {
 
             <section v-for="c in shown" :key="c.id" class="rounded-xl border">
                 <header class="flex flex-wrap items-center justify-between gap-2 border-b p-4">
-                    <h2 class="font-medium">{{ c.name }}</h2>
-                    <div class="flex items-center gap-2 text-sm">
+                    <div class="flex items-center gap-3">
+                        <img v-if="c.photos.photo" :src="c.photos.photo" alt="" class="h-9 w-14 rounded object-cover" />
+                        <h2 class="font-medium">{{ c.name }}</h2>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 text-sm">
+                        <Button
+                            v-if="canManage"
+                            variant="outline"
+                            size="sm"
+                            :aria-expanded="photosFor === c.id"
+                            @click="photosFor = photosFor === c.id ? null : c.id"
+                        >
+                            Foto di menu tamu{{ photoCount(c) ? ` (${photoCount(c)})` : '' }}
+                        </Button>
                         <span class="text-muted-foreground">Disiapkan di</span>
                         <div class="inline-flex overflow-hidden rounded-md border" role="group" :aria-label="`Layar untuk ${c.name}`">
                             <button
@@ -278,6 +294,15 @@ const sendAdd = () => {
                         </div>
                     </div>
                 </header>
+                <CategoryPhotosForm
+                    v-if="photosFor === c.id"
+                    :key="`foto-${c.id}`"
+                    :category-id="c.id"
+                    :category-name="c.name"
+                    :photos="c.photos"
+                    :dishes="c.items.filter((i) => i.active).map((i) => i.name)"
+                    @close="photosFor = null"
+                />
                 <ul class="divide-y">
                     <li v-for="i in c.items" :key="i.id" class="px-4 py-3" :class="{ 'opacity-50': !i.active }">
                         <form v-if="editing?.item.id === i.id" class="grid gap-3" @submit.prevent="save">

@@ -29,11 +29,25 @@ const props = defineProps<{
     code: string;
     ordering: boolean;
     nearby: boolean;
-    categories: { id: number; name: string; items: MenuDish[] }[];
+    categories: {
+        id: number;
+        name: string;
+        // The printed e-menu's layout: a featured dish's photo with its name on a ribbon, a story box, a small photo.
+        feature: { photo: string; title: string | null; subtitle: string | null; dish_id: number | null } | null;
+        story: { title: string | null; text: string } | null;
+        side: { photo: string; caption: string | null; dish_id: number | null } | null;
+        items: MenuDish[];
+    }[];
 }>();
 
 const obonk = computed(() => props.outlet.theme === 'obonk');
 const dishes = computed(() => props.categories.flatMap((c) => c.items));
+// A photo whose label names a dish opens that dish.
+const dishById = (id: number | null) => (id ? (dishes.value.find((d) => d.id === id) ?? null) : null);
+const openPhoto = (id: number | null) => {
+    const d = dishById(id);
+    if (d) open(d);
+};
 
 // Cart, kept on the phone for this table.
 const cart = ref<Cart>({ client_ref: null, lines: [], saved_at: Date.now() });
@@ -287,6 +301,27 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
             :class="n % 2 === 0 ? 'on-band' : 'on-paper'"
         >
             <div class="wrap">
+                <component
+                    :is="dishById(c.feature.dish_id) ? 'button' : 'figure'"
+                    v-if="c.feature"
+                    :type="dishById(c.feature.dish_id) ? 'button' : undefined"
+                    class="feature"
+                    :aria-label="dishById(c.feature.dish_id) ? `Lihat ${c.feature.title}` : undefined"
+                    @click="openPhoto(c.feature.dish_id)"
+                >
+                    <img :src="c.feature.photo" :alt="c.feature.title ?? c.name" :loading="n < 2 ? 'eager' : 'lazy'" decoding="async" />
+                    <span v-if="c.feature.title" class="ribbon">
+                        <strong>{{ c.feature.title }}</strong>
+                        <small v-if="c.feature.subtitle">{{ c.feature.subtitle }}</small>
+                    </span>
+                </component>
+                <div v-if="c.story" class="story" :class="{ joined: c.feature }">
+                    <span v-if="c.story.title" class="story-tag">
+                        <img v-if="obonk" src="/brand/obonk/emblem-emas.png" alt="" />
+                        {{ c.story.title }}
+                    </span>
+                    <p>{{ c.story.text }}</p>
+                </div>
                 <h2 class="cat-title">{{ c.name }}</h2>
                 <ul class="dishes">
                     <li v-for="d in c.items" :key="d.id" class="dish" :class="{ out: d.sold_out }">
@@ -311,6 +346,17 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
                         </div>
                     </li>
                 </ul>
+                <component
+                    :is="dishById(c.side.dish_id) ? 'button' : 'figure'"
+                    v-if="c.side"
+                    :type="dishById(c.side.dish_id) ? 'button' : undefined"
+                    class="side"
+                    :aria-label="dishById(c.side.dish_id) ? `Lihat ${c.side.caption}` : undefined"
+                    @click="openPhoto(c.side.dish_id)"
+                >
+                    <img :src="c.side.photo" :alt="c.side.caption ?? ''" loading="lazy" decoding="async" />
+                    <span v-if="c.side.caption" class="caption">{{ c.side.caption }}</span>
+                </component>
             </div>
         </section>
 
@@ -570,6 +616,8 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
     --rule: rgb(255 255 255 / 0.16);
     --add-bg: var(--band-accent);
     --add-fg: #2b1d1a;
+    --story-bg: rgb(0 0 0 / 0.22);
+    --story-fg: var(--band-fg);
 }
 .on-paper {
     color: var(--page-fg);
@@ -580,6 +628,128 @@ const optionSummary = (d: MenuDish) => d.options.map((o) => o.name).join(' · ')
     --rule: var(--line);
     --add-bg: var(--page-accent);
     --add-fg: var(--cta-fg);
+    --story-bg: var(--band-bg);
+    --story-fg: var(--band-fg);
+}
+/* The e-menu's photos: a featured dish with its name on a ribbon, a story box, a small captioned photo */
+.feature {
+    position: relative;
+    display: block;
+    width: 100%;
+    margin: 0 0 18px;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 14px;
+    background: rgb(0 0 0 / 0.12);
+    text-align: left;
+    cursor: default;
+}
+button.feature,
+button.side {
+    cursor: pointer;
+}
+.feature img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+}
+.ribbon {
+    position: absolute;
+    top: 14px;
+    left: 0;
+    max-width: 82%;
+    padding: 7px 14px 5px 16px;
+    background: var(--page-accent);
+    color: #fff;
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
+}
+.ribbon strong {
+    display: block;
+    font-family: var(--heading);
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+}
+.ribbon small {
+    display: block;
+    margin-top: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    opacity: 0.92;
+}
+.story {
+    margin: 0 0 20px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--story-bg);
+    color: var(--story-fg);
+    font-size: 14px;
+    line-height: 1.45;
+}
+.story.joined {
+    position: relative;
+    z-index: 1;
+    margin: -34px 12px 20px;
+}
+.story-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    padding: 4px 10px 2px;
+    border: 1px solid var(--band-accent);
+    border-radius: 6px;
+    font-family: var(--heading);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--band-accent);
+}
+.story-tag img {
+    width: 14px;
+    height: auto;
+    margin-top: -2px;
+}
+.side {
+    position: relative;
+    display: block;
+    width: 52%;
+    max-width: 260px;
+    margin: 18px 0 4px auto;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 12px;
+    background: rgb(0 0 0 / 0.12);
+    cursor: default;
+}
+.side img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+}
+.caption {
+    position: absolute;
+    left: 50%;
+    bottom: 8px;
+    transform: translateX(-50%);
+    max-width: 90%;
+    padding: 3px 10px 1px;
+    border: 1px solid #fff;
+    background: var(--page-accent);
+    color: #fff;
+    font-family: var(--heading);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .cat-title {
     margin-bottom: 10px;

@@ -7,6 +7,7 @@ use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\Outlet;
 use App\Odoo\Sync\SyncMenu;
+use App\Ordering\CategoryPhotos;
 use App\Ordering\ChangedBy;
 use App\Ordering\MenuEditor;
 use App\Support\Money;
@@ -53,6 +54,7 @@ class MenuController extends Controller
                     'id' => $c->id,
                     'name' => $c->name,
                     'station' => $c->station,
+                    'photos' => CategoryPhotos::forOffice($c),
                     'items' => ($items[$c->id] ?? collect())->map(fn (MenuItem $i) => [
                         'id' => $i->id,
                         'name' => $i->name,

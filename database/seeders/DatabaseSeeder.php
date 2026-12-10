@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Tenancy\CurrentTenant;
 use Database\Seeders\Data\ObonkMenu;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Artisan;
 
 class DatabaseSeeder extends Seeder
 {
@@ -97,5 +98,8 @@ class DatabaseSeeder extends Seeder
                 );
             }
         });
+
+        // Category photos on the guest menu, cut from the Obonk Solo e-menu 2025 (left alone once back office changes them).
+        Artisan::call('koki:foto-menu');
     }
 }

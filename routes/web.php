@@ -10,6 +10,7 @@ use App\Http\Controllers\DiningTableController;
 use App\Http\Controllers\GuestOrderController;
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\MenuOptionController;
+use App\Http\Controllers\MenuPhotoController;
 use App\Http\Controllers\OutletStaffController;
 use App\Http\Controllers\PosTableStatusController;
 use App\Http\Controllers\Staff\CashierRecapController;
@@ -129,6 +130,8 @@ Route::middleware(['auth'])->group(function () {
 Route::middleware(['auth'])->group(function () {
     Route::get('menu', [MenuController::class, 'index'])->name('menu.index');
     Route::patch('menu/kategori/{menuCategory}', [MenuController::class, 'station'])->name('menu.station');
+    // The guest menu's photos per category, laid out like the printed e-menu (only in the app, not in Odoo).
+    Route::post('menu/kategori/{menuCategory}/foto', [MenuPhotoController::class, 'update'])->name('menu.category-photo');
     Route::post('menu/sinkron', [MenuController::class, 'sync'])->name('menu.sync');
     // Back office keeps the menu and tables too, sent to the Odoo cashier at once (it approves the manager's changes).
     Route::post('menu/{outlet}/baru', [MenuController::class, 'store'])->whereNumber('outlet')->name('menu.store');
@@ -162,6 +165,10 @@ Route::where(['code' => '[a-z0-9]{6,16}', 'ref' => '[0-9a-fA-F-]{36}'])->group(f
     Route::put('m/{code}/pesanan/{ref}', [GuestOrderController::class, 'update'])->middleware('throttle:guest-order')->name('guest.order.update');
     Route::post('m/{code}/pesanan/{ref}/batal', [GuestOrderController::class, 'cancel'])->middleware('throttle:guest-order')->name('guest.order.cancel');
 });
+
+// The guest menu's category photos: public like the menu, named after their content and cached for a year.
+Route::get('foto-menu/{tenant}/{file}', [MenuPhotoController::class, 'show'])
+    ->where(['tenant' => '[0-9]+', 'file' => '[0-9a-f]{64}\.(jpg|png|webp)'])->middleware('throttle:600,1')->name('menu.photo');
 
 // Table statuses for the outlet's Odoo cashier floor plan (resto_bridge); the secret in the address is the key.
 Route::get('kasir/{token}/meja', PosTableStatusController::class)->where('token', '[A-Za-z0-9]{40}')

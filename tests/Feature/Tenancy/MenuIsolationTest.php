@@ -9,7 +9,9 @@ use App\Models\Outlet;
 use App\Models\Submission;
 use App\Models\User;
 use App\Tenancy\CurrentTenant;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 // Menu, categories, tables, and guest orders belong to one tenant. Back office never sees or changes another tenant's, and a
@@ -135,4 +137,31 @@ it('cannot change another tenant\'s dishes or tables, nor add to its outlet', fu
     expect(Submission::withoutTenancy()->count())->toBe(0)
         ->and(MenuItem::withoutTenancy()->find($itemB->id)->unavailable_at)->toBeNull();
     Queue::assertNothingPushed();
+});
+
+it('cannot put photos on another tenant\'s category, nor reach its photos through another tenant', function () {
+    Storage::fake('local');
+    $photo = fn () => UploadedFile::fake()->image('foto.jpg', 800, 600);
+
+    $this->actingAs($this->a['user'])->post("/menu/kategori/{$this->categoryB->id}/foto", ['photo' => $photo(), 'photo_title' => 'Bukan milik A'])
+        ->assertNotFound();
+    expect(MenuCategory::withoutTenancy()->find($this->categoryB->id)->photo_path)->toBeNull();
+
+    $this->actingAs($this->b['user'])->post("/menu/kategori/{$this->categoryB->id}/foto", ['photo' => $photo()])->assertRedirect();
+    $file = basename(MenuCategory::withoutTenancy()->find($this->categoryB->id)->photo_path);
+
+    $this->get(route('menu.photo', [$this->b['tenant']->id, $file]))->assertOk();
+    $this->get(route('menu.photo', [$this->a['tenant']->id, $file]))->assertNotFound();
+});
+
+it('shows only the scanned tenant\'s category photos', function () {
+    Storage::fake('local');
+    makeMenuItem($this->a, ['name' => 'Menu A']);
+    $this->actingAs($this->b['user'])->post("/menu/kategori/{$this->categoryB->id}/foto", [
+        'photo' => UploadedFile::fake()->image('foto.jpg', 800, 600), 'photo_title' => 'Rahasia B',
+    ]);
+    auth()->logout();
+
+    $this->get("/m/{$this->tableA->qr_code}")->assertOk()
+        ->assertInertia(fn ($page) => $page->has('categories', 1)->where('categories.0.feature', null));
 });

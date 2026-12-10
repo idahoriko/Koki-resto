@@ -1,0 +1,45 @@
+{
+    "source": "Dipotong dari (SOLO) E-Menu OBONK Steak & Senyawa-2025.pdf. Isi awal foto kategori menu tamu: php artisan koki:foto-menu",
+    "categories": [
+        {
+            "category": "Steak Wagyu & Import",
+            "photo": "wagyu.jpg",
+            "photo_title": "Sirloin Wagyu",
+            "photo_subtitle": "with Mushroom ala Obonk",
+            "story_title": "Daging sapi wagyu",
+            "story_text": "Daging sapi ras dari Jepang yang diternak di Australia dan memiliki kandungan lemak tak jenuh kurang lebih 30% lebih tinggi dari daging sapi biasa. Daging Wagyu memiliki kandungan asam lemak yang kaya akan Omega-3 dan mengandung kolesterol baik, bagus untuk jantung.",
+            "side_photo": "wagyu-kecil.jpg",
+            "side_caption": "Steak Mushroom"
+        },
+        {
+            "category": "Steak Meltique",
+            "photo": "meltique.jpg",
+            "photo_title": "Obonk Special Cut",
+            "photo_subtitle": "with Blackpepper ala Obonk",
+            "story_title": "Daging sapi meltique",
+            "story_text": "Daging sapi yang ditambah lemak sehingga marbling lebih merata, teksturnya jauh lebih empuk, dan rasa lebih juicy di setiap gigitan. Plus, tetap kaya protein hewani untuk kebutuhan tubuh.",
+            "side_photo": "meltique-kecil.jpg",
+            "side_caption": "Steak Blackpepper"
+        },
+        {
+            "category": "Steak Lokal",
+            "photo": "lokal.jpg",
+            "photo_title": "Rib Lokal",
+            "photo_subtitle": "with Barbeque ala Obonk",
+            "story_title": "Daging sapi lokal",
+            "story_text": "Daging sapi lokal merupakan spesies asli Indonesia dan termasuk ke dalam rumpun bangsa Zebu. Karakteristik daging sapi lokal lebih rendah lemak dan kebanyakan tidak mempunyai marbling.",
+            "side_photo": "lokal-kecil.jpg",
+            "side_caption": "Steak Barbeque"
+        },
+        { "category": "Steak Goreng / Crispy", "side_photo": "crispy-kecil.jpg" },
+        { "category": "Menu Nasi", "side_photo": "nasi-kecil.jpg", "side_caption": "Nasi Stroganof" },
+        { "category": "Snack & Menu Tambahan", "side_photo": "wings-kecil.jpg", "side_caption": "Chicken Wings" },
+        { "category": "Juice", "side_photo": "juice-kecil.jpg" },
+        { "category": "Pasta", "photo": "pasta.jpg", "photo_title": "Pasta Blue Cheese" },
+        { "category": "Dessert", "side_photo": "crepes-kecil.jpg", "side_caption": "Granola Mille Crepes" },
+        { "category": "Kudapan", "photo": "poutine.jpg", "photo_title": "Poutine", "side_photo": "bitterballen-kecil.jpg", "side_caption": "Bitterballen" },
+        { "category": "Mixed Meat", "photo": "meatballs.jpg", "photo_title": "Meat Balls", "side_photo": "meatloaf-kecil.jpg", "side_caption": "Meat Loaf" },
+        { "category": "Signature Drinks", "photo": "kopi-corn.jpg", "photo_title": "Kopi Corn", "side_photo": "berry-corn-kecil.jpg", "side_caption": "Berry Corn" },
+        { "category": "Espresso Base", "side_photo": "espresso-kecil.jpg", "side_caption": "Kopi Susu Senyawa" }
+    ]
+}

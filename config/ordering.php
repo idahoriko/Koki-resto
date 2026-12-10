@@ -15,4 +15,9 @@ return [
     // Dishes marked out at the kitchen or bar go on the table's bill in Odoo POS after this many seconds, so a wrong
     // tap can still be put back on the screen first.
     'bill_delay_seconds' => (int) env('ORDER_BILL_DELAY_SECONDS', 120),
+
+    // Category photos on the guest menu (e-menu layout), kept by back office. Served by the app (/foto-menu), so the
+    // disk stays private; the browser shrinks a photo before upload and the server refuses files above this size.
+    'menu_photo_disk' => env('MENU_PHOTO_DISK', 'local'),
+    'menu_photo_max_kb' => 4096,
 ];

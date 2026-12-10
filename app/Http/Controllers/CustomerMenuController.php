@@ -6,6 +6,7 @@ use App\Models\DiningTable;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\Outlet;
+use App\Ordering\CategoryPhotos;
 use App\Support\BrandTheme;
 use App\Support\Money;
 use App\Tenancy\CurrentTenant;
@@ -29,7 +30,8 @@ class CustomerMenuController extends Controller
 
         $tenant->set($table->tenant_id);
         $outlet = $table->outlet;
-        $items = MenuItem::where('outlet_id', $outlet->id)->where('active', true)->orderBy('sequence')->orderBy('id')->get()->groupBy('menu_category_id');
+        $dishes = MenuItem::where('outlet_id', $outlet->id)->where('active', true)->orderBy('sequence')->orderBy('id')->get();
+        $items = $dishes->groupBy('menu_category_id');
 
         return Inertia::render('pesan/Menu', [
             'outlet' => self::outlet($outlet),
@@ -42,6 +44,8 @@ class CustomerMenuController extends Controller
                 ->map(fn (MenuCategory $c) => [
                     'id' => $c->id,
                     'name' => $c->name,
+                    // The e-menu layout: a featured photo with the dish's name on a ribbon, a story box, a small photo.
+                    ...CategoryPhotos::forGuest($c, $items[$c->id]->toBase()->concat($dishes)),
                     'items' => $items[$c->id]->map(fn (MenuItem $i) => [
                         'id' => $i->id,
                         'name' => $i->name,
