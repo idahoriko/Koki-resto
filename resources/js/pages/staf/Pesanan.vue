@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ConnectionBanner from '@/components/staf/ConnectionBanner.vue';
 import GuestProfile, { type Choice, type Profile } from '@/components/staf/GuestProfile.vue';
+import { useAlertSound } from '@/composables/useAlertSound';
 import { useLiveScreen } from '@/composables/useLiveScreen';
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { MAX_QTY, missingChoices, unitPrice, type MenuDish } from '@/lib/guestCart';
@@ -55,31 +56,11 @@ const STATUS: Record<Recent['status'], string> = { confirmed: 'Dikonfirmasi', re
 const rupiah = (n: number) => 'Rp' + Math.round(n).toLocaleString('id-ID');
 const soldOutCount = computed(() => props.menu.reduce((n, c) => n + c.items.filter((i) => i.sold_out).length, 0));
 
-const soundOn = ref(false);
-let audio: AudioContext | null = null;
+const { soundOn, vibrateOn, canVibrate, enable, ring: beep, alarm, toggleVibrate } = useAlertSound(880);
 let wakeLock: { release: () => Promise<void> } | null = null;
-const beep = () => {
-    if (!audio) return;
-    const t = audio.currentTime;
-    [0, 0.28, 0.56].forEach((d) => {
-        const osc = audio!.createOscillator();
-        const gain = audio!.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = d === 0.28 ? 1175 : 880;
-        gain.gain.setValueAtTime(0.0001, t + d);
-        gain.gain.exponentialRampToValueAtTime(0.5, t + d + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.22);
-        osc.connect(gain).connect(audio!.destination);
-        osc.start(t + d);
-        osc.stop(t + d + 0.25);
-    });
-};
 // Browsers only play sound after a tap; the same tap keeps the screen awake.
 const enableSound = async () => {
-    audio = audio ?? new AudioContext();
-    await audio.resume();
-    soundOn.value = true;
-    beep();
+    await enable();
     try {
         wakeLock =
             (await (navigator as unknown as { wakeLock?: { request: (t: string) => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request(
@@ -89,34 +70,10 @@ const enableSound = async () => {
         /* the screen may dim; orders still arrive */
     }
 };
-// A low falling tone, unlike the new-order sound: the screen stopped refreshing.
-const alarm = () => {
-    if (!audio) return;
-    const t = audio.currentTime;
-    [0, 0.45].forEach((d) => {
-        const osc = audio!.createOscillator();
-        const gain = audio!.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(520, t + d);
-        osc.frequency.exponentialRampToValueAtTime(260, t + d + 0.4);
-        gain.gain.setValueAtTime(0.0001, t + d);
-        gain.gain.exponentialRampToValueAtTime(0.35, t + d + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.42);
-        osc.connect(gain).connect(audio!.destination);
-        osc.start(t + d);
-        osc.stop(t + d + 0.45);
-    });
-};
 
-// New orders arrive without a reload; a sound and the tab title tell staff across the counter. A screen that stopped
-// refreshing says so with a red banner and, once sound is on, an alarm every half minute.
-const { stale, since } = useLiveScreen(4000, ['waiting', 'recent'], {
-    onStale: () => {
-        if (!soundOn.value) return;
-        alarm();
-        navigator.vibrate?.([400, 200, 400]);
-    },
-});
+// New orders arrive without a reload; a loud sound, a buzz and the tab title tell staff across the counter. A screen
+// that stopped refreshing says so with a red banner and, once sound is on, an alarm every half minute.
+const { stale, since } = useLiveScreen(4000, ['waiting', 'recent'], { onStale: alarm });
 
 let known = new Set(props.waiting.map((o) => o.id));
 watch(
@@ -126,7 +83,6 @@ watch(
         known = new Set(list.map((o) => o.id));
         if (fresh.length) {
             beep();
-            navigator.vibrate?.([200, 100, 200]);
         }
     },
 );
@@ -143,7 +99,6 @@ onMounted(() => (clock = setInterval(() => (now.value = Date.now()), 30000)));
 onBeforeUnmount(() => {
     clearInterval(clock);
     wakeLock?.release().catch(() => {});
-    audio?.close().catch(() => {});
 });
 const waited = (o: Waiting) => Math.max(0, Math.floor((now.value - new Date(o.placed_at).getTime()) / 60000));
 
@@ -367,6 +322,9 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
             </div>
             <button v-if="!soundOn" type="button" class="sound" @click="enableSound">Nyalakan suara</button>
             <span v-else class="sound on">Suara aktif</span>
+            <button v-if="canVibrate" type="button" class="sound" :class="{ on: vibrateOn }" @click="toggleVibrate">
+                {{ vibrateOn ? 'Getar nyala' : 'Getar mati' }}
+            </button>
         </div>
 
         <p v-if="!ordering" class="note-fail">Pesan dari QR sedang ditutup di back office (Meja & QR). Pesanan baru tidak masuk ke layar ini.</p>

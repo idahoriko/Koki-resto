@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ConnectionBanner from '@/components/staf/ConnectionBanner.vue';
+import { useAlertSound } from '@/composables/useAlertSound';
 import { useLiveScreen } from '@/composables/useLiveScreen';
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { Head, router } from '@inertiajs/vue3';
@@ -27,55 +28,17 @@ const title = computed(() => props.title);
 const PITCH: Record<string, number> = { dapur: 660, bar: 1320, barista: 990, pastry: 520 };
 const tab = ref<'antrian' | 'keluar'>('antrian');
 
-const soundOn = ref(false);
-let audio: AudioContext | null = null;
+const { soundOn, vibrateOn, canVibrate, enable, ring: beep, alarm, toggleVibrate } = useAlertSound(PITCH[props.station] ?? 660);
 let wakeLock: { release: () => Promise<void> } | null = null;
-const beep = () => {
-    if (!audio) return;
-    const t = audio.currentTime;
-    [0, 0.3].forEach((d) => {
-        const osc = audio!.createOscillator();
-        const gain = audio!.createGain();
-        osc.type = 'triangle';
-        osc.frequency.value = PITCH[props.station] ?? 660;
-        gain.gain.setValueAtTime(0.0001, t + d);
-        gain.gain.exponentialRampToValueAtTime(0.6, t + d + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.25);
-        osc.connect(gain).connect(audio!.destination);
-        osc.start(t + d);
-        osc.stop(t + d + 0.28);
-    });
-};
 // Browsers only play sound after a tap; the same tap keeps the screen awake.
 const enableSound = async () => {
-    audio = audio ?? new AudioContext();
-    await audio.resume();
-    soundOn.value = true;
-    beep();
+    await enable();
     try {
         const nav = navigator as unknown as { wakeLock?: { request: (t: string) => Promise<{ release: () => Promise<void> }> } };
         wakeLock = (await nav.wakeLock?.request('screen')) ?? null;
     } catch {
         /* the screen may dim; dishes still arrive */
     }
-};
-// A low falling tone, unlike the new-order sound: the screen stopped refreshing.
-const alarm = () => {
-    if (!audio) return;
-    const t = audio.currentTime;
-    [0, 0.45].forEach((d) => {
-        const osc = audio!.createOscillator();
-        const gain = audio!.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(520, t + d);
-        osc.frequency.exponentialRampToValueAtTime(260, t + d + 0.4);
-        gain.gain.setValueAtTime(0.0001, t + d);
-        gain.gain.exponentialRampToValueAtTime(0.35, t + d + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.42);
-        osc.connect(gain).connect(audio!.destination);
-        osc.start(t + d);
-        osc.stop(t + d + 0.45);
-    });
 };
 
 // Dishes confirmed by the service station arrive without a reload, with a sound. A screen that stopped refreshing
@@ -102,7 +65,6 @@ onMounted(() => (clock = setInterval(() => (now.value = Date.now()), 15000)));
 onBeforeUnmount(() => {
     clearInterval(clock);
     wakeLock?.release().catch(() => {});
-    audio?.close().catch(() => {});
 });
 const waited = (t: Ticket) => Math.max(0, Math.floor((now.value - new Date(t.confirmed_at).getTime()) / 60000));
 
@@ -161,6 +123,9 @@ const dishCount = computed(() => props.tickets.reduce((n, t) => n + t.lines.redu
             </div>
             <button v-if="!soundOn" type="button" class="sound" @click="enableSound">Nyalakan suara</button>
             <span v-else class="sound on">Suara aktif</span>
+            <button v-if="canVibrate" type="button" class="sound" :class="{ on: vibrateOn }" @click="toggleVibrate">
+                {{ vibrateOn ? 'Getar nyala' : 'Getar mati' }}
+            </button>
         </div>
 
         <template v-if="tab === 'antrian'">

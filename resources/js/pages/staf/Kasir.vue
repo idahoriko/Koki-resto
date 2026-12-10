@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import ConnectionBanner from '@/components/staf/ConnectionBanner.vue';
+import { useAlertSound } from '@/composables/useAlertSound';
 import { useLiveScreen } from '@/composables/useLiveScreen';
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { Head, router } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 type Line = {
     id: number;
@@ -46,40 +47,8 @@ const pick = (key: string) => {
 const tab = ref<'belum' | 'sudah'>('belum');
 const rupiah = (n: number) => 'Rp' + Math.round(n).toLocaleString('id-ID');
 
-// A soft two-note chime when a table gets something new to copy, once sound is on (browsers need a tap first).
-const soundOn = ref(false);
-let audio: AudioContext | null = null;
-const tone = (freq: number, type: OscillatorType, at: number, length: number, volume: number) => {
-    const osc = audio!.createOscillator();
-    const gain = audio!.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, at);
-    gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(volume, at + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
-    osc.connect(gain).connect(audio!.destination);
-    osc.start(at);
-    osc.stop(at + length + 0.03);
-};
-const chime = () => {
-    if (!audio) return;
-    const t = audio.currentTime;
-    tone(880, 'sine', t, 0.25, 0.5);
-    tone(1175, 'sine', t + 0.25, 0.3, 0.5);
-};
-// A low falling tone, unlike the chime: the screen stopped refreshing.
-const alarm = () => {
-    if (!audio) return;
-    const t = audio.currentTime;
-    [0, 0.45].forEach((d) => tone(440, 'sawtooth', t + d, 0.4, 0.3));
-};
-const enableSound = async () => {
-    audio = audio ?? new AudioContext();
-    await audio.resume();
-    soundOn.value = true;
-    chime();
-};
-onBeforeUnmount(() => audio?.close().catch(() => {}));
+// A loud repeated ring when a table gets something new to copy, once sound is on (browsers need a tap first).
+const { soundOn, vibrateOn, canVibrate, enable: enableSound, ring: chime, alarm, toggleVibrate } = useAlertSound(1046);
 
 const { stale, since } = useLiveScreen(5000, ['tables', 'entered'], { onStale: alarm });
 
@@ -158,6 +127,9 @@ const allLabel = (t: Table) => {
             </div>
             <button v-if="!soundOn" type="button" class="sound" @click="enableSound">Nyalakan suara</button>
             <span v-else class="sound on">Suara aktif</span>
+            <button v-if="canVibrate" type="button" class="sound" :class="{ on: vibrateOn }" @click="toggleVibrate">
+                {{ vibrateOn ? 'Getar nyala' : 'Getar mati' }}
+            </button>
         </div>
 
         <p v-if="!manual" class="card hint">
