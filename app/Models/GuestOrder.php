@@ -58,6 +58,15 @@ class GuestOrder extends Model
         $query->where(fn ($q) => $q->where('dining_table_id', $table->id)->orWhere('ordered_table_id', $table->id));
     }
 
+    /** Where the order is served, as staff read it: "Meja 5", or "Take Away · Budi" for a take away order. */
+    public function place(): string
+    {
+        // Inside the model, $this->table is Eloquent's table name, not the relation.
+        $table = $this->getRelationValue('table');
+
+        return $table->takeaway ? 'Take Away · '.($this->customer_name ?: "#{$this->id}") : $table->label();
+    }
+
     public function outlet(): BelongsTo
     {
         return $this->belongsTo(Outlet::class);

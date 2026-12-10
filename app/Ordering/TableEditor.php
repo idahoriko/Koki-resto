@@ -108,7 +108,7 @@ class TableEditor
     /** @return Collection<int, DiningTable> the outlet's tables in use */
     public function tables(Outlet $outlet): Collection
     {
-        return DiningTable::where('outlet_id', $outlet->id)->where('active', true)->orderBy('floor_name')->orderBy('number')->get();
+        return DiningTable::seated()->where('outlet_id', $outlet->id)->where('active', true)->orderBy('floor_name')->orderBy('number')->get();
     }
 
     /** @return array{tables: int, seats: int} */
@@ -141,7 +141,7 @@ class TableEditor
     /** Table numbers are what guests, waiters and the cashier call a table: one per number, pending changes included. */
     private function numberFree(Outlet $outlet, int $number, ?DiningTable $except = null): void
     {
-        $taken = DiningTable::where('outlet_id', $outlet->id)->where('active', true)->where('number', $number)
+        $taken = DiningTable::seated()->where('outlet_id', $outlet->id)->where('active', true)->where('number', $number)
             ->when($except, fn ($q) => $q->whereKeyNot($except->id))->exists();
         $pending = Submission::where('outlet_id', $outlet->id)->where('type', SubmissionType::TableChange)
             ->whereIn('status', [SubmissionStatus::Pending, SubmissionStatus::Sending])->get()

@@ -155,6 +155,7 @@ Route::middleware(['auth'])->group(function () {
     Route::put('meja/{diningTable}', [DiningTableController::class, 'update'])->whereNumber('diningTable')->name('tables.update');
     Route::post('meja/{diningTable}/nonaktif', [DiningTableController::class, 'deactivate'])->whereNumber('diningTable')->name('tables.deactivate');
     Route::post('meja/{diningTable}/ganti-kode', [DiningTableController::class, 'regenerate'])->name('tables.regenerate');
+    Route::post('meja/{outlet}/take-away', [DiningTableController::class, 'takeaway'])->whereNumber('outlet')->name('tables.takeaway');
     Route::patch('meja/pesan-qr/{outlet}', [DiningTableController::class, 'ordering'])->name('tables.ordering');
     Route::patch('meja/tagihan/{outlet}', [DiningTableController::class, 'billing'])->name('tables.billing');
     Route::patch('meja/lokasi/{outlet}', [DiningTableController::class, 'location'])->name('tables.location');

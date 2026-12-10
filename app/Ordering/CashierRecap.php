@@ -101,7 +101,7 @@ class CashierRecap
 
                 return [
                     'key' => $bill ? "b{$bill->id}" : "t{$first->dining_table_id}",
-                    'table' => $first->table->label().($split ? " · {$bill->label()}" : ''),
+                    'table' => ($first->table->takeaway ? 'Take Away' : $first->table->label()).($split && ! $first->table->takeaway ? " · {$bill->label()}" : ''),
                     'since' => $first->decided_at->toIso8601String(),
                     'guest' => $group->pluck('order.customer_name')->filter()->unique()->implode(', ') ?: null,
                     'lines' => $items->all(),
@@ -133,7 +133,7 @@ class CashierRecap
             return [
                 'orders' => $mine->take($limit)->map(fn ($pair) => [
                     'id' => $pair[0]->id,
-                    'table' => $pair[0]->table->label(),
+                    'table' => $pair[0]->place(),
                     'time' => $pair[0]->decided_at->timezone($tz)->format('H.i'),
                     'guest' => $pair[0]->customer_name,
                     'by' => $names[$pair[1]->sortByDesc('cashier_entered_at')->first()?->cashier_entered_by] ?? null,
@@ -187,9 +187,9 @@ class CashierRecap
                 if ($now > $have) {
                     $line->cashier_entered_at = now();
                     $line->cashier_entered_by = $staff->id;
-                    $entered[$line->order->table->label()][] = ($now - $have)."× {$line->name}";
+                    $entered[$line->order->place()][] = ($now - $have)."× {$line->name}";
                 } elseif ($now < $have) {
-                    $removed[$line->order->table->label()][] = ($have - $now)."× {$line->name}";
+                    $removed[$line->order->place()][] = ($have - $now)."× {$line->name}";
                 }
                 $line->save();
             }

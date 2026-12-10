@@ -3,7 +3,7 @@ import { router } from '@inertiajs/vue3';
 import { reactive, ref } from 'vue';
 
 export type OccupiedBill = { id: number; label: string; guests: string[]; items: number; total: number; paid: boolean };
-export type Occupied = { id: number; table_id: number; table: string; since: string; bills: OccupiedBill[] };
+export type Occupied = { id: number; table_id: number; table: string; takeaway: boolean; since: string; bills: OccupiedBill[] };
 
 const props = defineProps<{
     tables: Occupied[];
@@ -63,7 +63,7 @@ const unlock = (t: Occupied) =>
         <article v-for="t in tables" :key="t.id" class="card occ">
             <header>
                 <b>{{ t.table }}</b>
-                <small>terisi sejak {{ t.since }}</small>
+                <small>{{ t.takeaway ? 'dipesan' : 'terisi sejak' }} {{ t.since }}</small>
             </header>
             <ul>
                 <li v-for="b in t.bills" :key="b.id" :class="{ paid: b.paid }">
@@ -108,7 +108,7 @@ const unlock = (t: Occupied) =>
 
             <p v-if="error[t.id]" class="err" role="alert">{{ error[t.id] }}</p>
             <div class="occ-actions">
-                <button type="button" class="occ-btn" @click="start(t, 'pindah')">Pindah meja</button>
+                <button v-if="!t.takeaway" type="button" class="occ-btn" @click="start(t, 'pindah')">Pindah meja</button>
                 <button v-if="managers.length" type="button" class="occ-btn" @click="start(t, 'buka')">Buka kunci</button>
             </div>
         </article>

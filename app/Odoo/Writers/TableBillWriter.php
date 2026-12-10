@@ -69,7 +69,7 @@ class TableBillWriter implements SubmissionWriter
             $found = $odoo->searchRead('pos.order', [['uuid', '=', $tableBill->odoo_order_uuid]], $fields, 1, $ctx)[0] ?? null;
             // Paid in the cashier already: what comes out of the kitchen now starts a new order for this bill.
             $bill = ($found['state'] ?? null) === 'draft' ? $found : null;
-        } elseif (! $tableBill || $tableBill->number === 1) {
+        } elseif ($table && (! $tableBill || $tableBill->number === 1)) {
             $domain = [['table_id', '=', $table], ['state', '=', 'draft'], ['config_id', '=', $config]];
             if ($others) {
                 $domain[] = ['uuid', 'not in', $others];
@@ -77,7 +77,8 @@ class TableBillWriter implements SubmissionWriter
             $bill = $odoo->searchRead('pos.order', $domain, $fields, 1, $ctx)[0] ?? null;
         }
         $uuid = $bill['uuid'] ?? (string) Str::uuid();
-        $withTable = $others === [];
+        // Take away has no table in Odoo: each order its own bill, found again by its uuid.
+        $withTable = $table && $others === [];
 
         $kept = $bill ? $odoo->searchRead('pos.order.line', [['order_id', '=', (int) $bill['id']]], ['uuid', 'price_subtotal', 'price_subtotal_incl'], 0, $ctx) : [];
         $kept = array_filter($kept, fn ($l) => ! $send->contains('uuid', $l['uuid'] ?? null));
@@ -101,7 +102,7 @@ class TableBillWriter implements SubmissionWriter
             ]],
             'context' => $ctx,
         ]);
-        if (! $withTable && ! $bill) {
+        if ($table && ! $withTable && ! $bill) {
             $created = $odoo->searchRead('pos.order', [['uuid', '=', $uuid]], ['id'], 1, $ctx)[0] ?? null;
             if ($created) {
                 $odoo->call('pos.order', 'write', [(int) $created['id']], ['vals' => ['table_id' => $table], 'context' => $ctx]);

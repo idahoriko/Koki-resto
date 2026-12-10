@@ -59,7 +59,7 @@ class KitchenDisplayController extends Controller
                 ->orderBy('decided_at')->orderBy('id')->limit(60)->get()
                 ->map(fn (GuestOrder $o) => [
                     'id' => $o->id,
-                    'table' => $o->table->label(),
+                    'table' => $o->place(),
                     'confirmed_at' => $o->decided_at->toIso8601String(),
                     'time' => $o->decided_at->timezone($tz)->format('H.i'),
                     'confirmed_by' => $o->decidedBy?->name,
@@ -79,7 +79,7 @@ class KitchenDisplayController extends Controller
                 ->take(30)->values()
                 ->map(fn (GuestOrder $o) => [
                     'id' => $o->id,
-                    'table' => $o->table->label(),
+                    'table' => $o->place(),
                     'time' => $o->lines->max('prepared_at')->timezone($tz)->format('H.i'),
                     'lines' => $o->lines->map(fn (GuestOrderLine $l) => ['id' => $l->id, 'name' => $l->name, 'qty' => $l->qty]),
                     'billed' => $o->lines->every(fn (GuestOrderLine $l) => $l->billed_at !== null),
@@ -116,7 +116,7 @@ class KitchenDisplayController extends Controller
                     'client_ref' => (string) Str::uuid(),
                     'payload' => [
                         'guest_order_id' => $group->first()->guest_order_id,
-                        'table' => $group->first()->order->table->label(),
+                        'table' => $group->first()->order->place(),
                         'summary' => $group->map(fn (GuestOrderLine $l) => "{$l->qty}× {$l->name}")->implode(', '),
                         'line_ids' => $group->modelKeys(),
                     ],
@@ -157,7 +157,7 @@ class KitchenDisplayController extends Controller
                 ->update(['sold_out_until' => now(config('app.display_timezone'))->endOfDay()->utc()]);
         }
 
-        return back()->with('notice', "{$line->order->table->label()}: {$data['qty']}× {$line->name} dibatalkan ({$data['reason']})."
+        return back()->with('notice', "{$line->order->place()}: {$data['qty']}× {$line->name} dibatalkan ({$data['reason']})."
             .(($data['sold_out'] ?? false) ? ' Ditandai habis hari ini.' : ''));
     }
 
@@ -211,7 +211,7 @@ class KitchenDisplayController extends Controller
     /** "Meja 5: 2× Sirloin Wagyu, 1× Teh keluar." per table. */
     private static function summary(Collection $lines, string $what): string
     {
-        return $lines->groupBy(fn (GuestOrderLine $l) => $l->order->table->label())
+        return $lines->groupBy(fn (GuestOrderLine $l) => $l->order->place())
             ->map(fn ($group, $table) => "{$table}: ".$group->map(fn (GuestOrderLine $l) => "{$l->qty}× {$l->name}")->implode(', ')." {$what}.")
             ->implode(' ');
     }

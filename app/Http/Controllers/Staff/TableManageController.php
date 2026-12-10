@@ -81,6 +81,6 @@ class TableManageController extends Controller
     /** A table in use at the device's outlet: another outlet's, or another tenant's, is not found. */
     private function find(Outlet $outlet, int $id): DiningTable
     {
-        return DiningTable::where('outlet_id', $outlet->id)->where('active', true)->findOrFail($id);
+        return DiningTable::seated()->where('outlet_id', $outlet->id)->where('active', true)->findOrFail($id);
     }
 }

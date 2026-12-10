@@ -117,6 +117,6 @@ class DecideGuestOrder
         };
         $who = $order->decidedBy?->name;
 
-        return "Pesanan {$order->table->label()} sudah {$what}".($who ? " oleh {$who}" : '').'.';
+        return "Pesanan {$order->place()} sudah {$what}".($who ? " oleh {$who}" : '').'.';
     }
 }

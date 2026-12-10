@@ -47,7 +47,11 @@ class TableOccupancy
     public function assign(GuestOrder $order, string|int|null $choice): TableBill
     {
         // One open session per table, also when two waiters confirm at once.
-        DiningTable::whereKey($order->dining_table_id)->lockForUpdate()->first();
+        $table = DiningTable::whereKey($order->dining_table_id)->lockForUpdate()->first();
+        if ($table?->takeaway) {
+            // Take away: every order is a bill of its own, open until the cashier marks it paid.
+            return $this->newBill(TableSession::create(['outlet_id' => $order->outlet_id, 'dining_table_id' => $table->id, 'opened_at' => now()]));
+        }
         $session = TableSession::where('dining_table_id', $order->dining_table_id)->open()->lockForUpdate()->latest('id')->first();
         if (! $session) {
             $session = TableSession::create(['outlet_id' => $order->outlet_id, 'dining_table_id' => $order->dining_table_id, 'opened_at' => now()]);
@@ -103,7 +107,10 @@ class TableOccupancy
                 throw ValidationException::withMessages(['session' => 'Meja itu sudah tidak terisi. Muat ulang layar.']);
             }
             $target = DiningTable::whereKey($target->id)->lockForUpdate()->firstOrFail();
-            if ($target->id === $session->dining_table_id || $target->outlet_id !== $session->outlet_id || ! $target->active) {
+            if ($session->table->takeaway) {
+                throw ValidationException::withMessages(['session' => 'Pesanan take away tidak punya meja untuk dipindah.']);
+            }
+            if ($target->id === $session->dining_table_id || $target->outlet_id !== $session->outlet_id || ! $target->active || $target->takeaway) {
                 throw ValidationException::withMessages(['table' => 'Pilih meja lain yang aktif di outlet ini.']);
             }
             if (TableSession::where('dining_table_id', $target->id)->open()->exists()) {
@@ -195,6 +202,7 @@ class TableOccupancy
                 'id' => $s->id,
                 'table_id' => $s->dining_table_id,
                 'table' => $s->table->label(),
+                'takeaway' => $s->table->takeaway,
                 'since' => $s->opened_at->timezone($tz)->format('H.i'),
                 'bills' => $s->bills->map(function (TableBill $b) {
                     $orders = $b->orders->where('status', GuestOrder::CONFIRMED);
@@ -217,7 +225,7 @@ class TableOccupancy
     {
         $taken = TableSession::where('outlet_id', $outlet->id)->open()->pluck('dining_table_id');
 
-        return DiningTable::where('outlet_id', $outlet->id)->where('active', true)->whereNotIn('id', $taken)->orderBy('number')->get();
+        return DiningTable::seated()->where('outlet_id', $outlet->id)->where('active', true)->whereNotIn('id', $taken)->orderBy('number')->get();
     }
 
     private function newBill(TableSession $session): TableBill

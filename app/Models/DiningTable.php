@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use App\Tenancy\BelongsToTenant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A table of an outlet, copied from Odoo (restaurant.table, SyncMenu). The QR sticker on it opens /m/{qr_code};
+ * A table of an outlet, copied from Odoo (restaurant.table, SyncMenu), or the outlet's take away QR at the cashier
+ * (takeaway: app only, no Odoo table; each order its own bill). The QR sticker on it opens /m/{qr_code};
  * that code is the only thing a guest's phone sends, so it is random, unique across tenants, and replaced (never
  * reused) when a sticker must stop working.
  */
@@ -20,7 +22,7 @@ class DiningTable extends Model
     private const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
     protected $fillable = [
-        'tenant_id', 'outlet_id', 'odoo_table_id', 'odoo_floor_id', 'floor_name', 'number', 'seats', 'qr_code', 'active', 'synced_at',
+        'tenant_id', 'outlet_id', 'odoo_table_id', 'odoo_floor_id', 'floor_name', 'number', 'takeaway', 'seats', 'qr_code', 'active', 'synced_at',
     ];
 
     protected function casts(): array
@@ -29,6 +31,7 @@ class DiningTable extends Model
             'odoo_table_id' => 'integer',
             'odoo_floor_id' => 'integer',
             'number' => 'integer',
+            'takeaway' => 'boolean',
             'seats' => 'integer',
             'active' => 'boolean',
             'synced_at' => 'datetime',
@@ -42,7 +45,20 @@ class DiningTable extends Model
 
     public function label(): string
     {
-        return "Meja {$this->number}";
+        return $this->takeaway ? 'Take Away' : "Meja {$this->number}";
+    }
+
+    /** Tables guests sit at, without the outlet's take away QR. */
+    public function scopeSeated(Builder $query): void
+    {
+        $query->where('takeaway', false);
+    }
+
+    /** The outlet's take away QR at the cashier, made when back office first asks for it. */
+    public static function takeawayFor(Outlet $outlet): self
+    {
+        return static::firstOrCreate(['outlet_id' => $outlet->id, 'takeaway' => true],
+            ['number' => 0, 'seats' => 0, 'floor_name' => 'Kasir', 'qr_code' => static::newQrCode(), 'active' => true]);
     }
 
     public function qrUrl(): string

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\DiningTable;
 use App\Models\TableBill;
 use App\Models\TableSession;
 use App\Ordering\DecideGuestOrder;
@@ -51,4 +52,10 @@ it('cannot move its own guests to another tenant\'s table', function () {
     $this->withCookie(config('staff.device_cookie'), $this->tokenA)->post("/staf/meja-terisi/{$session->id}/pindah", ['table_id' => $this->tableB2->id])
         ->assertSessionHasErrors('table_id');
     expect($session->fresh()->closed_at)->toBeNull();
+});
+
+it('cannot make a take away QR for another tenant\'s outlet', function () {
+    $this->actingAs($this->a['user'])->post("/meja/{$this->b['outlet']->id}/take-away")->assertNotFound();
+
+    expect(DiningTable::withoutTenancy()->where('takeaway', true)->count())->toBe(0);
 });

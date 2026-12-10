@@ -137,7 +137,7 @@ class CancelGuestOrder
                     'line_id' => $line->id,
                     'qty' => $qty,
                     'reason' => $reason,
-                    'table' => $line->order->table->label(),
+                    'table' => $line->order->place(),
                     'summary' => "{$qty}× {$line->name}",
                     'requested_by' => $staff->name,
                     'approved_by' => $manager->name,

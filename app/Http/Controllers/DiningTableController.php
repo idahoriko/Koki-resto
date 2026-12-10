@@ -45,6 +45,7 @@ class DiningTableController extends Controller
                     'floor_name' => $t->floor_name,
                     'seats' => $t->seats,
                     'active' => $t->active,
+                    'takeaway' => $t->takeaway,
                     'qr_url' => $t->qrUrl(),
                 ]) : [],
             'lastSync' => MenuController::lastSync($tenant),
@@ -98,6 +99,21 @@ class DiningTableController extends Controller
      * Whether guests may order from the QR at this outlet. Off by default: an order waits for staff to confirm it
      * with the guest, so the outlet opens it once someone watches incoming orders. When off, the QR shows the menu.
      */
+    /**
+     * The outlet's take away QR, put at the cashier: guests (or the cashier) order from it like from a table, each
+     * order its own bill. Made once; asking again keeps the same code.
+     */
+    public function takeaway(Outlet $outlet): RedirectResponse
+    {
+        Gate::authorize('manage-menu');
+        $table = DiningTable::takeawayFor($outlet);
+        if (! $table->active) {
+            $table->forceFill(['active' => true])->save();
+        }
+
+        return back()->with('notice', "QR Take Away {$outlet->name} siap. Cetak lalu taruh di kasir.");
+    }
+
     public function ordering(Request $request, Outlet $outlet): RedirectResponse
     {
         Gate::authorize('manage-menu');
@@ -168,7 +184,8 @@ class DiningTableController extends Controller
     /** A table on the floor plan; one taken out of it (or gone from Odoo) is only listed. */
     private function inUse(DiningTable $table): DiningTable
     {
-        abort_unless($table->active, 404);
+        // The take away QR is the app's own: no number, seats, or place in the Odoo floor plan.
+        abort_unless($table->active && ! $table->takeaway, 404);
 
         return $table;
     }

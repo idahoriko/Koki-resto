@@ -9,7 +9,7 @@ import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, reactive, ref, watch } from 'vue';
 
-type Table = { id: number; label: string; number: number; floor_name: string; seats: number; active: boolean; qr_url: string };
+type Table = { id: number; label: string; number: number; floor_name: string; seats: number; active: boolean; takeaway: boolean; qr_url: string };
 type Change = { id: string; title: string; who: string | null; at: string; status: { key: string; label: string } };
 
 const props = defineProps<{
@@ -38,6 +38,10 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Meja & QR', href: '/meja' }];
 const page = usePage<SharedData>();
 const notice = computed(() => page.props.flash?.notice);
 const active = computed(() => props.tables.filter((t) => t.active).length);
+const hasTakeaway = computed(() => props.tables.some((t) => t.takeaway && t.active));
+const makeTakeaway = () => {
+    if (props.outlet) router.post(route('tables.takeaway', props.outlet.id), {}, { preserveScroll: true });
+};
 
 const pickOutlet = (e: Event) => router.get('/meja', { outlet: (e.target as HTMLSelectElement).value }, { preserveScroll: true });
 const toggleBilling = () => {
@@ -250,7 +254,10 @@ const regenerate = (t: Table) => {
 
             <div v-if="outlet" class="flex flex-wrap items-center justify-between gap-3">
                 <p class="font-medium">{{ totals.tables }} meja · {{ totals.seats }} kursi</p>
-                <Button v-if="canManage && ready && !add.open" :disabled="busy" @click="openAdd">Tambah meja</Button>
+                <div class="flex flex-wrap gap-2">
+                    <Button v-if="canManage && !hasTakeaway" variant="outline" @click="makeTakeaway">Buat QR Take Away</Button>
+                    <Button v-if="canManage && ready && !add.open" :disabled="busy" @click="openAdd">Tambah meja</Button>
+                </div>
             </div>
             <form v-if="add.open" class="grid gap-3 rounded-xl border p-4" @submit.prevent="sendAdd">
                 <p class="font-medium">Meja baru di {{ outlet?.name }}</p>
@@ -300,7 +307,10 @@ const regenerate = (t: Table) => {
                     <div v-else class="flex flex-wrap items-center gap-3">
                         <div class="min-w-0 flex-1">
                             <p class="font-medium">{{ t.label }}</p>
-                            <p class="text-sm text-muted-foreground">
+                            <p v-if="t.takeaway" class="text-sm text-muted-foreground">
+                                Taruh di kasir. Setiap pesanan punya tagihan sendiri, harga sama dengan menu outlet.
+                            </p>
+                            <p v-else class="text-sm text-muted-foreground">
                                 {{ t.floor_name }} · {{ t.seats }} kursi
                                 <template v-if="!t.active"> · tidak dipakai (hilang dari Odoo), QR tidak berlaku</template>
                             </p>
@@ -310,7 +320,9 @@ const regenerate = (t: Table) => {
                                 <a :href="t.qr_url" target="_blank" rel="noopener">Lihat menu</a>
                             </Button>
                             <Button v-if="canManage" variant="outline" size="sm" @click="regenerate(t)">Ganti kode</Button>
-                            <Button v-if="canManage && ready" variant="outline" size="sm" :disabled="busy" @click="edit(t)">Ubah</Button>
+                            <Button v-if="canManage && ready && !t.takeaway" variant="outline" size="sm" :disabled="busy" @click="edit(t)"
+                                >Ubah</Button
+                            >
                         </template>
                     </div>
                 </li>

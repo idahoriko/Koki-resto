@@ -477,7 +477,7 @@ class SyncMenu
         }
 
         $now = now();
-        $known = DiningTable::where('outlet_id', $outlet->id)->get()->keyBy('odoo_table_id');
+        $known = DiningTable::seated()->where('outlet_id', $outlet->id)->get()->keyBy('odoo_table_id');
         DB::transaction(function () use ($outlet, $floors, $rows, $known, $now) {
             foreach ($rows as $row) {
                 $floor = $floors[self::id($row['floor_id'])];
@@ -489,7 +489,7 @@ class SyncMenu
                     'seats' => (int) ($row['seats'] ?? 1), 'active' => true, 'synced_at' => $now,
                 ])->save();
             }
-            DiningTable::where('outlet_id', $outlet->id)->where('active', true)
+            DiningTable::seated()->where('outlet_id', $outlet->id)->where('active', true)
                 ->whereNotIn('odoo_table_id', array_map(fn ($r) => (int) $r['id'], $rows))->update(['active' => false]);
         });
 

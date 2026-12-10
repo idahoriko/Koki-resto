@@ -42,7 +42,7 @@ class GuestOrderController extends Controller
         $occupied = function () use ($occupancy, $device) {
             static $tables;
 
-            return $tables ??= collect($occupancy->tables($device->outlet))->keyBy('table_id')->all();
+            return $tables ??= $occupancy->tables($device->outlet);
         };
 
         $menu = MenuItem::where('outlet_id', $device->outlet_id)->where('active', true)->orderBy('sequence')->orderBy('id')->get()->groupBy('menu_category_id');
@@ -62,7 +62,7 @@ class GuestOrderController extends Controller
             'managers' => StaffMember::where('outlet_id', $device->outlet_id)->where('role', CancelGuestOrder::MANAGER_ROLE)
                 ->where('active', true)->orderBy('name')->get(['id', 'name']),
             // Tables in use: their bills, which the waiter can move, and the cashier marks paid.
-            'occupied' => fn () => array_values($occupied()),
+            'occupied' => fn () => $occupied(),
             'freeTables' => fn () => $occupancy->freeTables($device->outlet)->map(fn ($t) => ['id' => $t->id, 'label' => $t->label()])->values(),
             'waiting' => fn () => GuestOrder::with(['lines', 'table', 'customer' => fn ($q) => $q->withCount(['orders' => fn ($o) => $o->where('status', GuestOrder::CONFIRMED)])])
                 ->where('outlet_id', $device->outlet_id)->where('status', GuestOrder::WAITING)
@@ -72,13 +72,13 @@ class GuestOrderController extends Controller
                     'revision' => $o->revision,
                     // The guest changed the order from their phone since sending it.
                     'revised' => $o->revised_at !== null,
-                    'table' => $o->table->label(),
+                    'table' => $o->place(),
                     'placed_at' => $o->created_at->toIso8601String(),
                     'time' => $o->created_at->timezone($tz)->format('H.i'),
                     'total' => Money::clean($o->total),
                     'customer' => self::customer($o),
                     // The table is in use: the order joins one of its unpaid bills, or the waiter splits it off.
-                    'bills' => collect($occupied()[$o->dining_table_id]['bills'] ?? [])->where('paid', false)->values(),
+                    'bills' => $o->table->takeaway ? [] : collect(collect($occupied())->firstWhere('table_id', $o->dining_table_id)['bills'] ?? [])->where('paid', false)->values(),
                     'lines' => $o->lines->map(fn (GuestOrderLine $l) => [
                         'id' => $l->id,
                         'name' => $l->name,
@@ -94,7 +94,7 @@ class GuestOrderController extends Controller
                 ->latest('decided_at')->limit(30)->get()
                 ->map(fn (GuestOrder $o) => [
                     'id' => $o->id,
-                    'table' => $o->table->label(),
+                    'table' => $o->place(),
                     'status' => $o->status,
                     'decided_by' => $o->decidedBy?->name,
                     'time' => $o->decided_at->timezone($tz)->format('H.i'),
@@ -161,7 +161,7 @@ class GuestOrderController extends Controller
             $profile->handle($guestOrder->customer, $request->attributes->get('staff'), $data['customer']);
         }
 
-        return redirect()->route('staf.orders.index')->with('notice', $already ?? "Pesanan {$guestOrder->table->label()} dikonfirmasi.");
+        return redirect()->route('staf.orders.index')->with('notice', $already ?? "Pesanan {$guestOrder->place()} dikonfirmasi.");
     }
 
     public function reject(Request $request, int $order, DecideGuestOrder $decide): RedirectResponse
@@ -174,7 +174,7 @@ class GuestOrderController extends Controller
 
         $already = $decide->reject($guestOrder, $request->attributes->get('staff'), $data['reason']);
 
-        return redirect()->route('staf.orders.index')->with('notice', $already ?? "Pesanan {$guestOrder->table->label()} ditolak.");
+        return redirect()->route('staf.orders.index')->with('notice', $already ?? "Pesanan {$guestOrder->place()} ditolak.");
     }
 
     /** Staff complete or correct the guest's details later, from the list of decided orders. */
@@ -254,7 +254,7 @@ class GuestOrderController extends Controller
         $why = $cancel->atCashier($guestLine, $request->attributes->get('staff'), $manager, (int) $data['qty'], $data['reason']);
 
         return back()->with('notice', $why
-            ?? "{$guestLine->order->table->label()}: {$data['qty']}× {$guestLine->name} dibatalkan dari tagihan, disetujui {$manager->name}.");
+            ?? "{$guestLine->order->place()}: {$data['qty']}× {$guestLine->name} dibatalkan dari tagihan, disetujui {$manager->name}.");
     }
 
     /** Sold out until the outlet closes today (local time); the next day the dish is back by itself. */
