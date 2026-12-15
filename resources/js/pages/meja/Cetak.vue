@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import QRCode from 'qrcode';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 type Table = { id: number; label: string; floor_name: string; qr_url: string };
 
@@ -25,6 +25,14 @@ onMounted(async () => {
     }
 });
 const print = () => window.print();
+
+// Six cards per A4 sheet (2 x 3): each sheet is its own block so the printer breaks the page between sheets.
+const PER_SHEET = 6;
+const sheets = computed(() => {
+    const out: Table[][] = [];
+    for (let i = 0; i < props.tables.length; i += PER_SHEET) out.push(props.tables.slice(i, i + PER_SHEET));
+    return out;
+});
 </script>
 
 <template>
@@ -32,14 +40,14 @@ const print = () => window.print();
     <div class="sheet-page">
         <div class="toolbar no-print">
             <Link :href="back.href">← {{ back.label }}</Link>
-            <span>{{ tables.length }} meja · {{ outlet?.name }}</span>
+            <span>{{ tables.length }} QR · {{ outlet?.name }} · {{ sheets.length }} lembar A4 (6 per lembar)</span>
             <button type="button" class="print" @click="print">Cetak</button>
         </div>
 
         <p v-if="!tables.length" class="no-print empty">Belum ada meja aktif untuk dicetak.</p>
 
-        <div class="cards">
-            <article v-for="t in tables" :key="t.id" class="card">
+        <div v-for="(sheet, i) in sheets" :key="i" class="cards">
+            <article v-for="t in sheet" :key="t.id" class="card">
                 <p class="brand">{{ outlet?.brand ?? outlet?.name }}</p>
                 <img v-if="images[t.id]" :src="images[t.id]" :alt="`QR ${t.label}`" class="qr" />
                 <div v-else class="qr" />
@@ -84,15 +92,19 @@ const print = () => window.print();
 .cards {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 8mm;
+    gap: 5mm;
     max-width: 190mm;
-    margin: 0 auto;
+    margin: 0 auto 5mm;
 }
 .card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     background: #fff;
     border: 1px dashed #c9bfb7;
     border-radius: 6mm;
-    padding: 7mm 6mm 6mm;
+    padding: 4mm;
     text-align: center;
     break-inside: avoid;
 }
@@ -104,16 +116,18 @@ const print = () => window.print();
 }
 .qr {
     display: block;
-    width: 55mm;
-    height: 55mm;
-    margin: 4mm auto;
+    width: 48mm;
+    height: 48mm;
+    margin: 2mm auto;
 }
 .label {
-    font-size: 26px;
+    font-size: 24px;
     font-weight: 800;
+    line-height: 1.2;
 }
 .hint {
     font-size: 14px;
+    line-height: 1.3;
 }
 .outlet {
     margin-top: 2mm;
@@ -137,8 +151,19 @@ const print = () => window.print();
         background: #fff;
         padding: 0;
     }
+    /* A4 minus margins = 190 x 277 mm: three rows of 88 mm with two 5 mm gaps (274 mm, a little to spare). */
     .cards {
         grid-template-columns: repeat(2, 1fr);
+        grid-template-rows: repeat(3, 88mm);
+        margin: 0;
+        break-after: page;
+    }
+    .cards:last-child {
+        break-after: auto;
+    }
+    .card {
+        height: 88mm;
+        overflow: hidden;
     }
 }
 </style>
