@@ -6,7 +6,7 @@ import { computed } from 'vue';
 type Staff = { id: number; name: string; role: string | null };
 
 const props = defineProps<{
-    device: { name: string; kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar' | 'barista' | 'pastry' | 'cashier'; outlet: string };
+    device: { name: string; kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar' | 'barista' | 'pastry' | 'cashier' | 'pass'; outlet: string };
     staff: Staff[];
 }>();
 

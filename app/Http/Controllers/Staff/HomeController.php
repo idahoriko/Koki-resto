@@ -9,6 +9,7 @@ use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\Submission;
 use App\Ordering\CashierRecap;
+use App\Ordering\ServeDishes;
 use App\Staff\SubmissionSummary;
 use App\Submissions\SubmissionType;
 use Illuminate\Http\Request;
@@ -34,6 +35,11 @@ class HomeController extends Controller
                 'open' => (bool) $device->outlet->qr_ordering,
                 'waiting' => GuestOrder::where('outlet_id', $device->outlet_id)->where('status', GuestOrder::WAITING)->count(),
             ],
+            // Dishes out of the kitchen and bar waiting for a waiter to take them to the table.
+            'ready' => [
+                'open' => (bool) $device->outlet->qr_ordering,
+                'dishes' => (int) ServeDishes::waiting($device->outlet)->sum('qty'),
+            ],
             // While the outlet's cashier copies QR orders by hand (or still has some to copy): the cashier's recap.
             'cashier' => (function () use ($device, $recap) {
                 $tables = $recap->waitingTables($device->outlet);
@@ -47,7 +53,7 @@ class HomeController extends Controller
                 ->map(fn ($s) => ['key' => $s, 'label' => MenuCategory::STATION_LABELS[$s]])->values(),
             'recent' => Submission::with('staffMember:id,name')
                 ->where('outlet_id', $device->outlet_id)
-                // Table bills follow every dish out of the kitchen; they show on the kitchen screen, not here.
+                // Table bills follow every dish served; they show on the Siap saji screen, not here.
                 ->whereNotIn('type', [SubmissionType::TableBill, SubmissionType::TableBillVoid, SubmissionType::TableMove])
                 ->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay()->utc())
                 ->latest()

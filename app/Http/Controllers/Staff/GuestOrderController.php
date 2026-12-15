@@ -13,6 +13,7 @@ use App\Models\MenuItem;
 use App\Models\StaffMember;
 use App\Ordering\CancelGuestOrder;
 use App\Ordering\DecideGuestOrder;
+use App\Ordering\ServeDishes;
 use App\Ordering\TableOccupancy;
 use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
@@ -61,6 +62,8 @@ class GuestOrderController extends Controller
             // Whose PIN approves cancelling a dish already on the bill.
             'managers' => StaffMember::where('outlet_id', $device->outlet_id)->where('role', CancelGuestOrder::MANAGER_ROLE)
                 ->where('active', true)->orderBy('name')->get(['id', 'name']),
+            // Portions out of the kitchen and bar not served yet, for the link to Siap saji.
+            'readyCount' => fn () => (int) ServeDishes::waiting($device->outlet)->sum('qty'),
             // Tables in use: their bills, which the waiter can move, and the cashier marks paid.
             'occupied' => fn () => $occupied(),
             'freeTables' => fn () => $occupancy->freeTables($device->outlet)->map(fn ($t) => ['id' => $t->id, 'label' => $t->label()])->values(),
@@ -108,8 +111,9 @@ class GuestOrderController extends Controller
                     'billed' => $o->status === GuestOrder::CONFIRMED ? $o->lines->each->setRelation('order', $o)->filter(fn (GuestOrderLine $l) => $l->onBill())
                         ->map(fn (GuestOrderLine $l) => ['id' => $l->id, 'name' => $l->name, 'qty' => $l->qty])->values() : [],
                     'kitchen_cancelled' => $o->cancellations->where('stage', 'dapur')->map(fn ($c) => "{$c->qty}× {$c->name}: {$c->reason}")->values(),
-                    // How many dishes the kitchen and bar marked out, for the waiter taking them to the table.
+                    // How many dishes the kitchen and bar marked out, and waiters took to the table.
                     'out' => $o->lines->whereNotNull('prepared_at')->count(),
+                    'served' => $o->lines->whereNotNull('served_at')->count(),
                     'dishes' => $o->lines->whereNull('cancelled_at')->count(),
                 ]),
             // Dishes the waiter can add when confirming, priced as on the guest's menu.

@@ -28,9 +28,9 @@ class TableBillWriter implements SubmissionWriter
     public function write(Submission $submission, OdooGateway $odoo): OdooResult
     {
         $lines = GuestOrderLine::with(['order.table', 'order.outlet', 'order.bill'])
-            ->where('bill_submission_id', $submission->id)->whereNotNull('prepared_at')->whereNull('billed_at')->get();
+            ->where('bill_submission_id', $submission->id)->whereNotNull('served_at')->whereNull('billed_at')->get();
         if ($lines->isEmpty()) {
-            // Put back on the kitchen screen before it was sent, or already on the bill.
+            // Put back on the Siap saji screen before it was sent, or already on the bill.
             return new OdooResult('pos.order', (int) GuestOrderLine::where('bill_submission_id', $submission->id)->max('odoo_order_id'), null);
         }
 

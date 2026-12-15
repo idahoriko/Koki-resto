@@ -19,9 +19,10 @@ use Illuminate\Support\Str;
  * - the guest cancels the whole order while it waits for the service station (it has not reached the kitchen);
  * - the service station's refusal of a waiting order is recorded too (DecideGuestOrder);
  * - once confirmed, only the kitchen or bar (staff roles in KITCHEN_ROLES) cancels portions of a dish not out yet;
- * - once on the table's bill, staff cancel portions with the PIN of the outlet's manager (role lead): a table bill
- *   void (Submission table_bill_void) removes them from the Odoo bill and leaves a note there. For an order billed by
- *   hand (GuestOrder::manual_bill) nothing goes to Odoo: the cashier's recap asks the cashier to remove them.
+ * - once out of the kitchen or on the table's bill, staff cancel portions with the PIN of the outlet's manager (role
+ *   lead): a table bill void (Submission table_bill_void) removes them from the Odoo bill and leaves a note there. For
+ *   an order billed by hand (GuestOrder::manual_bill) nothing goes to Odoo: the cashier's recap asks the cashier to
+ *   remove them. A dish out but not served yet is on no bill: only the app's record changes.
  * Rows are locked so a cancellation never races a confirmation or a dish marked out.
  */
 class CancelGuestOrder
@@ -119,7 +120,8 @@ class CancelGuestOrder
                 return "Paling banyak {$line->qty} porsi {$line->name} yang bisa dibatalkan.";
             }
 
-            if ($line->order->manual_bill) {
+            // Billed by hand, or not on the Odoo bill yet (out of the kitchen, not served): nothing to remove in Odoo.
+            if ($line->order->manual_bill || $line->billed_at === null) {
                 $this->record($line, 'kasir', $qty, $reason, $staff, $manager);
                 $this->lower($line, $qty);
 

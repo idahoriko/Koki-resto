@@ -44,6 +44,8 @@ function markOut($test, array $names): Submission
 {
     $ids = GuestOrderLine::withoutTenancy()->whereIn('name', $names)->pluck('id')->all();
     $test->withCookie(config('staff.device_cookie'), $test->token)->post('/staf/layar/dapur/keluar', ['line_ids' => $ids]);
+    // The table bill follows once a waiter serves the dishes (Siap saji).
+    $test->withCookie(config('staff.device_cookie'), $test->token)->post('/staf/siap-saji/antar', ['line_ids' => $ids]);
 
     return Submission::withoutTenancy()->latest('created_at')->firstOrFail();
 }
@@ -58,7 +60,7 @@ function billLine(string $name): GuestOrderLine
     return GuestOrderLine::withoutTenancy()->where('name', $name)->sole();
 }
 
-it('queues the dishes marked out as a table bill, sent after a short wait', function () {
+it('queues the dishes served as a table bill, sent after a short wait', function () {
     $bill = markOut($this, ['Sirloin Wagyu']);
 
     expect($bill->type->value)->toBe('table_bill')
@@ -153,14 +155,14 @@ it('shows a table bill that keeps failing in the back office, ready to send agai
         ->assertInertia(fn ($page) => $page->where('attention.0.kind', 'failed')->where('attention.0.title', 'Tagihan Meja 5 · 2× Sirloin Wagyu'));
 });
 
-it('puts a dish back before its bill is sent and cancels the bill', function () {
+it('puts a dish back on Siap saji before its bill is sent and cancels the bill', function () {
     $bill = markOut($this, ['Sirloin Wagyu']);
 
     $this->withCookie(config('staff.device_cookie'), $this->token)
-        ->post('/staf/layar/dapur/kembalikan', ['line_ids' => [billLine('Sirloin Wagyu')->id]])
-        ->assertSessionHas('notice', 'Meja 5: 2× Sirloin Wagyu kembali ke antrian.');
+        ->post('/staf/siap-saji/kembalikan', ['line_ids' => [billLine('Sirloin Wagyu')->id]])
+        ->assertSessionHas('notice', 'Meja 5: 2× Sirloin Wagyu kembali ke Siap saji.');
 
-    expect(billLine('Sirloin Wagyu'))->prepared_at->toBeNull()->bill_submission_id->toBeNull()
+    expect(billLine('Sirloin Wagyu'))->served_at->toBeNull()->bill_submission_id->toBeNull()
         ->and(Submission::withoutTenancy()->find($bill->id)->status)->toBe(SubmissionStatus::Rejected);
     sendBill($bill);
     expect($this->odoo->records['pos.order'] ?? [])->toBeEmpty();
@@ -170,21 +172,22 @@ it('keeps a dish on the bill once it is there', function () {
     sendBill(markOut($this, ['Sirloin Wagyu']));
 
     $this->withCookie(config('staff.device_cookie'), $this->token)
-        ->post('/staf/layar/dapur/kembalikan', ['line_ids' => [billLine('Sirloin Wagyu')->id]])
-        ->assertSessionHas('notice', 'Menu itu sudah masuk tagihan kasir. Hapus dari tagihan di kasir bila perlu.');
+        ->post('/staf/siap-saji/kembalikan', ['line_ids' => [billLine('Sirloin Wagyu')->id]])
+        ->assertSessionHas('notice', 'Menu itu sudah masuk kasir. Hapus dari tagihan di kasir bila perlu.');
 
-    expect(billLine('Sirloin Wagyu')->prepared_at)->not->toBeNull();
-    $this->withCookie(config('staff.device_cookie'), $this->token)->get('/staf/layar/dapur')
-        ->assertInertia(fn ($page) => $page->where('done.0.billed', true));
+    expect(billLine('Sirloin Wagyu')->served_at)->not->toBeNull();
+    $this->withCookie(config('staff.device_cookie'), $this->token)->get('/staf/siap-saji')
+        ->assertInertia(fn ($page) => $page->where('done.0.locked', 'Masuk tagihan'));
 });
 
-it('keeps dishes out without a bill at an outlet without an Odoo restaurant cashier', function () {
+it('serves dishes without a bill at an outlet without an Odoo restaurant cashier', function () {
     $this->t['outlet']->forceFill(['odoo_pos_config_id' => null])->save();
 
     $this->withCookie(config('staff.device_cookie'), $this->token)->post('/staf/layar/dapur/keluar', ['line_ids' => [billLine('Sirloin Wagyu')->id]]);
+    $this->withCookie(config('staff.device_cookie'), $this->token)->post('/staf/siap-saji/antar', ['line_ids' => [billLine('Sirloin Wagyu')->id]]);
 
     expect(Submission::withoutTenancy()->count())->toBe(0)
-        ->and(billLine('Sirloin Wagyu')->prepared_at)->not->toBeNull();
+        ->and(billLine('Sirloin Wagyu')->served_at)->not->toBeNull();
     Queue::assertNothingPushed();
 });
 

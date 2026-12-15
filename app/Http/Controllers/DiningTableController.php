@@ -151,7 +151,7 @@ class DiningTableController extends Controller
         $outlet->forceFill(['bills_to_odoo' => (bool) $on])->save();
 
         return back()->with('notice', $on
-            ? "Menu yang keluar dari dapur dan bar di {$outlet->name} sekarang masuk tagihan kasir Odoo."
+            ? "Menu yang diantar ke meja di {$outlet->name} sekarang masuk tagihan kasir Odoo."
             : "Tagihan meja {$outlet->name} tidak dikirim ke kasir Odoo. Kasir menyalin pesanan dari Rekap kasir.");
     }
 

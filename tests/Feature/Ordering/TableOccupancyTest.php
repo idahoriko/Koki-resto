@@ -52,6 +52,7 @@ function occupancyBillOut($test, GuestOrder $order): void
     [, $kitchen] = makeDevice($test->t, 'kitchen');
     $test->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/masuk', ['staff_member_id' => $test->waiter->id, 'pin' => '2468']);
     $test->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/layar/dapur/keluar', ['line_ids' => $ids]);
+    $test->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/siap-saji/antar', ['line_ids' => $ids]);
     $submission = Submission::withoutTenancy()->where('type', 'table_bill')->latest('id')->firstOrFail();
     app()->call([new PushSubmissionToOdoo($submission->id), 'handle']);
     // Back on the service station.

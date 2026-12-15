@@ -88,6 +88,8 @@ it('marks the platform on the cashier recap for orders billed by hand', function
     $staff = makeStaff($this->t, '2468', ['name' => 'Rina']);
     app(CurrentTenant::class)->run($this->t['tenant']->id, function () use ($order, $staff) {
         app(DecideGuestOrder::class)->confirm($order, $staff, []);
+        // On the cashier's recap once out of the kitchen and served.
+        $order->lines()->update(['prepared_at' => now(), 'served_at' => now()]);
         $recap = app(CashierRecap::class);
         expect($recap->tables($this->t['outlet']))->sequence(fn ($t) => $t->channel->toBe('GoFood')->table->toBe('GoFood'));
         $line = $order->lines()->first();

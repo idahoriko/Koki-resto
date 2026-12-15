@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * options: [{name, value_id, value, price_extra, display_extra}].
  * qty: what the service station confirmed; ordered_qty: what the guest asked for.
  * station: the kitchen or the bar screen (its menu category's when ordered); prepared_at/by: marked out there.
+ * served_at/by: a waiter took it to the table ("Diantar" on the Siap saji screen); only then does it reach the cashier.
  * cancelled_at: every portion cancelled (GuestOrderCancellation keeps who, why and how many).
  * bill_submission_id: the queued table bill (Submission table_bill) that puts it on the table's bill in Odoo POS;
  * billed_at, odoo_order_id, odoo_line_id: it is there (App\Odoo\Writers\TableBillWriter).
@@ -27,7 +28,7 @@ class GuestOrderLine extends Model
 
     protected $fillable = [
         'tenant_id', 'guest_order_id', 'menu_item_id', 'odoo_product_id', 'uuid', 'name', 'qty', 'ordered_qty', 'price', 'display_price', 'options', 'note', 'added_by',
-        'station', 'prepared_at', 'prepared_by', 'cancelled_at', 'bill_submission_id', 'billed_at', 'odoo_order_id', 'odoo_line_id',
+        'station', 'prepared_at', 'prepared_by', 'served_at', 'served_by', 'cancelled_at', 'bill_submission_id', 'billed_at', 'odoo_order_id', 'odoo_line_id',
         'cashier_qty', 'cashier_entered_at', 'cashier_entered_by',
     ];
 
@@ -42,6 +43,7 @@ class GuestOrderLine extends Model
             'display_price' => 'decimal:2',
             'options' => 'array',
             'prepared_at' => 'datetime',
+            'served_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'billed_at' => 'datetime',
             'odoo_order_id' => 'integer',
@@ -57,8 +59,9 @@ class GuestOrderLine extends Model
     }
 
     /**
-     * Whether the dish is on the table's bill, so that cancelling it needs the manager's PIN: sent to the Odoo bill,
-     * or, for an order billed by hand, out of the kitchen or already entered at the cashier.
+     * Whether cancelling the dish needs the manager's PIN: it is on the Odoo bill, out of the kitchen (waiting to be
+     * served, or served and billed by hand), or already entered at the cashier. A dish served whose Odoo table bill is
+     * still on its way is not: it can be put back on the Siap saji screen first.
      */
     public function onBill(): bool
     {
@@ -67,7 +70,8 @@ class GuestOrderLine extends Model
         }
 
         return $this->billed_at !== null
-            || ($this->order->manual_bill && ($this->prepared_at !== null || (int) $this->cashier_qty > 0));
+            || ($this->prepared_at !== null && $this->bill_submission_id === null)
+            || ($this->order->manual_bill && (int) $this->cashier_qty > 0);
     }
 
     public function menuItem(): BelongsTo

@@ -173,6 +173,7 @@ class GuestOrderController extends Controller
                     'qty' => $l->qty,
                     'ordered_qty' => $l->ordered_qty,
                     'ready' => $l->prepared_at !== null,
+                    'served' => $l->served_at !== null,
                     // Portions cancelled once the order was in the kitchen, with why, for the guest to see.
                     'cancelled' => $order->cancellations->where('guest_order_line_id', $l->id)->whereIn('stage', ['dapur', 'kasir'])
                         ->map(fn ($c) => ['qty' => $c->qty, 'by' => $c->stage === 'dapur' ? 'dapur' : 'kasir', 'reason' => $c->reason])->values(),

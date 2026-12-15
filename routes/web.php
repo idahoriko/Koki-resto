@@ -21,6 +21,7 @@ use App\Http\Controllers\Staff\MenuManageController;
 use App\Http\Controllers\Staff\OccupiedTableController;
 use App\Http\Controllers\Staff\PairingController;
 use App\Http\Controllers\Staff\PurchaseRequestController;
+use App\Http\Controllers\Staff\ReadyToServeController;
 use App\Http\Controllers\Staff\ReceiptController;
 use App\Http\Controllers\Staff\SessionController;
 use App\Http\Controllers\Staff\StockCountController;
@@ -99,6 +100,10 @@ Route::prefix('staf')->name('staf.')->group(function () {
             Route::post('layar/{station}/keluar', [KitchenDisplayController::class, 'out'])->whereIn('station', MenuCategory::STATIONS)->name('display.out');
             Route::post('layar/{station}/kembalikan', [KitchenDisplayController::class, 'back'])->whereIn('station', MenuCategory::STATIONS)->name('display.back');
             Route::post('layar/{station}/batal', [KitchenDisplayController::class, 'cancel'])->whereIn('station', MenuCategory::STATIONS)->name('display.cancel');
+            // Siap saji: dishes out of the kitchen and bar until a waiter takes them to the table (then to the cashier).
+            Route::get('siap-saji', [ReadyToServeController::class, 'index'])->name('ready.index');
+            Route::post('siap-saji/antar', [ReadyToServeController::class, 'serve'])->name('ready.serve');
+            Route::post('siap-saji/kembalikan', [ReadyToServeController::class, 'back'])->name('ready.back');
             // The cashier's recap: QR orders the cashier copies by hand while their cashier is not on Odoo 20.
             Route::get('kasir', [CashierRecapController::class, 'index'])->name('cashier.index');
             Route::post('kasir/catat', [CashierRecapController::class, 'record'])->name('cashier.record');

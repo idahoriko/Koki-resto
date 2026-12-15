@@ -16,6 +16,7 @@ type Line = {
     note: string | null;
     subtotal: number;
     ready: boolean;
+    served: boolean;
     cancelled: Cancelled[];
 };
 
@@ -60,6 +61,7 @@ const editOrder = () => {
     router.visit(route('guest.menu', props.code));
 };
 const out = computed(() => active.value.filter((l) => l.ready).length);
+const served = computed(() => active.value.filter((l) => l.served).length);
 
 // The service station confirms the order with the guest; this page follows it without a reload. A missed check (weak
 // signal, too many checks) is tried again on the next one, without an error window; after a while the guest is told.
@@ -115,14 +117,17 @@ onMounted(() => {
                             {{
                                 !active.length
                                     ? 'Semua menu dibatalkan'
-                                    : out === active.length
-                                      ? 'Semua pesanan sudah keluar'
-                                      : 'Pesanan dikonfirmasi'
+                                    : served === active.length
+                                      ? 'Semua pesanan sudah diantar'
+                                      : out === active.length
+                                        ? 'Semua pesanan sudah keluar'
+                                        : 'Pesanan dikonfirmasi'
                             }}
                         </p>
                         <p class="status-text">
                             <template v-if="!active.length">Dapur tidak bisa membuat pesanan ini. Silakan hubungi pelayan.</template>
-                            <template v-else-if="out === active.length">Selamat menikmati.</template>
+                            <template v-else-if="served === active.length">Selamat menikmati.</template>
+                            <template v-else-if="out === active.length">Pelayan sedang mengantar ke meja Anda.</template>
                             <template v-else-if="out">{{ out }} dari {{ active.length }} menu sudah keluar, sisanya sedang disiapkan.</template>
                             <template v-else>Pesanan Anda sedang disiapkan. Selamat menikmati.</template>
                         </p>
@@ -158,7 +163,8 @@ onMounted(() => {
                         </div>
                         <span class="price">
                             {{ rupiah(l.subtotal) }}
-                            <small v-if="l.ready" class="ready">Sudah keluar</small>
+                            <small v-if="l.served" class="ready">Sudah diantar</small>
+                            <small v-else-if="l.ready" class="ready">Sedang diantar</small>
                         </span>
                     </li>
                 </ul>

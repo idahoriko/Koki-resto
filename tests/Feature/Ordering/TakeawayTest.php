@@ -103,6 +103,7 @@ it('shows the guest\'s name on the kitchen screen and bills each order apart in 
         ->assertInertia(fn ($page) => $page->where('tickets.0.table', 'Take Away · Budi')->where('tickets.1.table', 'Take Away · Sari'));
 
     $this->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/layar/dapur/keluar', ['line_ids' => GuestOrderLine::withoutTenancy()->pluck('id')->all()]);
+    $this->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/siap-saji/antar', ['line_ids' => GuestOrderLine::withoutTenancy()->pluck('id')->all()]);
     foreach (Submission::withoutTenancy()->where('type', 'table_bill')->get() as $bill) {
         expect($bill->payload['table'])->toStartWith('Take Away · ');
         app()->call([new PushSubmissionToOdoo($bill->id), 'handle']);

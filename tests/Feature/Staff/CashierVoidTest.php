@@ -45,6 +45,7 @@ beforeEach(function () {
     [, $kitchen] = makeDevice($this->t, 'kitchen');
     $this->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/masuk', ['staff_member_id' => $this->cook->id, 'pin' => '2468']);
     $this->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/layar/dapur/keluar', ['line_ids' => GuestOrderLine::withoutTenancy()->pluck('id')->all()]);
+    $this->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/siap-saji/antar', ['line_ids' => GuestOrderLine::withoutTenancy()->pluck('id')->all()]);
     app()->call([new PushSubmissionToOdoo(Submission::withoutTenancy()->sole()->id), 'handle']);
 
     [, $this->token] = makeDevice($this->t, 'station');

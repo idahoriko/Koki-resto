@@ -11,7 +11,7 @@ import { computed } from 'vue';
 type Device = {
     id: number;
     name: string;
-    kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar' | 'barista' | 'pastry' | 'cashier';
+    kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar' | 'barista' | 'pastry' | 'cashier' | 'pass';
     outlet: string;
     state: 'paired' | 'waiting' | 'expired' | 'revoked';
     last_seen_at: string | null;
@@ -36,6 +36,7 @@ const KIND: Record<Device['kind'], string> = {
     barista: 'Layar barista',
     pastry: 'Layar pastry',
     cashier: 'Layar kasir',
+    pass: 'Layar siap saji',
 };
 const STATE: Record<Device['state'], string> = {
     paired: 'Terpasang',
@@ -91,6 +92,7 @@ const pretty = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
                         <option value="barista">Layar barista (minuman Senyawa)</option>
                         <option value="pastry">Layar pastry (makanan Senyawa)</option>
                         <option value="cashier">Layar kasir (rekap pesanan untuk kasir)</option>
+                        <option value="pass">Layar siap saji (menu keluar dapur, untuk diantar)</option>
                     </select>
                 </div>
                 <div class="grid gap-2">

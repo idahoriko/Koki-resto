@@ -199,7 +199,7 @@ const regenerate = (t: Table) => {
                     <p class="font-medium">Kirim tagihan ke kasir Odoo: {{ outlet.bills_to_odoo ? 'ya' : 'tidak, kasir menyalin' }}</p>
                     <p class="text-sm text-muted-foreground">
                         <template v-if="outlet.bills_to_odoo">
-                            Menu yang keluar dari dapur dan bar masuk tagihan meja di kasir Odoo.
+                            Menu yang sudah diantar ke meja masuk tagihan meja di kasir Odoo.
                             <template v-if="!outlet.has_cashier"
                                 >Kasir Odoo outlet ini belum ditemukan saat sinkron, jadi belum ada tagihan.</template
                             >

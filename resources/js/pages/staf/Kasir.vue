@@ -16,7 +16,7 @@ type Line = {
     qty: number;
     enter: number;
     remove: number;
-    out: boolean;
+    served: string | null;
     time: string;
     reason: string | null;
     counter: string;
@@ -155,8 +155,8 @@ const allLabel = (t: Table) => {
 
         <template v-if="tab === 'belum'">
             <p v-if="!visible.length" class="card hint">
-                Semua pesanan meja untuk {{ counters.length > 1 ? counterLabel : 'kasir' }} sudah dimasukkan. Pesanan baru muncul di sini setelah
-                dikonfirmasi pelayan.
+                Semua pesanan meja untuk {{ counters.length > 1 ? counterLabel : 'kasir' }} sudah dimasukkan. Menu muncul di sini setelah diantar
+                pelayan ke meja.
             </p>
             <div class="grid">
                 <article v-for="t in visible" :key="t.key" class="card ticket">
@@ -175,7 +175,7 @@ const allLabel = (t: Table) => {
                                 <small v-if="l.remove" class="reason">{{ l.reason }}</small>
                                 <small v-else class="meta">
                                     {{ rupiah(l.unit) }}<template v-if="l.enter > 1"> × {{ l.enter }} = {{ rupiah(l.unit * l.enter) }}</template> ·
-                                    pesan {{ l.time }} · {{ l.out ? 'sudah keluar' : 'belum keluar' }}
+                                    pesan {{ l.time }}<template v-if="l.served"> · diantar {{ l.served }}</template>
                                 </small>
                             </div>
                             <button type="button" class="ghost" @click="mark([l])">{{ l.remove ? 'Sudah dihapus' : 'Sudah' }}</button>

@@ -6,7 +6,7 @@ import { useAlertSound } from '@/composables/useAlertSound';
 import { useLiveScreen } from '@/composables/useLiveScreen';
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { MAX_QTY, missingChoices, unitPrice, type MenuDish } from '@/lib/guestCart';
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 
 type Line = { id: number; name: string; qty: number; options: string[]; note: string | null; unit: number };
@@ -33,6 +33,7 @@ type Recent = {
     total: number;
     summary: string;
     out: number;
+    served: number;
     dishes: number;
     kitchen_cancelled: string[];
     billed: { id: number; name: string; qty: number }[];
@@ -51,6 +52,7 @@ const props = defineProps<{
     recent: Recent[];
     occupied: Occupied[];
     freeTables: { id: number; label: string }[];
+    readyCount: number;
     dishes: MenuDish[];
     menu: { id: number; name: string; items: { id: number; name: string; sold_out: boolean; unavailable: boolean }[] }[];
 }>();
@@ -80,7 +82,7 @@ const enableSound = async () => {
 
 // New orders arrive without a reload; a loud sound, a buzz and the tab title tell staff across the counter. A screen
 // that stopped refreshing says so with a red banner and, once sound is on, an alarm every half minute.
-const { stale, since } = useLiveScreen(4000, ['waiting', 'recent', 'occupied', 'freeTables'], { onStale: alarm });
+const { stale, since } = useLiveScreen(4000, ['waiting', 'recent', 'occupied', 'freeTables', 'readyCount'], { onStale: alarm });
 
 let known = new Set(props.waiting.map((o) => o.id));
 watch(
@@ -340,6 +342,9 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                 <button type="button" class="chip" role="tab" :aria-pressed="tab === 'habis'" @click="tab = 'habis'">
                     Menu habis <b v-if="soldOutCount" class="count dim">{{ soldOutCount }}</b>
                 </button>
+                <Link :href="route('staf.ready.index')" class="chip ready-link">
+                    Siap saji <b v-if="readyCount" class="count">{{ readyCount }}</b>
+                </Link>
             </div>
             <button v-if="!soundOn" type="button" class="sound" @click="enableSound">Nyalakan suara</button>
             <span v-else class="sound on">Suara aktif</span>
@@ -561,7 +566,13 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                     <div class="recent-side">
                         <span class="pill" :class="o.status === 'confirmed' ? 'ok' : 'bad'">{{ STATUS[o.status] }}</span>
                         <small>{{ o.decided_by }}</small>
-                        <small v-if="o.status === 'confirmed'">{{ o.out === o.dishes ? 'semua keluar' : `${o.out}/${o.dishes} keluar` }}</small>
+                        <small v-if="o.status === 'confirmed'">{{
+                            o.served === o.dishes
+                                ? 'semua diantar'
+                                : o.out === o.dishes
+                                  ? `semua keluar · ${o.served} diantar`
+                                  : `${o.out}/${o.dishes} keluar`
+                        }}</small>
                     </div>
                 </li>
             </ul>

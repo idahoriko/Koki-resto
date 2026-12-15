@@ -14,9 +14,9 @@ class Device extends Model
     /**
      * phone: one staff member; tablet: shared, locked after each input; station: the service station screen;
      * kitchen / bar: the kitchen or bar screen of confirmed guest orders; cashier: the cashier's recap of orders to copy
-     * into a cashier not on Odoo 20 yet.
+     * into a cashier not on Odoo 20 yet; pass: the Siap saji screen of dishes out of the kitchen, for waiters to serve.
      */
-    public const KINDS = ['phone', 'tablet', 'station', 'kitchen', 'bar', 'barista', 'pastry', 'cashier'];
+    public const KINDS = ['phone', 'tablet', 'station', 'kitchen', 'bar', 'barista', 'pastry', 'cashier', 'pass'];
 
     /** The kitchen screen station each display kind opens on (MenuCategory::STATIONS). */
     public const DISPLAY_STATIONS = ['kitchen' => 'dapur', 'bar' => 'bar', 'barista' => 'barista', 'pastry' => 'pastry'];
@@ -58,6 +58,12 @@ class Device extends Model
     public function isCashier(): bool
     {
         return $this->kind === 'cashier';
+    }
+
+    /** The Siap saji screen at the pass, signed in once per shift. */
+    public function isPass(): bool
+    {
+        return $this->kind === 'pass';
     }
 
     /** dapur or bar for a kitchen or bar screen, null for other devices. */

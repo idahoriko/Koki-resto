@@ -18,8 +18,9 @@ use Illuminate\Validation\ValidationException;
  * The cashier's recap for orders billed by hand (GuestOrder::manual_bill): while an outlet's cashier is not on
  * Odoo 20 (Obonk Solo on Odoo 12 until 1 Jan 2027), the cashier copies confirmed QR orders into their own cashier.
  *
- * Per table, the dishes still to enter (qty above cashier_qty) and the portions cancelled after they were entered
- * (cashier_qty above qty), until the cashier marks them done. The cashier always says how many portions are now on
+ * Per table, the dishes served (a waiter tapped "Diantar" on the Siap saji screen) still to enter (qty above
+ * cashier_qty), and the portions cancelled after they were entered (cashier_qty above qty, served or not), until the
+ * cashier marks them done. A dish confirmed or out of the kitchen but not at the table yet is not the cashier's. The cashier always says how many portions are now on
  * their bill, as the screen showed them, so a cancellation in between comes back as something to remove.
  *
  * Each dish belongs to the cashier of its station (COUNTERS): at Obonk Solo, Senyawa's dishes (barista and pastry)
@@ -66,10 +67,7 @@ class CashierRecap
     /** @return array<int, array<string, mixed>> tables with dishes to enter or remove, the oldest order first */
     public function tables(Outlet $outlet): array
     {
-        $lines = $this->manualLines($outlet)
-            ->whereHas('order', fn ($q) => $q->where('decided_at', '>=', now()->subDays(self::DAYS)))
-            ->whereRaw('qty <> coalesce(cashier_qty, 0)')
-            ->get()
+        $lines = $this->toCopy($outlet)->get()
             ->sortBy(fn (GuestOrderLine $l) => [$l->order->decided_at->timestamp, $l->guest_order_id, $l->id]);
         $reasons = $this->reasons($lines->filter(fn (GuestOrderLine $l) => (int) $l->cashier_qty > $l->qty));
         $tz = config('app.display_timezone');
@@ -87,9 +85,9 @@ class CashierRecap
                         'note' => $l->note,
                         'unit' => Money::clean($l->display_price),
                         'qty' => $l->qty,
-                        'enter' => max(0, $l->qty - $have),
+                        'enter' => $l->served_at ? max(0, $l->qty - $have) : 0,
                         'remove' => max(0, $have - $l->qty),
-                        'out' => $l->prepared_at !== null,
+                        'served' => $l->served_at?->timezone($tz)->format('H.i'),
                         'time' => $l->order->decided_at->timezone($tz)->format('H.i'),
                         'reason' => $have > $l->qty ? ($reasons[$l->id] ?? 'Dibatalkan') : null,
                         'counter' => self::counterOf($l->station),
@@ -152,10 +150,7 @@ class CashierRecap
     /** How many tables have something to enter or remove (for the staff home screen). */
     public function waitingTables(Outlet $outlet): int
     {
-        return $this->manualLines($outlet)
-            ->whereHas('order', fn ($q) => $q->where('decided_at', '>=', now()->subDays(self::DAYS)))
-            ->whereRaw('qty <> coalesce(cashier_qty, 0)')
-            ->get()->map(fn (GuestOrderLine $l) => $l->order->table_bill_id ? "b{$l->order->table_bill_id}" : "t{$l->order->dining_table_id}")->unique()->count();
+        return $this->toCopy($outlet)->get()->map(fn (GuestOrderLine $l) => $l->order->table_bill_id ? "b{$l->order->table_bill_id}" : "t{$l->order->dining_table_id}")->unique()->count();
     }
 
     /**
@@ -202,6 +197,15 @@ class CashierRecap
 
             return $notice ?: 'Tidak ada yang berubah.';
         });
+    }
+
+    /** Lines the cashier still has to enter (served) or remove (cancelled after they were entered), recent orders. */
+    private function toCopy(Outlet $outlet): Builder
+    {
+        return $this->manualLines($outlet)
+            ->whereHas('order', fn ($q) => $q->where('decided_at', '>=', now()->subDays(self::DAYS)))
+            ->where(fn ($q) => $q->where(fn ($s) => $s->whereNotNull('served_at')->whereRaw('qty > coalesce(cashier_qty, 0)'))
+                ->orWhereRaw('coalesce(cashier_qty, 0) > qty'));
     }
 
     /** Lines of the outlet's confirmed orders billed by hand. */

@@ -13,7 +13,8 @@ use Illuminate\Support\Facades\Queue;
 
 // Until Obonk Solo's cashier moves to Odoo 20 (1 Jan 2027), the cashier copies QR orders into the old Odoo 12 POS by
 // hand. Back office switches "Kirim tagihan ke kasir" off for the outlet: confirmed orders then wait on the cashier's
-// recap per table instead of going to the Odoo bill, and leave it once the cashier marks them entered. Portions
+// recap per table, once their dishes are served (Siap saji), instead of going to the Odoo bill, and leave it once the
+// cashier marks them entered. Portions
 // cancelled after that come back as "remove at the cashier" until the cashier marks them removed.
 
 beforeEach(function () {
@@ -38,11 +39,14 @@ beforeEach(function () {
     [, $this->token] = makeDevice($this->t, 'cashier');
 });
 
-/** A guest order the service station confirmed. */
-function recapOrder($test, $table, array $lines): GuestOrder
+/** A guest order the service station confirmed, its dishes out of the kitchen and served unless asked otherwise. */
+function recapOrder($test, $table, array $lines, bool $served = true): GuestOrder
 {
     $order = makeGuestOrder($test->t, $table, $lines);
     app(CurrentTenant::class)->run($test->t['tenant']->id, fn () => app(DecideGuestOrder::class)->confirm($order, $test->waiter, []));
+    if ($served) {
+        GuestOrderLine::withoutTenancy()->where('guest_order_id', $order->id)->update(['prepared_at' => now(), 'served_at' => now()]);
+    }
 
     return $order->fresh();
 }
@@ -67,11 +71,14 @@ function markEntered($test, array $qtyByName)
         ->map(fn ($qty, $name) => ['id' => recapLine($name)->id, 'qty' => $qty])->values()->all()]);
 }
 
+/** Out of the kitchen, then served by a waiter (Siap saji). */
 function kitchenOut($test, array $names): void
 {
     [, $kitchen] = makeDevice($test->t, 'kitchen');
+    $ids = array_map(fn ($n) => recapLine($n)->id, $names);
     $test->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/masuk', ['staff_member_id' => $test->cook->id, 'pin' => '2468']);
-    $test->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/layar/dapur/keluar', ['line_ids' => array_map(fn ($n) => recapLine($n)->id, $names)]);
+    $test->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/layar/dapur/keluar', ['line_ids' => $ids]);
+    $test->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/siap-saji/antar', ['line_ids' => $ids]);
 }
 
 it('lets back office stop sending table bills to the Odoo cashier for an outlet', function () {
@@ -84,7 +91,7 @@ it('lets back office stop sending table bills to the Odoo cashier for an outlet'
     $this->actingAs($this->t['user'])->get('/meja')->assertInertia(fn ($page) => $page->where('outlet.bills_to_odoo', false));
 
     $this->actingAs($this->t['user'])->patch("/meja/tagihan/{$outlet->id}", ['on' => true])
-        ->assertSessionHas('notice', 'Menu yang keluar dari dapur dan bar di Obonk Solo sekarang masuk tagihan kasir Odoo.');
+        ->assertSessionHas('notice', 'Menu yang diantar ke meja di Obonk Solo sekarang masuk tagihan kasir Odoo.');
     expect(Outlet::withoutTenancy()->find($outlet->id)->bills_to_odoo)->toBeTrue();
 
     $viewer = User::factory()->create(['tenant_id' => $this->t['tenant']->id, 'role' => 'viewer']);
@@ -98,7 +105,7 @@ it('opens the cashier screen on the recap after the PIN', function () {
         ->assertRedirect('/staf/kasir');
 });
 
-it('lists confirmed dishes per table for the cashier to copy, with options, note, and price', function () {
+it('lists served dishes per table for the cashier to copy, with options, note, and price', function () {
     $this->travel(5)->minutes();
     $other = recapOrder($this, makeDiningTable($this->t, ['number' => 7]), [['item_id' => $this->fries->id, 'qty' => 2]]);
     // A second order at table 5 joins the same table on the recap, as on the cashier's table bill.
@@ -115,7 +122,7 @@ it('lists confirmed dishes per table for the cashier to copy, with options, note
         ->where('tables.0.table', 'Meja 5')
         ->has('tables.0.lines', 3)
         ->where('tables.0.lines.0', fn ($l) => $l['name'] === 'Sirloin Wagyu' && $l['enter'] === 2 && $l['remove'] === 0 && $l['counter'] === 'obonk'
-            && $l['options'] === ['Medium', 'Black Pepper'] && $l['note'] === 'saus dipisah' && $l['unit'] == 202400 && $l['out'] === false)
+            && $l['options'] === ['Medium', 'Black Pepper'] && $l['note'] === 'saus dipisah' && $l['unit'] == 202400 && is_string($l['served']))
         ->where('tables.0.lines.2.enter', 1)
         ->where('tables.1.table', 'Meja 7')
         ->where('tables.1.lines.0.id', GuestOrderLine::withoutTenancy()->where('guest_order_id', $other->id)->value('id')));
@@ -147,14 +154,15 @@ it('splits the recap between the Obonk cashier and the Senyawa cashier, by stati
         ->where('entered.senyawa.today', ['orders' => 1, 'total' => 33000 * 2 + 27500]));
 });
 
-it('keeps dishes out of the kitchen off the Odoo bill at an outlet whose cashier copies orders', function () {
-    kitchenOut($this, ['Sirloin Wagyu', 'French Fries']);
+it('keeps dishes served off the Odoo bill at an outlet whose cashier copies orders', function () {
+    recapOrder($this, makeDiningTable($this->t, ['number' => 8]), [['item_id' => $this->sirloin->id, 'qty' => 1, 'option_ids' => [16, 19]]], served: false);
+    kitchenOut($this, ['Sirloin Wagyu']);
 
     expect(Submission::withoutTenancy()->count())->toBe(0)
-        ->and(recapLine('Sirloin Wagyu')->prepared_at)->not->toBeNull()
+        ->and(recapLine('Sirloin Wagyu')->served_at)->not->toBeNull()
         ->and(recapLine('Sirloin Wagyu')->bill_submission_id)->toBeNull();
     Queue::assertNotPushed(PushSubmissionToOdoo::class);
-    atCashier($this)->get('/staf/kasir')->assertInertia(fn ($page) => $page->where('tables.0.lines.0.out', true));
+    atCashier($this)->get('/staf/kasir')->assertInertia(fn ($page) => $page->has('tables', 2)->where('tables.1.table', 'Meja 8'));
 });
 
 it('takes dishes off the recap once the cashier marks them entered', function () {
@@ -181,6 +189,8 @@ it('takes dishes off the recap once the cashier marks them entered', function ()
 });
 
 it('asks the cashier to remove portions the kitchen cancelled after they were entered', function () {
+    // Entered before the dishes were out (before Siap saji, the recap listed dishes once confirmed).
+    GuestOrderLine::withoutTenancy()->update(['prepared_at' => null, 'served_at' => null]);
     markEntered($this, ['Sirloin Wagyu' => 2, 'French Fries' => 1]);
     [, $kitchen] = makeDevice($this->t, 'kitchen');
     $this->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/masuk', ['staff_member_id' => $this->cook->id, 'pin' => '2468']);
@@ -204,7 +214,8 @@ it('cancels a dish on the copied bill with the manager\'s PIN, without sending a
     [, $station] = makeDevice($this->t, 'station');
     $this->withCookie(config('staff.device_cookie'), $station)->post('/staf/masuk', ['staff_member_id' => $this->waiter->id, 'pin' => '1357']);
     $this->withCookie(config('staff.device_cookie'), $station)->get('/staf/pesanan')
-        ->assertInertia(fn ($page) => $page->where('recent.0.billed', [['id' => recapLine('Sirloin Wagyu')->id, 'name' => 'Sirloin Wagyu', 'qty' => 2]]));
+        ->assertInertia(fn ($page) => $page->where('recent.0.billed', [['id' => recapLine('Sirloin Wagyu')->id, 'name' => 'Sirloin Wagyu', 'qty' => 2],
+            ['id' => recapLine('French Fries')->id, 'name' => 'French Fries', 'qty' => 1]]));
 
     $this->withCookie(config('staff.device_cookie'), $station)->post('/staf/pesanan/baris/'.recapLine('Sirloin Wagyu')->id.'/batal-kasir', [
         'qty' => 1, 'reason' => 'Komplain rasa', 'manager_id' => $this->manager->id, 'pin' => '9090',
@@ -220,13 +231,16 @@ it('cancels a dish on the copied bill with the manager\'s PIN, without sending a
 
 it('keeps orders confirmed before the switch on the recap, and bills orders confirmed after it', function () {
     $this->t['outlet']->forceFill(['bills_to_odoo' => true])->save();
-    $later = recapOrder($this, makeDiningTable($this->t, ['number' => 7]), [['item_id' => $this->fries->id, 'qty' => 2]]);
+    $later = recapOrder($this, makeDiningTable($this->t, ['number' => 7]), [['item_id' => $this->fries->id, 'qty' => 2]], served: false);
     $laterLine = GuestOrderLine::withoutTenancy()->where('guest_order_id', $later->id)->sole();
     markEntered($this, ['Sirloin Wagyu' => 2]);
 
     [, $kitchen] = makeDevice($this->t, 'kitchen');
     $this->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/masuk', ['staff_member_id' => $this->cook->id, 'pin' => '2468']);
     $this->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/layar/dapur/keluar', [
+        'line_ids' => GuestOrderLine::withoutTenancy()->pluck('id')->all(),
+    ]);
+    $this->withCookie(config('staff.device_cookie'), $kitchen)->post('/staf/siap-saji/antar', [
         'line_ids' => GuestOrderLine::withoutTenancy()->pluck('id')->all(),
     ]);
 
