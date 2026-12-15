@@ -1,0 +1,54 @@
+# HTTPS for KOKI Resto production: Caddy in front of the app (project "koki-app") and Odoo 20 (project "koki-odoo").
+# The production server has no Traefik of another project, unlike staging. Explained in ../README.md.
+# Caddy gets and renews the Let's Encrypt certificates itself; both host names must already point to this server.
+name: koki-proxy
+
+services:
+  koki-proxy:
+    image: caddy:2
+    container_name: koki-proxy
+    restart: always
+    mem_limit: 256m
+    ports: ["80:80", "443:443", "443:443/udp"]
+    configs: [{ source: caddyfile, target: /etc/caddy/Caddyfile }]
+    volumes: ["koki_proxy_data:/data", "koki_proxy_config:/config"]
+    networks: [web]
+
+configs:
+  # ${APP_HOST} and ${ODOO_HOST} are filled in by Compose from .env; Caddy sees plain host names.
+  caddyfile:
+    content: |
+      (aman) {
+        encode zstd gzip
+        header {
+          Strict-Transport-Security "max-age=31536000"
+          X-Content-Type-Options nosniff
+          X-Frame-Options SAMEORIGIN
+          -Server
+        }
+      }
+
+      ${APP_HOST} {
+        import aman
+        reverse_proxy koki-app:8080
+      }
+
+      ${ODOO_HOST} {
+        import aman
+        # Odoo with workers serves live updates (cashier screens, chat) on its own port.
+        handle /websocket* {
+          reverse_proxy koki-odoo:8072
+        }
+        handle {
+          reverse_proxy koki-odoo:8069
+        }
+      }
+
+networks:
+  # The app and Odoo join this network by name (koki_web) to be reachable by the proxy.
+  web: { name: koki_web }
+
+volumes:
+  # Certificates. Keep this volume: Let's Encrypt limits how often a host name can get a new one.
+  koki_proxy_data:
+  koki_proxy_config:

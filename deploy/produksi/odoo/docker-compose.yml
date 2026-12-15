@@ -1,0 +1,150 @@
+# Odoo 20 production of PT Koki, Docker project "koki-odoo" in /opt/koki-odoo on the production server, behind the
+# Caddy of project "koki-proxy". Installed by ../pasang-server.sh; explained in ../README.md.
+# Every value, including passwords, comes from .env next to this file (never in git).
+#
+# Differences from staging (deploy/odoo-staging): the database name comes from ODOO_DB, there is no test data, Odoo
+# runs with workers (live updates on port 8072), the Odoo image is pinned, and custom modules come from ./addons.
+name: koki-odoo
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 20m, max-file: "5" }
+
+x-odoo-job: &odoo-job
+  image: ${ODOO_IMAGE}
+  restart: "no"
+  logging: *logging
+  environment:
+    - PGPASSWORD=${ODOO_DB_PASSWORD}
+    - ODOO_ADMIN_PASSWORD=${ODOO_ADMIN_PASSWORD}
+    - ODOO_DB=${ODOO_DB}
+  configs: [{ source: odoo_conf, target: /etc/odoo/odoo.conf }]
+  volumes: ["koki_odoo_data:/var/lib/odoo", "./addons:/mnt/extra-addons:ro"]
+  networks: [internal]
+  entrypoint: ["/bin/bash", "-c"]
+
+services:
+  koki-odoo-db:
+    image: postgres:16
+    container_name: koki-odoo-db
+    restart: always
+    mem_limit: ${ODOO_DB_MEM:-3g}
+    shm_size: 256m
+    logging: *logging
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=${ODOO_DB_SHARED_BUFFERS:-768MB}",
+              "-c", "effective_cache_size=2GB", "-c", "maintenance_work_mem=256MB"]
+    environment:
+      - POSTGRES_DB=postgres
+      - POSTGRES_USER=odoo
+      - POSTGRES_PASSWORD=${ODOO_DB_PASSWORD}
+      - TZ=Asia/Jakarta
+    volumes: ["koki_odoo_db:/var/lib/postgresql/data"]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U odoo -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Once: creates the database, installs "base", and sets the admin password. Skipped when the mark koki.siap exists.
+  # A database left half made by an interrupted first run is dropped and made again; one with the mark never is.
+  koki-odoo-siapkan:
+    <<: *odoo-job
+    container_name: koki-odoo-siapkan
+    depends_on: { koki-odoo-db: { condition: service_healthy } }
+    # $$ = a $ for the shell in the container, not a Compose variable.
+    command:
+      - |
+        set -e
+        [ -n "$$ODOO_ADMIN_PASSWORD" ] || { echo "ODOO_ADMIN_PASSWORD kosong"; exit 1; }
+        [ -n "$$ODOO_DB" ] || { echo "ODOO_DB kosong"; exit 1; }
+        PSQL="psql -h koki-odoo-db -U odoo -tA"
+        if $$PSQL -d postgres -c "SELECT 1 FROM pg_database WHERE datname='$$ODOO_DB'" | grep -q 1; then
+          if $$PSQL -d "$$ODOO_DB" -c "SELECT 1 FROM ir_config_parameter WHERE key='koki.siap'" 2>/dev/null | grep -q 1; then
+            echo "$$ODOO_DB sudah siap"; exit 0
+          fi
+          echo "$$ODOO_DB setengah jadi, dibuat ulang"; dropdb -h koki-odoo-db -U odoo "$$ODOO_DB"
+        fi
+        odoo -d "$$ODOO_DB" -i base --workers=0 --stop-after-init
+        odoo shell -d "$$ODOO_DB" --no-http <<'PY'
+        import os
+        env.ref('base.user_admin').write({'password': os.environ['ODOO_ADMIN_PASSWORD'], 'tz': 'Asia/Jakarta'})
+        env['ir.config_parameter'].sudo().set_str('koki.siap', '1')
+        env.cr.commit()
+        PY
+
+  # Once: PT Koki (Indonesia, IDR), the modules, Indonesian, and the Indonesian chart of accounts. Skipped when
+  # koki.modul equals TANDA. Companies, cashiers and the integration user come from the scripts in this folder.
+  koki-odoo-modul:
+    <<: *odoo-job
+    container_name: koki-odoo-modul
+    mem_limit: 2g
+    depends_on: { koki-odoo-siapkan: { condition: service_completed_successfully } }
+    command:
+      - |
+        set -e
+        MODUL="stock,purchase,mrp,account,l10n_id,point_of_sale,pos_restaurant"; TANDA="produksi-1"
+        if psql -h koki-odoo-db -U odoo -d "$$ODOO_DB" -tAc "SELECT value FROM ir_config_parameter WHERE key='koki.modul'" | grep -qx "$$TANDA"; then
+          echo "modul $$TANDA sudah terpasang"; exit 0
+        fi
+        odoo shell -d "$$ODOO_DB" --no-http <<'PY'
+        idr = env.ref('base.IDR'); idr.active = True
+        env.ref('base.main_company').write({'name': 'PT Koki', 'country_id': env.ref('base.id').id, 'currency_id': idr.id})
+        env.cr.commit()
+        PY
+        odoo -d "$$ODOO_DB" -i "$$MODUL" --load-language=id_ID --workers=0 --stop-after-init
+        odoo shell -d "$$ODOO_DB" --no-http <<PY
+        company = env.ref('base.main_company')
+        if not company.chart_template:
+            env['account.chart.template'].try_loading('id', company)
+        env['ir.config_parameter'].sudo().set_str('koki.modul', '$$TANDA')
+        env.cr.commit()
+        PY
+
+  koki-odoo:
+    image: ${ODOO_IMAGE}
+    container_name: koki-odoo
+    restart: always
+    mem_limit: ${ODOO_MEM:-6g}
+    logging: *logging
+    depends_on:
+      koki-odoo-db: { condition: service_healthy }
+      koki-odoo-modul: { condition: service_completed_successfully }
+    configs: [{ source: odoo_conf, target: /etc/odoo/odoo.conf }]
+    volumes: ["koki_odoo_data:/var/lib/odoo", "./addons:/mnt/extra-addons:ro"]
+    networks: [internal, web]
+
+configs:
+  odoo_conf:
+    content: |
+      [options]
+      db_host = koki-odoo-db
+      db_port = 5432
+      db_user = odoo
+      db_password = ${ODOO_DB_PASSWORD}
+      db_name = ${ODOO_DB}
+      dbfilter = ^${ODOO_DB}$$
+      list_db = False
+      admin_passwd = ${ODOO_MASTER_PASSWORD}
+      proxy_mode = True
+      ; Odoo 20 listens on 127.0.0.1 only unless told otherwise (found on staging, 14 Nov 2026)
+      http_interface = 0.0.0.0
+      data_dir = /var/lib/odoo
+      addons_path = /mnt/extra-addons
+      ; Worker processes: requests on 8069, live updates (websocket) on 8072; the proxy sends /websocket there.
+      ; ODOO_WORKERS=0 goes back to the thread mode of staging; the proxy then needs /websocket on 8069.
+      workers = ${ODOO_WORKERS:-4}
+      gevent_port = 8072
+      max_cron_threads = 1
+      limit_time_cpu = 120
+      limit_time_real = 240
+      log_level = info
+
+networks:
+  internal:
+  web: { external: true, name: koki_web }
+
+volumes:
+  koki_odoo_db:
+  # Odoo's filestore (attachments such as delivery note and waste photos) and sessions.
+  koki_odoo_data:
