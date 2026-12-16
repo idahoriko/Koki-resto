@@ -216,6 +216,23 @@ export async function restore() {
     }
 }
 
+/**
+ * After a page reload on any staff page (a deploy reloads every open page): a device that prints tickets and had
+ * printers chosen takes up printing again without the staff opening the printer page. Printers Chrome no longer
+ * allows stay to be chosen again there; the band on every staff page says so.
+ */
+export function resume(stations: { key: string; label: string }[]) {
+    if (station.slots.length || !stations.length) return;
+    const ids = stored<string | null>(DEVICE_KEY);
+    if (!stations.some((s) => ids[s.key])) return;
+    syncSlots(
+        stations.map((s) => s.key),
+        stations,
+    );
+    start();
+    void restore();
+}
+
 // A dropped printer is connected again without a tap: first after a few seconds, then less often, never giving up.
 // One printer at a time, between tickets.
 const RETRY_SECONDS = [2, 4, 8, 15, 30];

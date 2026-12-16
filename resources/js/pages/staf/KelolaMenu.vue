@@ -188,7 +188,7 @@ const STATUS: Record<Item['status'], string> = { ok: 'Tersedia', habis: 'Habis h
                     type="number"
                     min="1"
                     :max="maxPrice"
-                    step="1000"
+                    step="1"
                     inputmode="numeric"
                 />
                 <p v-if="errors.price" class="err">{{ errors.price }}</p>
@@ -251,7 +251,7 @@ const STATUS: Record<Item['status'], string> = { ok: 'Tersedia', habis: 'Habis h
                             type="number"
                             min="1"
                             :max="maxPrice"
-                            step="1000"
+                            step="1"
                             inputmode="numeric"
                         />
                         <p v-if="errors.price" class="err">{{ errors.price }}</p>

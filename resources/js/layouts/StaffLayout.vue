@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { useOutbox } from '@/composables/useOutbox';
-import { station } from '@/lib/printerStation';
+import { resume, station } from '@/lib/printerStation';
 import { offlineLock } from '@/lib/staffLock';
 import { type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 
 const props = defineProps<{
     outlet?: string;
@@ -15,7 +15,7 @@ const props = defineProps<{
     wide?: boolean;
 }>();
 
-const page = usePage<SharedData & { outletBrand?: { theme: string; name: string | null } }>();
+const page = usePage<SharedData & { outletBrand?: { theme: string; name: string | null }; printing?: { key: string; label: string }[] }>();
 // Outlet screens show the outlet's brand; brands without their own logo show their name, never the company's.
 const brand = computed(() => page.props.outletBrand ?? null);
 const obonk = computed(() => brand.value?.theme === 'obonk');
@@ -36,11 +36,20 @@ watch(
 // Inputs kept on this device are sent from every staff page, the sign-in screen included.
 const { waiting, failed, sending } = useOutbox({ send: true });
 
+// A printing device whose page was reloaded (a deploy reloads every open page) prints again by itself.
+onMounted(() => {
+    if (!route().current('staf.printer.index')) resume(page.props.printing ?? []);
+});
+
 // Printers connected on the printer page keep printing on every other staff page; a band says how they are.
 const printers = computed(() => {
     if (route().current('staf.printer.index')) return null;
     const used = station.slots.filter((s) => s.printer);
-    if (!used.length) return null;
+    if (!used.length) {
+        return station.slots.length
+            ? { bad: true, text: `Printer ${station.slots.map((s) => s.label).join(', ')} belum tersambung · ketuk untuk memilih printer` }
+            : null;
+    }
     const off = used.filter((s) => s.state !== 'on');
 
     return off.length

@@ -125,6 +125,15 @@ it('gives each printer device the tickets of its stations with a connected print
     $a->postJson('/staf/printer/tercetak', ['ids' => [$barista[0]['id']]])->assertJson(['printed' => 0]);
 });
 
+it('tells every staff page which stations the device prints, so printing resumes after a page reload', function () {
+    printerFor($this, $this->printerTokenA, ['dapur', 'bar']);
+
+    $this->withCookie(config('staff.device_cookie'), $this->printerTokenA)->get('/staf/siap-saji')
+        ->assertInertia(fn ($page) => $page->component('staf/SiapSaji')
+            ->where('printing', [['key' => 'dapur', 'label' => 'Dapur'], ['key' => 'bar', 'label' => 'Bar']]));
+    atStation($this)->get('/staf/pesanan')->assertInertia(fn ($page) => $page->where('printing', []));
+});
+
 it('moves a station to the device that takes it', function () {
     printerFor($this, $this->printerTokenA, ['dapur', 'bar']);
     printerFor($this, $this->printerTokenB, ['bar', 'pastry']);

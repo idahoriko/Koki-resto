@@ -235,7 +235,7 @@ const sendAdd = () => {
                         </div>
                         <div class="grid gap-1.5">
                             <Label for="add-price">{{ priceLabel }}</Label>
-                            <Input id="add-price" v-model="add.price" type="number" min="1" :max="maxPrice" step="1000" inputmode="numeric" />
+                            <Input id="add-price" v-model="add.price" type="number" min="1" :max="maxPrice" step="1" inputmode="numeric" />
                             <p v-if="errors.price" class="text-sm text-destructive">{{ errors.price }}</p>
                         </div>
                     </div>
@@ -327,7 +327,7 @@ const sendAdd = () => {
                                         type="number"
                                         min="1"
                                         :max="maxPrice"
-                                        step="1000"
+                                        step="1"
                                         inputmode="numeric"
                                     />
                                     <p v-if="errors.price" class="text-sm text-destructive">{{ errors.price }}</p>

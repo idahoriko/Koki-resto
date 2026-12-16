@@ -85,7 +85,7 @@ const onExtra = (groupId: number, valueId: number, e: Event) =>
                             type="number"
                             min="0"
                             :max="maxPrice"
-                            step="1000"
+                            step="1"
                             inputmode="numeric"
                             :class="c.input"
                             :value="picked(a.pick, v)?.extra"

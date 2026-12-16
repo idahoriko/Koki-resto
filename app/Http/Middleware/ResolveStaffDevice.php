@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Device;
+use App\Models\MenuCategory;
 use App\Support\BrandTheme;
 use App\Tenancy\CurrentTenant;
 use Closure;
@@ -44,6 +45,9 @@ class ResolveStaffDevice
         $request->attributes->set('device', $device);
         // Outlet screens carry the outlet's brand (Obonk logo and colours), not the company behind it.
         Inertia::share('outletBrand', fn () => ['theme' => BrandTheme::for($device->outlet->brand), 'name' => $device->outlet->brand]);
+        // The stations this device prints tickets for: after a page reload on any staff page, printing resumes by itself.
+        Inertia::share('printing', fn () => collect($device->print_stations ?? [])
+            ->map(fn (string $s) => ['key' => $s, 'label' => MenuCategory::STATION_LABELS[$s] ?? $s])->values()->all());
 
         return $next($request);
     }
