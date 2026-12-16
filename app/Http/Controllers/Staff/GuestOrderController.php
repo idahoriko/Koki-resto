@@ -16,6 +16,7 @@ use App\Ordering\DecideGuestOrder;
 use App\Ordering\KitchenTickets;
 use App\Ordering\ServeDishes;
 use App\Ordering\TableOccupancy;
+use App\Shifts\OutletShifts;
 use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -68,6 +69,8 @@ class GuestOrderController extends Controller
             'readyCount' => fn () => (int) ServeDishes::waiting($device->outlet)->sum('qty'),
             // Kitchen and bar tickets not printing (printer off, page closed, tickets waiting).
             'printerProblems' => fn () => app(KitchenTickets::class)->problems($device->outlet),
+            // The outlet's shift: open since when and by whom (null: not open).
+            'shift' => fn () => app(OutletShifts::class)->status($device->outlet),
             // Tables in use: their bills, which the waiter can move, and the cashier marks paid.
             'occupied' => fn () => $occupied(),
             'freeTables' => fn () => $occupancy->freeTables($device->outlet)->map(fn ($t) => ['id' => $t->id, 'label' => $t->label()])->values(),

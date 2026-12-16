@@ -13,6 +13,7 @@ use App\Http\Controllers\MenuOptionController;
 use App\Http\Controllers\MenuPhotoController;
 use App\Http\Controllers\OutletStaffController;
 use App\Http\Controllers\PosTableStatusController;
+use App\Http\Controllers\ShiftReportController;
 use App\Http\Controllers\Staff\CashierRecapController;
 use App\Http\Controllers\Staff\GuestOrderController as StaffGuestOrderController;
 use App\Http\Controllers\Staff\HomeController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\Staff\PurchaseRequestController;
 use App\Http\Controllers\Staff\ReadyToServeController;
 use App\Http\Controllers\Staff\ReceiptController;
 use App\Http\Controllers\Staff\SessionController;
+use App\Http\Controllers\Staff\ShiftController;
 use App\Http\Controllers\Staff\StockCountController;
 use App\Http\Controllers\Staff\TableManageController;
 use App\Http\Controllers\Staff\WasteController;
@@ -118,6 +120,11 @@ Route::prefix('staf')->name('staf.')->group(function () {
             Route::post('printer/antrean', [PrinterController::class, 'queue'])->name('printer.queue');
             Route::post('printer/tercetak', [PrinterController::class, 'printed'])->name('printer.printed');
             Route::post('printer/cetak-ulang', [PrinterController::class, 'reprint'])->name('printer.reprint');
+            // The outlet's manager (staff role lead): open the outlet's shift, close it, and read its summary.
+            Route::get('shift', [ShiftController::class, 'index'])->name('shift.index');
+            Route::post('shift/buka', [ShiftController::class, 'open'])->name('shift.open');
+            Route::post('shift/tutup', [ShiftController::class, 'close'])->name('shift.close');
+            Route::get('shift/{shift}', [ShiftController::class, 'show'])->whereNumber('shift')->name('shift.show');
             // The outlet's manager (staff role lead): tables and seats on the Odoo cashier's floor plan.
             Route::get('kelola/meja', [TableManageController::class, 'index'])->name('tables.index');
             Route::get('kelola/meja/cetak', [TableManageController::class, 'print'])->name('tables.print');
@@ -142,6 +149,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('pembatalan', [CancellationReportController::class, 'index'])->name('cancellations.index');
     Route::get('pembatalan/unduh', [CancellationReportController::class, 'download'])->name('cancellations.download');
     Route::get('layanan', [TableServiceReportController::class, 'index'])->name('table-service.index');
+    Route::get('shift', [ShiftReportController::class, 'index'])->name('shifts.index');
+    Route::get('shift/unduh', [ShiftReportController::class, 'download'])->name('shifts.download');
     Route::get('pelanggan', [CustomerController::class, 'index'])->name('customers.index');
     Route::get('pelanggan/unduh', [CustomerController::class, 'download'])->name('customers.download');
 });
