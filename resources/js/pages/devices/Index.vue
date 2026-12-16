@@ -46,7 +46,16 @@ const STATE: Record<Device['state'], string> = {
     revoked: 'Dicabut',
 };
 
-const newCode = (d: Device) => router.post(route('devices.code', d.id), {}, { preserveScroll: true });
+const newCode = (d: Device) => {
+    // A new code logs the device out at once; a working device should not be cut off by a stray tap.
+    if (
+        d.state === 'paired' &&
+        !confirm(`Pasang ulang ${d.name}? Perangkat ini langsung keluar dan baru bisa dipakai lagi setelah kode baru diketik di perangkat itu.`)
+    ) {
+        return;
+    }
+    router.post(route('devices.code', d.id), {}, { preserveScroll: true });
+};
 const revoke = (d: Device) => {
     if (confirm(`Cabut akses ${d.name}? Staf tidak bisa memakai perangkat ini sampai dipasang ulang.`)) {
         router.delete(route('devices.destroy', d.id), { preserveScroll: true });
@@ -72,7 +81,9 @@ const pretty = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
                     >. Buka <code>/staf</code> di perangkat itu lalu ketik:
                 </p>
                 <p class="my-2 font-mono text-4xl font-bold tracking-widest">{{ pretty(pairing.code) }}</p>
-                <p class="text-xs text-muted-foreground">Berlaku {{ pairing.minutes }} menit dan hanya ditampilkan sekali.</p>
+                <p class="text-xs text-muted-foreground">
+                    Berlaku {{ pairing.minutes }} menit, hanya bisa dipakai sekali, dan hanya ditampilkan sekali.
+                </p>
             </div>
             <p v-else-if="notice" class="text-sm">{{ notice }}</p>
 

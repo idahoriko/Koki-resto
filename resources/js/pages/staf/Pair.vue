@@ -11,7 +11,10 @@ const submit = () => form.post(route('staf.pair.store'));
         <Head title="Pasang perangkat" />
         <form class="card pair" @submit.prevent="submit">
             <p>HP atau tablet ini belum terdaftar untuk outlet mana pun.</p>
-            <p class="hint">Minta back office membuat kode di menu <b>Perangkat</b>, lalu ketik kodenya di sini. Kode berlaku 15 menit.</p>
+            <p class="hint">
+                Minta back office membuat kode di menu <b>Perangkat</b>, lalu ketik kodenya di sini. Kode berlaku 15 menit dan hanya bisa dipakai
+                sekali.
+            </p>
             <div class="field">
                 <label class="flabel" for="code">Kode pemasangan</label>
                 <input

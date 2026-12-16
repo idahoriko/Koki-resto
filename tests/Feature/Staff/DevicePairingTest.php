@@ -54,6 +54,37 @@ it('does not accept an expired pairing code', function () {
     $this->post('/staf/pasang', ['code' => $code])->assertSessionHasErrors('code');
 });
 
+it('does not lock out the other devices on the outlet Wi-Fi after a few wrong codes', function () {
+    // Every phone and tablet at the outlet shares one address: a few typos on one must not block the rest.
+    $code = registerDevice($this)['code'];
+    auth()->logout();
+    foreach (range(1, 10) as $n) {
+        $this->post('/staf/pasang', ['code' => 'SALAH'.$n.'XY'])->assertSessionHasErrors('code');
+    }
+
+    $this->post('/staf/pasang', ['code' => $code])->assertRedirect('/staf');
+});
+
+it('asks to wait a minute after many wrong codes, on the form rather than an error page', function () {
+    $code = registerDevice($this)['code'];
+    auth()->logout();
+    foreach (range(1, 30) as $n) {
+        $this->post('/staf/pasang', ['code' => 'SALAH'.$n.'XY']);
+    }
+
+    $this->from('/staf/pasang')->post('/staf/pasang', ['code' => $code])
+        ->assertRedirect('/staf/pasang')
+        ->assertSessionHasErrors(['code' => 'Terlalu banyak percobaan kode dari jaringan ini. Tunggu 1 menit, lalu coba lagi.']);
+    expect(Device::withoutTenancy()->sole()->token_hash)->toBeNull();
+
+    $this->travel(61)->seconds();
+    $this->post('/staf/pasang', ['code' => $code])->assertRedirect('/staf');
+});
+
+it('tells a browser too old for the app instead of showing a blank page', function () {
+    $this->get('/staf/pasang')->assertOk()->assertSee('Browser terlalu lama')->assertSee('Chrome versi 87');
+});
+
 it('sends an unknown device to the pairing screen', function () {
     $this->get('/staf')->assertRedirect('/staf/pasang');
     $this->withCookie(config('staff.device_cookie'), 'not-a-token')->get('/staf')->assertRedirect('/staf/pasang');
