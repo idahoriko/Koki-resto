@@ -180,16 +180,28 @@ it('reprints the dishes not served yet', function () {
 });
 
 it('tells the service station when tickets do not print', function () {
+    $this->travelTo(now()->setTimezone('Asia/Jakarta')->setTime(19, 30, 0));
     ticketOrder($this, [['item_id' => $this->sirloin->id, 'qty' => 1, 'option_ids' => [17, 20]], ['item_id' => $this->tea->id, 'qty' => 1]]);
     $problems = fn () => app(CurrentTenant::class)->run($this->t['tenant']->id, fn () => app(KitchenTickets::class)->problems($this->t['outlet']->fresh()));
 
     expect($problems())->toContain('Belum ada perangkat yang mencetak tiket Dapur. Buka halaman Printer dapur/bar dan pilih printernya.');
 
     $a = printerFor($this, $this->printerTokenA, ['dapur', 'bar', 'barista']);
-    $a->postJson('/staf/printer/antrean', ['connected' => ['dapur']]);
+    $a->postJson('/staf/printer/antrean', ['connected' => ['dapur', 'barista']]);
     $p = $problems();
-    expect($p)->toContain('Printer Bar terputus dari HP gudang. Nyalakan printer lalu tekan Sambung lagi.')
-        ->and(collect($p)->filter(fn ($x) => str_contains($x, 'Dapur')))->toBeEmpty();
+    expect($p)->toContain('Printer Bar belum tersambung di HP gudang. Pilih printernya di halaman Printer dapur/bar.')
+        ->and(collect($p)->filter(fn ($x) => str_contains($x, 'Dapur') || str_contains($x, 'Barista')))->toBeEmpty();
+
+    // The kitchen printer drops: a few seconds while the page connects it again are not reported; longer is.
+    $a->postJson('/staf/printer/antrean', ['connected' => ['dapur', 'barista']]);
+    $this->travel(10)->seconds();
+    $a->postJson('/staf/printer/antrean', ['connected' => ['barista']]);
+    expect(collect($problems())->filter(fn ($x) => str_contains($x, 'Dapur')))->toBeEmpty();
+    $this->travel(15)->seconds();
+    $a->postJson('/staf/printer/antrean', ['connected' => ['barista']]);
+    expect($problems())->toContain('Printer Dapur terputus dari HP gudang sejak 19.30. Nyalakan atau dekatkan printer; bila tetap putus, tekan Sambung lagi.');
+    $a->postJson('/staf/printer/antrean', ['connected' => ['dapur', 'barista']]);
+    expect(collect($problems())->filter(fn ($x) => str_contains($x, 'Printer Dapur')))->toBeEmpty();
 
     $this->travel(2)->minutes();
     expect($problems())->toContain('Halaman printer di HP gudang tidak terbuka atau tanpa sinyal, jadi tiket Dapur tidak tercetak.')

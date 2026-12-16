@@ -108,9 +108,58 @@ const watchDrop = (slot: Slot, printer: BlePrinter) => {
     printer.device.addEventListener('gattserverdisconnected', () => {
         if (toRaw(slot.printer) !== printer) return;
         slot.state = 'off';
-        note(`Printer ${slot.label} terputus (${printer.name}).`, true);
+        retry.delete(printer);
+        note(`Printer ${slot.label} terputus (${printer.name}). Menyambung lagi…`, true);
     });
 };
+
+// A dropped printer is connected again without a tap, while this page is open: first after a few seconds, then
+// less often, never giving up. One printer at a time, between tickets.
+const RETRY_SECONDS = [2, 4, 8, 15, 30];
+const retry = new Map<BlePrinter, { at: number; tries: number }>();
+async function heal() {
+    const dropped = new Set<BlePrinter>();
+    slots.forEach((s) => {
+        const p = toRaw(s.printer);
+        if (p && s.state === 'off') dropped.add(p);
+    });
+    for (const printer of dropped) {
+        const r = retry.get(printer) ?? { at: 0, tries: 0 };
+        if (Date.now() < r.at) continue;
+        const mine = slots.filter((s) => toRaw(s.printer) === printer);
+        try {
+            if (!printer.connected) await printer.connect();
+            retry.delete(printer);
+            mine.forEach((s) => {
+                s.state = 'on';
+                s.error = null;
+            });
+            note(`Printer ${mine.map((s) => s.label).join(' dan ')} tersambung lagi (${printer.name}).`);
+        } catch (e) {
+            const tries = r.tries + 1;
+            retry.set(printer, { at: Date.now() + RETRY_SECONDS[Math.min(tries, RETRY_SECONDS.length) - 1] * 1000, tries });
+            mine.forEach((s) => (s.error = `${message(e)} Dicoba lagi otomatis (${tries}×).`));
+        }
+    }
+}
+
+// Every 25 seconds without a ticket, a status request that prints nothing keeps the printer from dropping the link.
+const KEEPALIVE_MS = 25000;
+async function keepAlive() {
+    const live = new Set<BlePrinter>();
+    slots.forEach((s) => {
+        const p = toRaw(s.printer);
+        if (p && s.state === 'on') live.add(p);
+    });
+    for (const printer of live) {
+        if (Date.now() - printer.lastWrite < KEEPALIVE_MS) continue;
+        try {
+            await printer.ping();
+        } catch {
+            if (!printer.connected) slots.filter((s) => toRaw(s.printer) === printer).forEach((s) => (s.state = 'off'));
+        }
+    }
+}
 
 async function choose(slot: Slot) {
     slot.state = 'busy';
@@ -141,7 +190,8 @@ async function reconnect(slot: Slot) {
     slot.error = null;
     try {
         await toRaw(slot.printer).connect();
-        slot.state = 'on';
+        retry.delete(toRaw(slot.printer));
+        slots.filter((s) => toRaw(s.printer) === toRaw(slot.printer)).forEach((s) => (s.state = 'on'));
         note(`Printer ${slot.label} tersambung lagi.`);
         void poll();
     } catch (e) {
@@ -217,6 +267,7 @@ async function poll() {
     if (busy || server.value === 'signed-out') return;
     busy = true;
     try {
+        await heal();
         if (unreported.length) await report();
         const connected = slots.filter((s) => s.printer && s.state === 'on' && toRaw(s.printer)?.connected).map((s) => s.key);
         const res = await send(route('staf.printer.queue'), { connected });
@@ -253,6 +304,7 @@ async function poll() {
             }
         }
         await report();
+        await keepAlive();
     } catch {
         server.value = 'down';
     } finally {
@@ -269,12 +321,13 @@ async function report() {
 
 onMounted(() => {
     timer = setInterval(poll, POLL_MS);
+    void keepAwake();
     void poll();
     document.addEventListener('visibilitychange', onVisible);
 });
 const onVisible = () => {
     if (document.visibilityState === 'visible') {
-        if (wakeLock) void keepAwake();
+        void keepAwake();
         void poll();
     }
 };
@@ -359,8 +412,12 @@ const since = computed(() =>
         </section>
 
         <p v-if="slots.length" class="hint">
-            Biarkan halaman ini terbuka dan layar menyala. Setelah HP dinyalakan ulang atau halaman dimuat ulang, pilih printer lagi. Sudah dicetak di
-            perangkat ini: {{ printedToday }} tiket.
+            Biarkan halaman ini terbuka dan layar menyala. Printer yang terputus disambung lagi sendiri. Setelah HP dinyalakan ulang atau halaman
+            dimuat ulang, pilih printer lagi. Sudah dicetak di perangkat ini: {{ printedToday }} tiket.
+        </p>
+        <p v-if="slots.length" class="hint">
+            Agar tidak mudah putus: colokkan charger ke tablet dan printer, matikan mati otomatis (auto off) di printer bila ada, jarak printer ke
+            tablet paling jauh 5 meter tanpa tembok, dan di Setelan Android → Aplikasi → Chrome → Baterai pilih "Tidak dibatasi".
         </p>
 
         <section class="card">

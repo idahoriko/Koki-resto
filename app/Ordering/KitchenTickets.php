@@ -26,6 +26,9 @@ class KitchenTickets
     /** A ticket waiting longer than this, or a printer page silent longer than this, shows on the service station. */
     public const LATE_SECONDS = 45;
 
+    /** A printer back within this many seconds (connected again by the page) is not reported. */
+    public const DROP_SECONDS = 20;
+
     /** Older tickets are not printed any more (a device off all day does not print yesterday's orders). */
     public const KEEP_HOURS = 6;
 
@@ -142,12 +145,19 @@ class KitchenTickets
     }
 
     /** What the printer page reports on each poll: which of its stations have a connected printer. */
+    /**
+     * The printer page's answer: when each of the device's stations last had a connected printer (unix time), so a
+     * printer that drops for a few seconds and connects again by itself is not reported.
+     */
     public function seen(Device $device, array $connected): void
     {
-        $device->forceFill([
-            'printer_status' => array_values(array_intersect($device->print_stations ?? [], $connected)),
-            'printer_seen_at' => now(),
-        ])->save();
+        $before = $device->printer_status ?? [];
+        $status = [];
+        foreach ($device->print_stations ?? [] as $station) {
+            $last = array_is_list($before) ? null : ($before[$station] ?? null);
+            $status[$station] = in_array($station, $connected, true) ? now()->timestamp : $last;
+        }
+        $device->forceFill(['printer_status' => $status, 'printer_seen_at' => now()])->save();
     }
 
     /**
@@ -175,8 +185,15 @@ class KitchenTickets
                 $problems[] = "Belum ada perangkat yang mencetak tiket {$label($station)}. Buka halaman Printer dapur/bar dan pilih printernya.";
             } elseif (! $device->printer_seen_at || $device->printer_seen_at->lt($late)) {
                 $problems[] = "Halaman printer di {$device->name} tidak terbuka atau tanpa sinyal, jadi tiket {$label($station)} tidak tercetak.";
-            } elseif (! in_array($station, $device->printer_status ?? [], true)) {
-                $problems[] = "Printer {$label($station)} terputus dari {$device->name}. Nyalakan printer lalu tekan Sambung lagi.";
+            } else {
+                $status = $device->printer_status ?? [];
+                $last = array_is_list($status) ? null : ($status[$station] ?? null);
+                if ($last === null) {
+                    $problems[] = "Printer {$label($station)} belum tersambung di {$device->name}. Pilih printernya di halaman Printer dapur/bar.";
+                } elseif ($last < now()->subSeconds(self::DROP_SECONDS)->timestamp) {
+                    $since = Carbon::createFromTimestamp($last)->timezone(config('app.display_timezone'))->format('H.i');
+                    $problems[] = "Printer {$label($station)} terputus dari {$device->name} sejak {$since}. Nyalakan atau dekatkan printer; bila tetap putus, tekan Sambung lagi.";
+                }
             }
             $w = $waiting[$station] ?? null;
             if ($w && Carbon::parse($w->oldest)->lt($late)) {

@@ -34,6 +34,8 @@ export function bluetooth(): Bluetooth | null {
 export class BlePrinter {
     private channel: Characteristic | null = null;
     path = '';
+    /** When bytes last went to the printer (ms), to keep an idle link awake. */
+    lastWrite = 0;
 
     constructor(readonly device: BleDevice) {}
 
@@ -68,6 +70,7 @@ export class BlePrinter {
             if (writable) {
                 this.channel = writable;
                 this.path = `${short(service.uuid)} / ${short(writable.uuid)}`;
+                this.lastWrite = Date.now();
 
                 return;
             }
@@ -85,9 +88,18 @@ export class BlePrinter {
         this.channel = null;
     }
 
+    /**
+     * Keeps an idle link awake: many small printers drop the Bluetooth link, or sleep, after a minute or two without
+     * data. DLE EOT 1 asks for the printer's status: it prints nothing and does not reset the print mode.
+     */
+    async ping(): Promise<void> {
+        await this.print(new Uint8Array([0x10, 0x04, 0x01]));
+    }
+
     /** Sends the bytes in small pieces: many printers only take about 20 bytes per write. */
     async print(bytes: Uint8Array): Promise<void> {
         if (!this.connected) await this.connect();
+        this.lastWrite = Date.now();
         const ch = this.channel!;
         const withResponse = ch.properties.write;
         const size = withResponse ? 180 : 20;
