@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useOutbox } from '@/composables/useOutbox';
+import { station } from '@/lib/printerStation';
 import { offlineLock } from '@/lib/staffLock';
 import { type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
@@ -35,6 +36,18 @@ watch(
 // Inputs kept on this device are sent from every staff page, the sign-in screen included.
 const { waiting, failed, sending } = useOutbox({ send: true });
 
+// Printers connected on the printer page keep printing on every other staff page; a band says how they are.
+const printers = computed(() => {
+    if (route().current('staf.printer.index')) return null;
+    const used = station.slots.filter((s) => s.printer);
+    if (!used.length) return null;
+    const off = used.filter((s) => s.state !== 'on');
+
+    return off.length
+        ? { bad: true, text: `Printer ${off.map((s) => s.label).join(', ')} terputus · menyambung lagi` }
+        : { bad: false, text: `Printer ${used.map((s) => s.label).join(', ')} tersambung · tiket tetap dicetak` };
+});
+
 const unlockHint = ref<string | null>(null);
 async function unlock() {
     unlockHint.value = null;
@@ -69,6 +82,10 @@ async function unlock() {
         <Link v-if="waiting || failed" :href="route('staf.home')" class="queue-band" :class="{ bad: failed && !waiting }" role="status">
             <template v-if="waiting">{{ waiting }} input belum terkirim · {{ sending ? 'mengirim…' : 'menunggu sinyal' }}</template>
             <template v-else>{{ failed }} input gagal terkirim · lihat di Beranda</template>
+        </Link>
+
+        <Link v-if="printers" :href="route('staf.printer.index')" class="queue-band" :class="{ bad: printers.bad, ok: !printers.bad }" role="status">
+            {{ printers.text }}
         </Link>
 
         <main class="body" :class="{ wide: props.wide }">
@@ -320,6 +337,10 @@ async function unlock() {
 .staff-app .queue-band.bad {
     background: var(--bad-soft);
     color: var(--bad);
+}
+.staff-app .queue-band.ok {
+    background: var(--ok-soft);
+    color: var(--ok);
 }
 .staff-app .lock {
     position: fixed;

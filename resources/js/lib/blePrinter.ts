@@ -24,8 +24,18 @@ type Characteristic = {
 };
 type Service = { uuid: string; getCharacteristics: () => Promise<Characteristic[]> };
 type Server = { connected: boolean; connect: () => Promise<Server>; disconnect: () => void; getPrimaryServices: () => Promise<Service[]> };
-export type BleDevice = EventTarget & { id: string; name?: string; gatt?: Server };
-type Bluetooth = { requestDevice: (o: unknown) => Promise<BleDevice> };
+export type BleDevice = EventTarget & {
+    id: string;
+    name?: string;
+    gatt?: Server;
+    watchAdvertisements?: () => Promise<void>;
+    watchingAdvertisements?: boolean;
+};
+type Bluetooth = {
+    requestDevice: (o: unknown) => Promise<BleDevice>;
+    /** Printers this site was allowed before (Chrome with the newer Bluetooth permissions): no chooser needed. */
+    getDevices?: () => Promise<BleDevice[]>;
+};
 
 export function bluetooth(): Bluetooth | null {
     return (navigator as unknown as { bluetooth?: Bluetooth }).bluetooth ?? null;

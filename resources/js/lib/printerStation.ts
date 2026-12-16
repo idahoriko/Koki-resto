@@ -1,0 +1,378 @@
+import { BlePrinter, bluetooth } from '@/lib/blePrinter';
+import { ticketBytes, type KitchenTicket, type Paper } from '@/lib/kitchenTicket';
+import { markRaw, reactive, toRaw } from 'vue';
+
+// The printing of a printer device (staf/Printer.vue), kept outside the page: the staff can open another staff page
+// and come back while the printers stay connected and tickets keep printing. Only a page reload ends it (a Chrome
+// rule: printers chosen in the chooser are forgotten); after a reload, printers Chrome still allows are found again.
+
+export type Slot = {
+    key: string;
+    label: string;
+    printer: BlePrinter | null;
+    state: 'none' | 'busy' | 'on' | 'off';
+    error: string | null;
+    paper: Paper;
+};
+
+export const station = reactive({
+    slots: [] as Slot[],
+    log: [] as { at: string; text: string; bad: boolean }[],
+    server: 'ok' as 'ok' | 'down' | 'signed-out',
+    lastContact: null as number | null,
+    printedToday: 0,
+});
+
+// Remembered on the device, per station: the paper width and the printer last chosen.
+const PAPER_KEY = 'koki_printer_kertas';
+const DEVICE_KEY = 'koki_printer_perangkat';
+const stored = <T>(key: string): Record<string, T> => {
+    try {
+        return JSON.parse(localStorage.getItem(key) ?? '{}');
+    } catch {
+        return {};
+    }
+};
+const store = (key: string, station: string, value: unknown) => localStorage.setItem(key, JSON.stringify({ ...stored(key), [station]: value }));
+
+export function setPaper(slot: Slot, paper: Paper) {
+    slot.paper = paper;
+    store(PAPER_KEY, slot.key, paper);
+}
+
+export const clock = () => new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+export function note(text: string, bad = false) {
+    station.log.unshift({ at: clock(), text, bad });
+    station.log.splice(30);
+}
+
+export function message(e: unknown): string {
+    const err = e as { name?: string; message?: string };
+    if (err?.name === 'NotFoundError') return 'Tidak ada printer yang dipilih.';
+    if (err?.name === 'SecurityError') return 'Chrome menolak akses Bluetooth. Pastikan Bluetooth dan lokasi HP menyala.';
+    if (err?.name === 'NetworkError') return 'Printer tidak menjawab. Nyalakan printer, dekatkan, lalu coba lagi.';
+
+    return err?.message || 'Gagal.';
+}
+
+const raw = (s: Slot) => toRaw(s.printer);
+const sharing = (printer: BlePrinter) => station.slots.filter((s) => raw(s) === printer);
+
+/** The slots for the stations this device prints, keeping the printers of the stations it still prints. */
+export function syncSlots(mine: string[], labels: { key: string; label: string }[]) {
+    for (const key of mine) {
+        if (!station.slots.some((s) => s.key === key)) {
+            station.slots.push({
+                key,
+                label: labels.find((s) => s.key === key)?.label ?? key,
+                printer: null,
+                state: 'none',
+                error: null,
+                paper: stored<Paper>(PAPER_KEY)[key] === 80 ? 80 : 58,
+            });
+        }
+    }
+    for (let i = station.slots.length - 1; i >= 0; i--) {
+        if (!mine.includes(station.slots[i].key)) {
+            const [gone] = station.slots.splice(i, 1);
+            const p = raw(gone);
+            if (p && !sharing(p).length) p.disconnect();
+        }
+    }
+}
+
+// Every printer gets one listener; a drop marks all its stations, and heal() connects it again.
+const watched = new WeakSet<BlePrinter>();
+function watchDrop(printer: BlePrinter) {
+    if (watched.has(printer)) return;
+    watched.add(printer);
+    printer.device.addEventListener('gattserverdisconnected', () => {
+        const mine = sharing(printer);
+        if (!mine.length) return;
+        mine.forEach((s) => (s.state = 'off'));
+        retry.delete(printer);
+        note(`Printer ${mine.map((s) => s.label).join(' dan ')} terputus (${printer.name}). Menyambung lagi…`, true);
+    });
+    printer.device.addEventListener('advertisementreceived', () => {
+        if (sharing(printer).some((s) => s.state === 'off')) retry.delete(printer);
+    });
+}
+
+function attach(slot: Slot, printer: BlePrinter) {
+    const previous = raw(slot);
+    slot.printer = printer;
+    // The same printer may serve two stations; only a printer no station uses any more is let go.
+    if (previous && previous !== printer && !sharing(previous).length) previous.disconnect();
+    watchDrop(printer);
+    store(DEVICE_KEY, slot.key, printer.device.id);
+}
+
+export async function choose(slot: Slot) {
+    slot.state = 'busy';
+    slot.error = null;
+    void keepAwake();
+    try {
+        const chosen = await BlePrinter.choose();
+        // A printer already connected for another station is shared, not connected twice.
+        const same = station.slots.map(raw).find((p) => p && p.device.id === chosen.device.id);
+        if (same && same !== chosen) chosen.disconnect();
+        const printer = same ?? markRaw(chosen);
+        if (!printer.connected) await printer.connect();
+        attach(slot, printer);
+        slot.state = 'on';
+        note(`Printer ${slot.label}: ${printer.name} tersambung.`);
+        void poll();
+    } catch (e) {
+        slot.state = slot.printer?.connected ? 'on' : slot.printer ? 'off' : 'none';
+        slot.error = message(e);
+        note(`Printer ${slot.label}: ${slot.error}`, true);
+    }
+}
+
+export async function reconnect(slot: Slot) {
+    const printer = raw(slot);
+    if (!printer) return;
+    slot.state = 'busy';
+    slot.error = null;
+    try {
+        await printer.connect();
+        retry.delete(printer);
+        sharing(printer).forEach((s) => {
+            s.state = 'on';
+            s.error = null;
+        });
+        note(`Printer ${slot.label} tersambung lagi.`);
+        void poll();
+    } catch (e) {
+        slot.state = 'off';
+        slot.error = message(e);
+        note(`Printer ${slot.label}: ${slot.error}`, true);
+    }
+}
+
+export function forget(slot: Slot) {
+    const printer = raw(slot);
+    slot.printer = null;
+    slot.state = 'none';
+    slot.error = null;
+    store(DEVICE_KEY, slot.key, null);
+    if (printer && !sharing(printer).length) printer.disconnect();
+}
+
+export async function testPrint(slot: Slot, who: { outlet: string; device: string; staff: string }) {
+    const printer = raw(slot);
+    if (!printer) return;
+    try {
+        // A sample ticket in the real layout, so the staff see the size on this paper.
+        const sample: KitchenTicket = {
+            id: 0,
+            station: slot.key,
+            label: slot.label,
+            kind: 'order',
+            place: 'Tes printer',
+            channel: null,
+            guest: `${who.outlet} - ${who.device}`,
+            number: 0,
+            time: clock().slice(0, 5),
+            waiter: who.staff,
+            reason: null,
+            lines: [{ name: 'Contoh menu', qty: 2, options: [`Kertas ${slot.paper} mm`], note: 'contoh catatan tamu' }],
+        };
+        await printer.print(ticketBytes(sample, slot.paper));
+        note(`Printer ${slot.label}: tes tercetak (${slot.paper} mm).`);
+    } catch (e) {
+        slot.error = message(e);
+        note(`Printer ${slot.label}: tes gagal. ${slot.error}`, true);
+    }
+}
+
+/**
+ * After a page reload: the printers Chrome still allows this site (getDevices, where Chrome offers it) are matched
+ * to their stations again and connected without the chooser. Where Chrome does not offer it, printers are chosen again.
+ */
+let restored = false;
+export async function restore() {
+    if (restored) return;
+    restored = true;
+    const bt = bluetooth();
+    if (!bt?.getDevices) return;
+    try {
+        const devices = await bt.getDevices();
+        const ids = stored<string | null>(DEVICE_KEY);
+        const made = new Map<string, BlePrinter>();
+        for (const slot of station.slots) {
+            const device = devices.find((d) => d.id === ids[slot.key]);
+            if (!device || slot.printer) continue;
+            const printer = made.get(device.id) ?? markRaw(new BlePrinter(device));
+            made.set(device.id, printer);
+            attach(slot, printer);
+            slot.state = 'off';
+            note(`Printer ${slot.label}: menyambung lagi ke ${printer.name}…`);
+        }
+        void poll();
+    } catch {
+        /* the printers are chosen again by hand */
+    }
+}
+
+// A dropped printer is connected again without a tap: first after a few seconds, then less often, never giving up.
+// One printer at a time, between tickets.
+const RETRY_SECONDS = [2, 4, 8, 15, 30];
+const retry = new Map<BlePrinter, { at: number; tries: number }>();
+async function heal() {
+    const dropped = new Set<BlePrinter>();
+    station.slots.forEach((s) => {
+        const p = raw(s);
+        if (p && s.state === 'off') dropped.add(p);
+    });
+    for (const printer of dropped) {
+        const r = retry.get(printer) ?? { at: 0, tries: 0 };
+        if (Date.now() < r.at) continue;
+        const mine = sharing(printer);
+        try {
+            // A printer found again after a reload may need to be heard first (Chrome's advertisement watch).
+            if (printer.device.watchAdvertisements && !printer.device.watchingAdvertisements) {
+                await printer.device.watchAdvertisements().catch(() => undefined);
+            }
+            if (!printer.connected) await printer.connect();
+            retry.delete(printer);
+            mine.forEach((s) => {
+                s.state = 'on';
+                s.error = null;
+            });
+            note(`Printer ${mine.map((s) => s.label).join(' dan ')} tersambung lagi (${printer.name}).`);
+        } catch (e) {
+            const tries = r.tries + 1;
+            retry.set(printer, { at: Date.now() + RETRY_SECONDS[Math.min(tries, RETRY_SECONDS.length) - 1] * 1000, tries });
+            mine.forEach((s) => (s.error = `${message(e)} Dicoba lagi otomatis (${tries}×).`));
+        }
+    }
+}
+
+// Every 25 seconds without a ticket, a status request that prints nothing keeps the printer from dropping the link.
+const KEEPALIVE_MS = 25000;
+async function keepAlive() {
+    const live = new Set<BlePrinter>();
+    station.slots.forEach((s) => {
+        const p = raw(s);
+        if (p && s.state === 'on') live.add(p);
+    });
+    for (const printer of live) {
+        if (Date.now() - printer.lastWrite < KEEPALIVE_MS) continue;
+        try {
+            await printer.ping();
+        } catch {
+            if (!printer.connected) sharing(printer).forEach((s) => (s.state = 'off'));
+        }
+    }
+}
+
+// The screen stays on while this device prints.
+let wakeLock: { release: () => Promise<void> } | null = null;
+export async function keepAwake() {
+    try {
+        const nav = navigator as unknown as { wakeLock?: { request: (t: string) => Promise<{ release: () => Promise<void> }> } };
+        wakeLock = (await nav.wakeLock?.request('screen')) ?? null;
+    } catch {
+        /* the screen may dim; Bluetooth keeps working while the page is open */
+    }
+}
+
+// The queue: every few seconds, the server gets the stations with a connected printer and answers with the tickets
+// to print. Each printed ticket is reported; until the server has it, it is not printed twice.
+const POLL_MS = 3000;
+const printedHere = new Set<number>();
+let unreported: number[] = [];
+let busy = false;
+let timer: ReturnType<typeof setInterval> | undefined;
+
+const xsrf = () => decodeURIComponent(document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? '');
+async function send(url: string, body: unknown, again = true): Promise<Response> {
+    const res = await fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-XSRF-TOKEN': xsrf() },
+        body: JSON.stringify(body),
+    });
+    // A new session token after a long while: fetch it and try once more.
+    if (res.status === 419 && again) {
+        await fetch(route('staf.signal'), { credentials: 'same-origin' });
+
+        return send(url, body, false);
+    }
+
+    return res;
+}
+
+export async function poll() {
+    if (busy) return;
+    busy = true;
+    try {
+        await heal();
+        await keepAlive();
+        if (station.server === 'signed-out') return;
+        if (unreported.length) await report();
+        const connected = station.slots.filter((s) => s.state === 'on' && raw(s)?.connected).map((s) => s.key);
+        const res = await send(route('staf.printer.queue'), { connected });
+        if (res.redirected || res.status === 401 || res.status === 403 || !res.headers.get('content-type')?.includes('json')) {
+            station.server = 'signed-out';
+
+            return;
+        }
+        if (!res.ok) throw new Error(String(res.status));
+        station.server = 'ok';
+        station.lastContact = Date.now();
+        const data = (await res.json()) as { on: boolean; tickets: KitchenTicket[] };
+        for (const t of data.tickets) {
+            if (printedHere.has(t.id)) {
+                unreported.push(t.id);
+                continue;
+            }
+            const slot = station.slots.find((s) => s.key === t.station);
+            const printer = slot ? raw(slot) : null;
+            if (!slot || !printer) continue;
+            try {
+                await printer.print(ticketBytes(t, slot.paper));
+                printedHere.add(t.id);
+                unreported.push(t.id);
+                station.printedToday++;
+                note(
+                    `${t.kind === 'cancel' ? 'BATAL ' : t.kind === 'reprint' ? 'Cetak ulang ' : ''}${t.label}: ${t.place} (${t.lines.length} menu).`,
+                );
+            } catch (e) {
+                slot.state = printer.connected ? 'on' : 'off';
+                slot.error = message(e);
+                note(`Tiket ${t.label} ${t.place} gagal dicetak: ${slot.error}`, true);
+                break;
+            }
+        }
+        await report();
+    } catch {
+        station.server = 'down';
+    } finally {
+        busy = false;
+    }
+}
+
+async function report() {
+    if (!unreported.length) return;
+    const ids = [...new Set(unreported)];
+    const res = await send(route('staf.printer.printed'), { ids });
+    if (res.ok) unreported = unreported.filter((id) => !ids.includes(id));
+}
+
+/** Starts printing (once per page load) and asks the server again, e.g. after signing in once more. */
+export function start() {
+    if (station.server === 'signed-out') station.server = 'ok';
+    if (!timer) {
+        timer = setInterval(poll, POLL_MS);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                if (wakeLock) void keepAwake();
+                void poll();
+            }
+        });
+    }
+    void keepAwake();
+    void poll();
+}
