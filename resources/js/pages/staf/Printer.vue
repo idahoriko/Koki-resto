@@ -25,6 +25,9 @@ const props = defineProps<{
 type Recent = { order_id: number; station: string; label: string; place: string; time: string; dishes: string; waiting: number };
 
 const supported = !!bluetooth();
+// getDevices() is how Chrome remembers printers after a reload. Chrome on Android offers it only with the
+// "new permissions backend for Web Bluetooth" flag on; without it, printers are chosen again after every reload.
+const remembers = supported && typeof bluetooth()?.getDevices === 'function';
 const slots = computed(() => station.slots);
 syncSlots(props.mine, props.stations);
 watch(
@@ -160,6 +163,17 @@ const since = computed(() =>
             Printer tetap tersambung dan tetap mencetak saat membuka halaman staf lain, selama Chrome tidak ditutup dan halaman tidak dimuat ulang.
             Printer yang terputus disambung lagi sendiri. Setelah dimuat ulang, bila printer tidak tersambung sendiri, pilih lagi. Sudah dicetak di
             perangkat ini: {{ station.printedToday }} tiket.
+        </p>
+        <div v-if="supported && !remembers" class="note-kept remember">
+            <p><b>Agar Chrome mengingat printer</b> (tidak perlu memilih lagi setelah halaman dimuat ulang atau ada pembaruan aplikasi):</p>
+            <ol>
+                <li>Di tablet ini, buka tab Chrome baru dan ketik <code>chrome://flags/#enable-web-bluetooth-new-permissions-backend</code></li>
+                <li>Pada "Use the new permissions backend for Web Bluetooth", pilih <b>Enabled</b>.</li>
+                <li>Ketuk <b>Relaunch</b>, buka lagi halaman ini, lalu pilih printer sekali lagi.</li>
+            </ol>
+        </div>
+        <p v-else-if="remembers && slots.length" class="hint">
+            Chrome di tablet ini mengingat printer: setelah dimuat ulang, printer disambung lagi sendiri.
         </p>
         <p v-if="slots.length" class="hint">
             Agar tidak mudah putus: colokkan charger ke tablet dan printer, matikan mati otomatis (auto off) di printer bila ada, jarak printer ke
@@ -317,5 +331,13 @@ const since = computed(() =>
 }
 .log .bad {
     color: var(--bad);
+}
+.remember ol {
+    margin: 6px 0 0 18px;
+    list-style: decimal;
+}
+.remember code {
+    word-break: break-all;
+    font-size: 13px;
 }
 </style>
