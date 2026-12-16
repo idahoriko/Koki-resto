@@ -1,7 +1,9 @@
 <?php
 
+use App\Models\Device;
 use App\Models\KitchenTicket;
 use App\Ordering\DecideGuestOrder;
+use App\Ordering\KitchenTickets;
 use App\Tenancy\CurrentTenant;
 
 // A printer device of one tenant never gets, marks printed, or reprints the kitchen tickets of another tenant, and
@@ -25,6 +27,11 @@ beforeEach(function () {
     $this->as = fn () => $this->withCredentials()->withCookie(config('staff.device_cookie'), $this->token);
 });
 
+it('does not list another tenant\'s tickets for reprinting', function () {
+    $device = Device::withoutTenancy()->where('tenant_id', $this->a['tenant']->id)->where('kind', 'printer')->sole();
+    expect(app(CurrentTenant::class)->run($this->a['tenant']->id, fn () => app(KitchenTickets::class)->recent(Device::find($device->id))))->toHaveCount(0);
+});
+
 it('does not hand out or mark another tenant\'s tickets', function () {
     expect(($this->as)()->postJson('/staf/printer/antrean', ['connected' => ['dapur', 'bar']])->assertOk()->json('tickets'))->toBe([]);
 
@@ -33,7 +40,10 @@ it('does not hand out or mark another tenant\'s tickets', function () {
 });
 
 it('cannot reprint another tenant\'s order or switch its outlet', function () {
-    ($this->as)()->post("/staf/pesanan/{$this->orderB->id}/cetak-ulang")->assertNotFound();
+    $manager = makeStaff($this->a, '9090', ['name' => 'Budi', 'role' => 'lead']);
+    ($this->as)()->post("/staf/pesanan/{$this->orderB->id}/cetak-ulang", ['manager_id' => $manager->id, 'pin' => '9090'])->assertNotFound();
+    ($this->as)()->post('/staf/printer/cetak-ulang', ['order_id' => $this->orderB->id, 'station' => 'dapur', 'manager_id' => $manager->id, 'pin' => '9090'])
+        ->assertNotFound();
     expect(KitchenTicket::withoutTenancy()->count())->toBe(1);
 
     $this->actingAs($this->a['user'])->patch("/meja/tiket/{$this->b['outlet']->id}", ['on' => false])->assertNotFound();

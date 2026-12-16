@@ -3,9 +3,13 @@
 namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Staff\Concerns\ChecksManagerPin;
 use App\Models\Device;
+use App\Models\GuestOrder;
 use App\Models\KitchenTicket;
 use App\Models\MenuCategory;
+use App\Models\StaffMember;
+use App\Ordering\CancelGuestOrder;
 use App\Ordering\KitchenTickets;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -21,6 +25,8 @@ use Inertia\Response;
  */
 class PrinterController extends Controller
 {
+    use ChecksManagerPin;
+
     public function index(Request $request, KitchenTickets $tickets): Response
     {
         $device = $request->attributes->get('device');
@@ -38,7 +44,31 @@ class PrinterController extends Controller
                 'other' => $others->first(fn (Device $d) => in_array($s, $d->print_stations, true))?->name,
             ])->values(),
             'mine' => $device->print_stations ?? [],
+            // Loaded when the staff open "Cetak ulang".
+            'recent' => Inertia::optional(fn () => $tickets->recent($device)),
+            'managers' => StaffMember::where('outlet_id', $device->outlet_id)->where('role', CancelGuestOrder::MANAGER_ROLE)
+                ->where('active', true)->orderBy('name')->get(['id', 'name']),
         ]);
+    }
+
+    /** A lost or unreadable ticket printed again from the printer device, approved with the manager's PIN. */
+    public function reprint(Request $request, KitchenTickets $tickets): RedirectResponse
+    {
+        $device = $request->attributes->get('device');
+        $data = $request->validate([
+            'order_id' => ['required', 'integer'],
+            'station' => ['required', 'string', Rule::in($device->print_stations ?? [])],
+            'manager_id' => ['required', 'integer'],
+            'pin' => ['required', 'string', 'max:12'],
+        ]);
+        $order = GuestOrder::where('outlet_id', $device->outlet_id)->where('kitchen_tickets', true)
+            ->where('status', GuestOrder::CONFIRMED)->findOrFail($data['order_id']);
+        $manager = $this->managerByPin($device, (int) $data['manager_id'], $data['pin']);
+        $label = MenuCategory::STATION_LABELS[$data['station']];
+
+        return back()->with('notice', $tickets->reprint($order, $manager, $data['station'])
+            ? "Tiket {$label} {$order->place()} dicetak ulang, disetujui {$manager->name}."
+            : "Semua menu {$label} {$order->place()} sudah diantar atau dibatalkan, tidak ada yang dicetak ulang.");
     }
 
     /** The stations this device prints from now on (taken over from another device of the outlet). */

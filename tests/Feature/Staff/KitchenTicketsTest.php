@@ -168,15 +168,51 @@ it('cancels a dish being made with the manager\'s PIN and prints a cancel ticket
         ->and($ticket->payload['lines'][0])->toMatchArray(['name' => 'Sirloin Wagyu', 'qty' => 1]);
 });
 
-it('reprints the dishes not served yet', function () {
+it('reprints the dishes not served yet with the manager\'s PIN, naming the manager on the ticket', function () {
     $order = ticketOrder($this, [['item_id' => $this->sirloin->id, 'qty' => 1, 'option_ids' => [17, 20]], ['item_id' => $this->tea->id, 'qty' => 1]]);
     $tea = GuestOrderLine::withoutTenancy()->where('guest_order_id', $order->id)->where('station', 'bar')->sole();
     atStation($this)->post('/staf/siap-saji/antar', ['line_ids' => [$tea->id]]);
 
-    atStation($this)->post("/staf/pesanan/{$order->id}/cetak-ulang")->assertSessionHas('notice', fn ($n) => str_contains($n, 'dicetak ulang'));
+    atStation($this)->post("/staf/pesanan/{$order->id}/cetak-ulang")->assertSessionHasErrors(['manager_id', 'pin']);
+    atStation($this)->post("/staf/pesanan/{$order->id}/cetak-ulang", ['manager_id' => $this->waiter->id, 'pin' => '1357'])
+        ->assertSessionHasErrors('manager_id');
+    atStation($this)->post("/staf/pesanan/{$order->id}/cetak-ulang", ['manager_id' => $this->manager->id, 'pin' => '0000'])
+        ->assertSessionHasErrors('pin');
+    expect(KitchenTicket::withoutTenancy()->where('kind', 'reprint')->count())->toBe(0);
+
+    atStation($this)->post("/staf/pesanan/{$order->id}/cetak-ulang", ['manager_id' => $this->manager->id, 'pin' => '9090'])
+        ->assertSessionHas('notice', fn ($n) => str_contains($n, 'dicetak ulang') && str_contains($n, 'disetujui Budi'));
 
     $reprint = KitchenTicket::withoutTenancy()->where('kind', 'reprint')->get();
-    expect($reprint)->toHaveCount(1)->and($reprint[0]->station)->toBe('dapur');
+    expect($reprint)->toHaveCount(1)
+        ->and($reprint[0]->station)->toBe('dapur')
+        ->and($reprint[0]->payload['approved'])->toBe('Budi');
+});
+
+it('reprints one station\'s ticket from the printer device with the manager\'s PIN', function () {
+    $a = printerFor($this, $this->printerTokenA, ['dapur', 'bar']);
+    $order = ticketOrder($this, [['item_id' => $this->sirloin->id, 'qty' => 2, 'option_ids' => [17, 20]], ['item_id' => $this->tea->id, 'qty' => 1]]);
+    $latte = ticketOrder($this, [['item_id' => $this->latte->id, 'qty' => 1]]);
+
+    $a->get('/staf/printer')->assertInertia(fn ($page) => $page->missing('recent')
+        ->where('managers', [['id' => $this->manager->id, 'name' => 'Budi']]));
+    // The list the page loads on "Cetak ulang": this device's stations only (not barista).
+    $recent = app(CurrentTenant::class)->run($this->t['tenant']->id, fn () => app(KitchenTickets::class)->recent(Device::find($this->printerA->id)));
+    expect($recent->pluck('station')->all())->toBe(['bar', 'dapur'])
+        ->and($recent->firstWhere('station', 'dapur'))->toMatchArray(['place' => 'Meja 5', 'dishes' => '2x Sirloin Wagyu', 'waiting' => 1]);
+
+    $a->post('/staf/printer/cetak-ulang', ['order_id' => $order->id, 'station' => 'dapur', 'manager_id' => $this->manager->id, 'pin' => '0000'])
+        ->assertSessionHasErrors('pin');
+    // Another device's station is not reprinted from here.
+    $a->post('/staf/printer/cetak-ulang', ['order_id' => $latte->id, 'station' => 'barista', 'manager_id' => $this->manager->id, 'pin' => '9090'])
+        ->assertSessionHasErrors('station');
+    $a->post('/staf/printer/cetak-ulang', ['order_id' => $order->id, 'station' => 'dapur', 'manager_id' => $this->manager->id, 'pin' => '9090'])
+        ->assertSessionHas('notice', 'Tiket Dapur Meja 5 dicetak ulang, disetujui Budi.');
+
+    $reprint = KitchenTicket::withoutTenancy()->where('kind', 'reprint')->sole();
+    expect($reprint->station)->toBe('dapur')
+        ->and($reprint->payload['lines'])->toHaveCount(1)
+        ->and($reprint->payload['lines'][0])->toMatchArray(['name' => 'Sirloin Wagyu', 'qty' => 2]);
 });
 
 it('tells the service station when tickets do not print', function () {

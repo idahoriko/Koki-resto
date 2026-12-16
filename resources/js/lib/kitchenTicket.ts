@@ -13,6 +13,8 @@ export type KitchenTicket = {
     time: string;
     waiter: string | null;
     reason: string | null;
+    /** The manager who approved a reprint. */
+    approved?: string | null;
     lines: { name: string; qty: number; options: string[]; note: string | null }[];
 };
 
@@ -58,7 +60,10 @@ export function ticketBytes(t: KitchenTicket, paper: Paper = 58): Uint8Array {
     // The font size command resets bold, so bold is set after it.
     const size = (big: boolean, tall: boolean) => (big ? p.big(true) : tall ? p.tall(true) : p.tall(false));
     if (t.kind === 'cancel') p.big(true).line('** BATAL **').big(false);
-    if (t.kind === 'reprint') size(false, wide).bold(true).line('CETAK ULANG').bold(false);
+    if (t.kind === 'reprint') {
+        size(false, wide).bold(true).line('CETAK ULANG').bold(false);
+        if (t.approved) p.line(`disetujui ${t.approved}`);
+    }
     size(true, false);
     wrap(t.label.toUpperCase(), W / 2).forEach((l) => p.line(l));
     wrap(t.place.toUpperCase(), W / 2).forEach((l) => p.line(l));

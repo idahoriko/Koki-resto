@@ -9,6 +9,7 @@ use App\Models\KitchenTicket;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\Outlet;
+use App\Models\StaffMember;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -54,15 +55,43 @@ class KitchenTickets
      *
      * @return int tickets made (0: everything is served or cancelled)
      */
-    public function reprint(GuestOrder $order): int
+    /**
+     * The order's dishes not served yet printed again, on one station or all, approved by the outlet's manager
+     * (whose name goes on the ticket).
+     */
+    public function reprint(GuestOrder $order, StaffMember $manager, ?string $station = null): int
     {
-        $lines = $order->lines()->where('qty', '>', 0)->whereNull('cancelled_at')->whereNull('served_at')->get();
+        $lines = $order->lines()->where('qty', '>', 0)->whereNull('cancelled_at')->whereNull('served_at')
+            ->when($station, fn ($q) => $q->where('station', $station))->get();
 
-        return $this->make($order, 'reprint', $lines);
+        return $this->make($order, 'reprint', $lines, approved: $manager->name);
+    }
+
+    /**
+     * The device's recent tickets, newest first, one per order and station: what its staff may print again.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function recent(Device $device): Collection
+    {
+        return KitchenTicket::where('outlet_id', $device->outlet_id)->whereIn('station', $device->print_stations ?? [])
+            ->where('kind', 'order')->where('created_at', '>=', now()->subHours(self::KEEP_HOURS))
+            ->with(['order.lines' => fn ($q) => $q->where('qty', '>', 0)->whereNull('cancelled_at')->whereNull('served_at')])
+            ->latest('id')->limit(40)->get()
+            ->unique(fn (KitchenTicket $t) => $t->guest_order_id.'-'.$t->station)
+            ->map(fn (KitchenTicket $t) => [
+                'order_id' => $t->guest_order_id,
+                'station' => $t->station,
+                'label' => MenuCategory::STATION_LABELS[$t->station] ?? $t->station,
+                'place' => $t->payload['place'] ?? '',
+                'time' => $t->payload['time'] ?? '',
+                'dishes' => collect($t->payload['lines'] ?? [])->map(fn ($l) => "{$l['qty']}x {$l['name']}")->implode(', '),
+                'waiting' => $t->order?->lines->where('station', $t->station)->count() ?? 0,
+            ])->values();
     }
 
     /** @param  Collection<int, GuestOrderLine>  $lines */
-    private function make(GuestOrder $order, string $kind, Collection $lines, ?string $reason = null): int
+    private function make(GuestOrder $order, string $kind, Collection $lines, ?string $reason = null, ?string $approved = null): int
     {
         $order->loadMissing('table', 'decidedBy');
         $tz = config('app.display_timezone');
@@ -81,6 +110,7 @@ class KitchenTickets
                     'time' => now()->timezone($tz)->format('H.i'),
                     'waiter' => $order->decidedBy?->name,
                     'reason' => $reason,
+                    'approved' => $approved,
                     'lines' => $group->map(fn (GuestOrderLine $l) => [
                         'name' => $l->name,
                         'qty' => $l->qty,

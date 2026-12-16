@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ConnectionBanner from '@/components/staf/ConnectionBanner.vue';
 import GuestProfile, { type Choice, type Profile } from '@/components/staf/GuestProfile.vue';
+import ManagerPin from '@/components/staf/ManagerPin.vue';
 import OccupiedTables, { type Occupied, type OccupiedBill } from '@/components/staf/OccupiedTables.vue';
 import { useAlertSound } from '@/composables/useAlertSound';
 import { useLiveScreen } from '@/composables/useLiveScreen';
@@ -324,11 +325,29 @@ const sendVoid = () => {
     );
 };
 
-// Printed tickets: the order again on the stations' printers, for dishes not served yet.
+// Printed tickets: the order again on the stations' printers, for dishes not served yet, with the manager's PIN.
+const reprinting = ref<Recent | null>(null);
+const reprintForm = reactive({ manager_id: null as number | null, pin: '' });
+const reprintErrors = ref<Record<string, string>>({});
+const reprintBusy = ref(false);
 const reprint = (o: Recent) => {
-    if (confirm(`Cetak ulang tiket ${o.table} untuk menu yang belum diantar?`)) {
-        router.post(route('staf.orders.reprint', o.id), {}, { preserveScroll: true });
-    }
+    reprinting.value = o;
+    Object.assign(reprintForm, { manager_id: props.managers.length === 1 ? props.managers[0].id : null, pin: '' });
+    reprintErrors.value = {};
+};
+const sendReprint = () => {
+    if (!reprinting.value) return;
+    reprintBusy.value = true;
+    router.post(route('staf.orders.reprint', reprinting.value.id), reprintForm, {
+        preserveScroll: true,
+        preserveState: true,
+        onSuccess: () => (reprinting.value = null),
+        onError: (e) => {
+            reprintErrors.value = e;
+            reprintForm.pin = '';
+        },
+        onFinish: () => (reprintBusy.value = false),
+    });
 };
 
 const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
@@ -616,6 +635,25 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
             </section>
             <p v-if="!menu.length" class="card hint">Belum ada menu untuk outlet ini.</p>
         </template>
+
+        <div v-if="reprinting" class="sheet-back" @click.self="reprinting = null">
+            <div class="card sheet" role="dialog" aria-modal="true" :aria-label="`Cetak ulang tiket ${reprinting.table}`">
+                <p class="sheet-title">Cetak ulang tiket {{ reprinting.table }}</p>
+                <p class="hint">Menu yang belum diantar dicetak lagi ke dapur/bar, dengan nama manager yang menyetujui.</p>
+                <ManagerPin v-model:manager-id="reprintForm.manager_id" v-model:pin="reprintForm.pin" :managers="managers" :errors="reprintErrors" />
+                <div class="sheet-actions">
+                    <button type="button" class="ghost" @click="reprinting = null">Kembali</button>
+                    <button
+                        type="button"
+                        class="btn"
+                        :disabled="reprintBusy || !managers.length || !reprintForm.manager_id || !reprintForm.pin"
+                        @click="sendReprint"
+                    >
+                        Cetak ulang
+                    </button>
+                </div>
+            </div>
+        </div>
 
         <div v-if="voiding" class="sheet-back" @click.self="voiding = null">
             <div class="card sheet" role="dialog" aria-modal="true" :aria-label="`Batalkan ${voiding.line.name} di tagihan`">

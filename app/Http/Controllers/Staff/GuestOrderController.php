@@ -281,14 +281,16 @@ class GuestOrderController extends Controller
     /** The order's tickets again, for dishes not served yet (a ticket lost, a printer jammed). */
     public function reprint(Request $request, int $order, KitchenTickets $tickets): RedirectResponse
     {
+        $data = $request->validate(['manager_id' => ['required', 'integer'], 'pin' => ['required', 'string', 'max:12']]);
         $guestOrder = $this->find($request, $order);
         if ($guestOrder->status !== GuestOrder::CONFIRMED || ! $guestOrder->kitchen_tickets) {
             return back()->with('notice', "Pesanan {$guestOrder->place()} tidak memakai tiket printer.");
         }
-        $made = $tickets->reprint($guestOrder);
+        $manager = $this->managerByPin($request->attributes->get('device'), (int) $data['manager_id'], $data['pin']);
+        $made = $tickets->reprint($guestOrder, $manager);
 
         return back()->with('notice', $made
-            ? "Tiket {$guestOrder->place()} dicetak ulang untuk menu yang belum diantar."
+            ? "Tiket {$guestOrder->place()} dicetak ulang untuk menu yang belum diantar, disetujui {$manager->name}."
             : "Semua menu {$guestOrder->place()} sudah diantar atau dibatalkan, tidak ada yang dicetak ulang.");
     }
 

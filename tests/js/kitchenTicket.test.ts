@@ -70,6 +70,6 @@ describe('ticketBytes', () => {
     });
 
     it('says when a ticket is printed again', () => {
-        expect(text(ticketBytes(ticket({ kind: 'reprint' })))).toContain('CETAK ULANG');
+        expect(text(ticketBytes(ticket({ kind: 'reprint', approved: 'Budi' })))).toContain('CETAK ULANG\ndisetujui Budi\n');
     });
 });

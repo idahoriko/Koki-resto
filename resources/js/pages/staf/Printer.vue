@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import ManagerPin from '@/components/staf/ManagerPin.vue';
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { bluetooth } from '@/lib/blePrinter';
 import { PAPERS } from '@/lib/kitchenTicket';
 import { choose, forget, reconnect, restore, setPaper, start, station, syncSlots, testPrint } from '@/lib/printerStation';
 import { Head, router } from '@inertiajs/vue3';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 
 // The phone or tablet next to the kitchen and bar: it prints their tickets on Bluetooth receipt printers. The server
 // keeps every ticket until this device prints it, so a printer off for a while prints what it missed. The printing
@@ -17,7 +18,11 @@ const props = defineProps<{
     ticketsOn: boolean;
     stations: { key: string; label: string; other: string | null }[];
     mine: string[];
+    managers: { id: number; name: string }[];
+    recent?: Recent[];
 }>();
+
+type Recent = { order_id: number; station: string; label: string; place: string; time: string; dishes: string; waiting: number };
 
 const supported = !!bluetooth();
 const slots = computed(() => station.slots);
@@ -43,6 +48,46 @@ onMounted(() => {
     start();
     void restore();
 });
+
+// A lost or unreadable ticket printed again: the staff pick it from this device's recent tickets, the manager
+// approves with their PIN.
+const listing = ref(false);
+const loading = ref(false);
+const openReprint = () => {
+    listing.value = true;
+    loading.value = true;
+    router.reload({ only: ['recent'], onFinish: () => (loading.value = false) });
+};
+const picking = ref<Recent | null>(null);
+const reprintForm = reactive({ manager_id: null as number | null, pin: '' });
+const reprintErrors = ref<Record<string, string>>({});
+const reprintBusy = ref(false);
+const pickTicket = (t: Recent) => {
+    picking.value = t;
+    Object.assign(reprintForm, { manager_id: props.managers.length === 1 ? props.managers[0].id : null, pin: '' });
+    reprintErrors.value = {};
+};
+const sendReprint = () => {
+    if (!picking.value) return;
+    reprintBusy.value = true;
+    router.post(
+        route('staf.printer.reprint'),
+        { order_id: picking.value.order_id, station: picking.value.station, ...reprintForm },
+        {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: () => {
+                picking.value = null;
+                listing.value = false;
+            },
+            onError: (e) => {
+                reprintErrors.value = e;
+                reprintForm.pin = '';
+            },
+            onFinish: () => (reprintBusy.value = false),
+        },
+    );
+};
 
 const who = computed(() => ({ outlet: props.outlet, device: props.device, staff: props.staff }));
 const stateLabel = { none: 'Belum dipilih', busy: 'Sebentar…', on: 'Tersambung', off: 'Terputus' } as const;
@@ -121,6 +166,8 @@ const since = computed(() =>
             tablet paling jauh 5 meter tanpa tembok, dan di Setelan Android → Aplikasi → Chrome → Baterai pilih "Tidak dibatasi".
         </p>
 
+        <button v-if="mine.length" type="button" class="ghost wide" @click="openReprint">Cetak ulang tiket…</button>
+
         <section class="card">
             <p class="flabel">Catatan</p>
             <ul v-if="station.log.length" class="log">
@@ -130,10 +177,116 @@ const since = computed(() =>
             </ul>
             <p v-else class="hint">Belum ada tiket.</p>
         </section>
+
+        <div v-if="listing" class="sheet-back" @click.self="listing = picking = null">
+            <div class="card sheet" role="dialog" aria-modal="true" aria-label="Cetak ulang tiket">
+                <template v-if="!picking">
+                    <p class="sheet-title">Cetak ulang tiket</p>
+                    <p class="hint">Pilih tiket yang hilang atau tidak terbaca. Yang dicetak lagi hanya menu yang belum diantar.</p>
+                    <p v-if="loading && !recent" class="hint">Memuat…</p>
+                    <p v-else-if="!recent?.length" class="hint">Belum ada tiket dalam 6 jam terakhir.</p>
+                    <ul v-else class="tickets">
+                        <li v-for="t in recent" :key="`${t.order_id}-${t.station}`">
+                            <button type="button" class="ticket" :disabled="!t.waiting" @click="pickTicket(t)">
+                                <b>{{ t.place }} · {{ t.label }}</b>
+                                <small>{{ t.time }} · {{ t.dishes }}</small>
+                                <small v-if="!t.waiting" class="done">Sudah diantar semua</small>
+                            </button>
+                        </li>
+                    </ul>
+                    <div class="sheet-actions one">
+                        <button type="button" class="ghost" @click="listing = false">Tutup</button>
+                    </div>
+                </template>
+                <template v-else>
+                    <p class="sheet-title">Cetak ulang {{ picking.place }} · {{ picking.label }}</p>
+                    <p class="hint">{{ picking.dishes }}</p>
+                    <ManagerPin
+                        v-model:manager-id="reprintForm.manager_id"
+                        v-model:pin="reprintForm.pin"
+                        :managers="managers"
+                        :errors="reprintErrors"
+                    />
+                    <p v-if="reprintErrors.station || reprintErrors.order_id" class="err">{{ reprintErrors.station || reprintErrors.order_id }}</p>
+                    <div class="sheet-actions">
+                        <button type="button" class="ghost" @click="picking = null">Kembali</button>
+                        <button
+                            type="button"
+                            class="btn"
+                            :disabled="reprintBusy || !managers.length || !reprintForm.manager_id || !reprintForm.pin"
+                            @click="sendReprint"
+                        >
+                            Cetak ulang
+                        </button>
+                    </div>
+                </template>
+            </div>
+        </div>
     </StaffLayout>
 </template>
 
 <style scoped>
+.ghost {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 18px;
+    font-weight: 700;
+    background: var(--surface);
+}
+.ghost.wide {
+    width: 100%;
+}
+.sheet-back {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgb(0 0 0 / 0.45);
+}
+.sheet {
+    display: grid;
+    gap: 10px;
+    width: 100%;
+    max-width: 460px;
+    max-height: 90vh;
+    overflow: auto;
+}
+.sheet-title {
+    font-size: 19px;
+    font-weight: 800;
+}
+.sheet-actions {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+}
+.sheet-actions.one {
+    grid-template-columns: 1fr;
+}
+.tickets {
+    display: grid;
+    gap: 8px;
+}
+.ticket {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    text-align: left;
+}
+.ticket:disabled {
+    opacity: 0.5;
+}
+.ticket small {
+    color: var(--muted);
+}
+.ticket .done {
+    color: var(--ok);
+}
 .pick,
 .slot {
     display: grid;

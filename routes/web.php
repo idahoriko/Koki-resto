@@ -117,6 +117,7 @@ Route::prefix('staf')->name('staf.')->group(function () {
             Route::post('printer/stasiun', [PrinterController::class, 'stations'])->name('printer.stations');
             Route::post('printer/antrean', [PrinterController::class, 'queue'])->name('printer.queue');
             Route::post('printer/tercetak', [PrinterController::class, 'printed'])->name('printer.printed');
+            Route::post('printer/cetak-ulang', [PrinterController::class, 'reprint'])->name('printer.reprint');
             // The outlet's manager (staff role lead): tables and seats on the Odoo cashier's floor plan.
             Route::get('kelola/meja', [TableManageController::class, 'index'])->name('tables.index');
             Route::get('kelola/meja/cetak', [TableManageController::class, 'print'])->name('tables.print');
