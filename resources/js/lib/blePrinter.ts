@@ -112,7 +112,11 @@ function short(uuid: string): string {
 export class Ticket {
     private out: number[] = [0x1b, 0x40];
 
+    /** Characters a line on 58 mm paper (font A); 80 mm paper takes 48. */
     static readonly WIDTH = 32;
+
+    /** `width`: characters a line in the normal font, 32 on 58 mm paper and 48 on 80 mm. */
+    constructor(readonly width: number = Ticket.WIDTH) {}
 
     text(s: string): this {
         const plain = s
@@ -128,7 +132,7 @@ export class Ticket {
         return this.text(s + '\n');
     }
 
-    /** Double height only: still 32 characters a line, easy to read from a step away. */
+    /** Double height only: still the full width of characters a line, easy to read from a step away. */
     tall(on: boolean): this {
         this.out.push(0x1b, 0x21, on ? 0x10 : 0x00);
 
@@ -154,7 +158,14 @@ export class Ticket {
     }
 
     rule(): this {
-        return this.line('-'.repeat(Ticket.WIDTH));
+        return this.line('-'.repeat(this.width));
+    }
+
+    /** Feed and partial cut (GS V 66): printers with a cutter cut the paper, the others ignore it. */
+    cut(): this {
+        this.out.push(0x1d, 0x56, 0x42, 0x00);
+
+        return this;
     }
 
     feed(lines = 4): this {

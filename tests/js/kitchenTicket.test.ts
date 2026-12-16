@@ -6,6 +6,7 @@ const text = (bytes: Uint8Array) => {
     let out = '';
     for (let i = 0; i < bytes.length; i++) {
         if (bytes[i] === 0x1b) i += bytes[i + 1] === 0x40 ? 1 : 2;
+        else if (bytes[i] === 0x1d) i += 3;
         else out += String.fromCharCode(bytes[i]);
     }
 
@@ -58,6 +59,14 @@ describe('ticketBytes', () => {
         expect(out).toContain('** BATAL **');
         expect(out).toContain('-1x Sirloin Wagyu');
         expect(out).toContain('Alasan: Bahan habis');
+    });
+
+    it('fills 80 mm paper: 48 characters a line, dishes large, and a cut at the end', () => {
+        const bytes = ticketBytes(ticket({ lines: [{ name: 'Chicken Steak Crispy Black Pepper', qty: 1, options: [], note: null }] }), 80);
+        const out = text(bytes);
+        expect(out).toContain('-'.repeat(48));
+        expect(out).toContain('1x Chicken Steak Crispy\n   Black Pepper\n');
+        expect(Array.from(bytes.slice(-4))).toEqual([0x1d, 0x56, 0x42, 0x00]);
     });
 
     it('says when a ticket is printed again', () => {

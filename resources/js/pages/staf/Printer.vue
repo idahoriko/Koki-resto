@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import StaffLayout from '@/layouts/StaffLayout.vue';
-import { BlePrinter, bluetooth, Ticket } from '@/lib/blePrinter';
-import { ticketBytes, type KitchenTicket } from '@/lib/kitchenTicket';
+import { BlePrinter, bluetooth } from '@/lib/blePrinter';
+import { PAPERS, ticketBytes, type KitchenTicket, type Paper } from '@/lib/kitchenTicket';
 import { Head, router } from '@inertiajs/vue3';
 import { computed, markRaw, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue';
 
@@ -17,14 +17,42 @@ const props = defineProps<{
     mine: string[];
 }>();
 
-type Slot = { key: string; label: string; printer: BlePrinter | null; state: 'none' | 'busy' | 'on' | 'off'; error: string | null };
+type Slot = {
+    key: string;
+    label: string;
+    printer: BlePrinter | null;
+    state: 'none' | 'busy' | 'on' | 'off';
+    error: string | null;
+    paper: Paper;
+};
+
+// The paper width of each station's printer, remembered on this device.
+const PAPER_KEY = 'koki_printer_kertas';
+const papers = (): Record<string, Paper> => {
+    try {
+        return JSON.parse(localStorage.getItem(PAPER_KEY) ?? '{}');
+    } catch {
+        return {};
+    }
+};
+const setPaper = (slot: Slot, paper: Paper) => {
+    slot.paper = paper;
+    localStorage.setItem(PAPER_KEY, JSON.stringify({ ...papers(), [slot.key]: paper }));
+};
 
 const supported = !!bluetooth();
 const slots = reactive<Slot[]>([]);
 const syncSlots = () => {
     for (const key of props.mine) {
         if (!slots.some((s) => s.key === key)) {
-            slots.push({ key, label: props.stations.find((s) => s.key === key)?.label ?? key, printer: null, state: 'none', error: null });
+            slots.push({
+                key,
+                label: props.stations.find((s) => s.key === key)?.label ?? key,
+                printer: null,
+                state: 'none',
+                error: null,
+                paper: papers()[key] === 80 ? 80 : 58,
+            });
         }
     }
     for (let i = slots.length - 1; i >= 0; i--) {
@@ -126,9 +154,23 @@ async function reconnect(slot: Slot) {
 async function testPrint(slot: Slot) {
     if (!slot.printer) return;
     try {
-        const t = new Ticket().center(true).bold(true).line('TES PRINTER').bold(false).big(true).line(slot.label.toUpperCase()).big(false);
-        await toRaw(slot.printer).print(t.line(props.outlet).line(props.device).line(clock()).feed(4).bytes());
-        note(`Printer ${slot.label}: tes tercetak.`);
+        // A sample ticket in the real layout, so the staff see the size on this paper.
+        const sample: KitchenTicket = {
+            id: 0,
+            station: slot.key,
+            label: slot.label,
+            kind: 'order',
+            place: 'Tes printer',
+            channel: null,
+            guest: `${props.outlet} - ${props.device}`,
+            number: 0,
+            time: clock().slice(0, 5),
+            waiter: props.staff,
+            reason: null,
+            lines: [{ name: 'Contoh menu', qty: 2, options: [`Kertas ${slot.paper} mm`], note: 'contoh catatan tamu' }],
+        };
+        await toRaw(slot.printer).print(ticketBytes(sample, slot.paper));
+        note(`Printer ${slot.label}: tes tercetak (${slot.paper} mm).`);
     } catch (e) {
         slot.error = message(e);
         note(`Printer ${slot.label}: tes gagal. ${slot.error}`, true);
@@ -196,7 +238,7 @@ async function poll() {
             const printer = slot?.printer ? toRaw(slot.printer) : null;
             if (!slot || !printer) continue;
             try {
-                await printer.print(ticketBytes(t));
+                await printer.print(ticketBytes(t, slot.paper));
                 printedHere.add(t.id);
                 unreported.push(t.id);
                 printedToday.value++;
@@ -299,6 +341,12 @@ const since = computed(() =>
                 <span class="pill" :class="statePill[slot.state]">{{ stateLabel[slot.state] }}</span>
             </div>
             <p v-if="slot.printer" class="name">{{ slot.printer.name }}</p>
+            <div class="chips">
+                <span class="hint">Kertas</span>
+                <button v-for="mm in PAPERS" :key="mm" type="button" class="chip" :aria-pressed="slot.paper === mm" @click="setPaper(slot, mm)">
+                    {{ mm }} mm
+                </button>
+            </div>
             <p v-if="slot.error" class="err">{{ slot.error }}</p>
             <div class="chips">
                 <button type="button" class="chip" :disabled="!supported || slot.state === 'busy'" @click="choose(slot)">
