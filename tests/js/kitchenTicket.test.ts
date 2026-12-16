@@ -71,5 +71,7 @@ describe('ticketBytes', () => {
 
     it('says when a ticket is printed again', () => {
         expect(text(ticketBytes(ticket({ kind: 'reprint', approved: 'Budi' })))).toContain('CETAK ULANG\ndisetujui Budi\n');
+        expect(text(ticketBytes(ticket({ again_of: 7 })))).toContain('CETAK LAGI\nprinter sempat putus - cek dobel\n');
+        expect(text(ticketBytes(ticket()))).not.toContain('CETAK LAGI');
     });
 });

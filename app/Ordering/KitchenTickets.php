@@ -33,6 +33,12 @@ class KitchenTickets
     /** Older tickets are not printed any more (a device off all day does not print yesterday's orders). */
     public const KEEP_HOURS = 6;
 
+    /**
+     * A ticket sent to a printer just before it dropped may never have come out: the printer page offers to print it
+     * again, without the manager's PIN, for this many minutes after it was printed.
+     */
+    public const AGAIN_MINUTES = 15;
+
     /** The order was just confirmed (in DecideGuestOrder's transaction): one ticket per station. */
     public function confirmed(GuestOrder $order): void
     {
@@ -88,6 +94,36 @@ class KitchenTickets
                 'dishes' => collect($t->payload['lines'] ?? [])->map(fn ($l) => "{$l['qty']}x {$l['name']}")->implode(', '),
                 'waiting' => $t->order?->lines->where('station', $t->station)->count() ?? 0,
             ])->values();
+    }
+
+    /**
+     * Tickets this device printed just before its printer dropped, printed once more as they were, marked as printed
+     * again after a printer drop (the kitchen checks it is not made twice). Only tickets of the device's stations it
+     * printed itself in the last AGAIN_MINUTES, and each ticket once.
+     *
+     * @param  array<int, int>  $ids
+     * @return int tickets made
+     */
+    public function again(Device $device, array $ids): int
+    {
+        $tickets = KitchenTicket::where('outlet_id', $device->outlet_id)->whereIn('station', $device->print_stations ?? [])
+            ->whereIn('id', $ids)->where('printed_by', $device->id)
+            ->where('printed_at', '>=', now()->subMinutes(self::AGAIN_MINUTES))->get();
+        $done = KitchenTicket::where('outlet_id', $device->outlet_id)->whereIn('payload->again_of', $tickets->pluck('id'))
+            ->pluck('payload')->map(fn ($p) => $p['again_of'])->all();
+        $made = 0;
+        foreach ($tickets->reject(fn (KitchenTicket $t) => in_array($t->id, $done) || isset($t->payload['again_of'])) as $t) {
+            KitchenTicket::create([
+                'outlet_id' => $t->outlet_id,
+                'guest_order_id' => $t->guest_order_id,
+                'station' => $t->station,
+                'kind' => $t->kind,
+                'payload' => [...$t->payload, 'again_of' => $t->id],
+            ]);
+            $made++;
+        }
+
+        return $made;
     }
 
     /** @param  Collection<int, GuestOrderLine>  $lines */

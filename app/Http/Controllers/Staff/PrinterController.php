@@ -71,6 +71,14 @@ class PrinterController extends Controller
             : "Semua menu {$label} {$order->place()} sudah diantar atau dibatalkan, tidak ada yang dicetak ulang.");
     }
 
+    /** Tickets that may not have come out of a printer that dropped right after: printed once more (JSON). */
+    public function again(Request $request, KitchenTickets $tickets): JsonResponse
+    {
+        $ids = array_map('intval', $request->validate(['ids' => ['required', 'array', 'max:20'], 'ids.*' => ['integer']])['ids']);
+
+        return response()->json(['made' => $tickets->again($request->attributes->get('device'), $ids)]);
+    }
+
     /** The stations this device prints from now on (taken over from another device of the outlet). */
     public function stations(Request $request, KitchenTickets $tickets): RedirectResponse
     {

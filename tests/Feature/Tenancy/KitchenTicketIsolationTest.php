@@ -37,6 +37,11 @@ it('does not hand out or mark another tenant\'s tickets', function () {
 
     ($this->as)()->postJson('/staf/printer/tercetak', ['ids' => [$this->ticketB->id]])->assertJson(['printed' => 0]);
     expect($this->ticketB->fresh()->printed_at)->toBeNull();
+
+    // Printed again after a drop: not another tenant's ticket, even one already printed.
+    $this->ticketB->forceFill(['printed_at' => now()])->save();
+    ($this->as)()->postJson('/staf/printer/cetak-lagi', ['ids' => [$this->ticketB->id]])->assertJson(['made' => 0]);
+    expect(KitchenTicket::withoutTenancy()->count())->toBe(1);
 });
 
 it('cannot reprint another tenant\'s order or switch its outlet', function () {

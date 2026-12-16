@@ -163,7 +163,7 @@ class ShiftReport
     private function printer(OutletShift $shift, CarbonInterface $from, CarbonInterface $to): ?array
     {
         $tickets = KitchenTicket::where('outlet_id', $shift->outlet_id)
-            ->where('created_at', '>=', $from)->where('created_at', '<=', $to)->get(['kind', 'created_at', 'printed_at']);
+            ->where('created_at', '>=', $from)->where('created_at', '<=', $to)->get(['kind', 'created_at', 'printed_at', 'payload']);
         if ($tickets->isEmpty()) {
             return null;
         }
@@ -171,7 +171,8 @@ class ShiftReport
 
         return [
             'tickets' => $tickets->count(),
-            'reprints' => $tickets->where('kind', 'reprint')->count(),
+            // Reprints with the manager's PIN, and tickets printed again after a printer drop.
+            'reprints' => $tickets->filter(fn (KitchenTicket $t) => $t->kind === 'reprint' || isset($t->payload['again_of']))->count(),
             'cancels' => $tickets->where('kind', 'cancel')->count(),
             'unprinted' => $tickets->whereNull('printed_at')->count(),
             // Printed later than the service station waits before it warns.

@@ -15,6 +15,8 @@ export type KitchenTicket = {
     reason: string | null;
     /** The manager who approved a reprint. */
     approved?: string | null;
+    /** Printed again after a printer drop: the id of the ticket that may not have come out. */
+    again_of?: number | null;
     lines: { name: string; qty: number; options: string[]; note: string | null }[];
 };
 
@@ -59,6 +61,7 @@ export function ticketBytes(t: KitchenTicket, paper: Paper = 58): Uint8Array {
     const p = new Ticket(W).center(true);
     // The font size command resets bold, so bold is set after it.
     const size = (big: boolean, tall: boolean) => (big ? p.big(true) : tall ? p.tall(true) : p.tall(false));
+    if (t.again_of) size(false, wide).bold(true).line('CETAK LAGI').bold(false).line('printer sempat putus - cek dobel');
     if (t.kind === 'cancel') p.big(true).line('** BATAL **').big(false);
     if (t.kind === 'reprint') {
         size(false, wide).bold(true).line('CETAK ULANG').bold(false);

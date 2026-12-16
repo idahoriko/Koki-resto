@@ -120,6 +120,7 @@ Route::prefix('staf')->name('staf.')->group(function () {
             Route::post('printer/antrean', [PrinterController::class, 'queue'])->name('printer.queue');
             Route::post('printer/tercetak', [PrinterController::class, 'printed'])->name('printer.printed');
             Route::post('printer/cetak-ulang', [PrinterController::class, 'reprint'])->name('printer.reprint');
+            Route::post('printer/cetak-lagi', [PrinterController::class, 'again'])->name('printer.again');
             // The outlet's manager (staff role lead): open the outlet's shift, close it, and read its summary.
             Route::get('shift', [ShiftController::class, 'index'])->name('shift.index');
             Route::post('shift/buka', [ShiftController::class, 'open'])->name('shift.open');

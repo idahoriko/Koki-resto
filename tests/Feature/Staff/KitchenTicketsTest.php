@@ -224,6 +224,42 @@ it('reprints one station\'s ticket from the printer device with the manager\'s P
         ->and($reprint->payload['lines'][0])->toMatchArray(['name' => 'Sirloin Wagyu', 'qty' => 2]);
 });
 
+it('prints a ticket once more, without a PIN, when the printer dropped right after printing it', function () {
+    printerFor($this, $this->printerTokenB, ['barista']);
+    $a = printerFor($this, $this->printerTokenA, ['dapur', 'bar']);
+    ticketOrder($this, [['item_id' => $this->sirloin->id, 'qty' => 2, 'option_ids' => [17, 20]], ['item_id' => $this->tea->id, 'qty' => 1]]);
+    ticketOrder($this, [['item_id' => $this->latte->id, 'qty' => 1]]);
+    $kitchen = KitchenTicket::withoutTenancy()->where('station', 'dapur')->sole();
+    $bar = KitchenTicket::withoutTenancy()->where('station', 'bar')->sole();
+    $coffee = KitchenTicket::withoutTenancy()->where('station', 'barista')->sole();
+
+    // Not printed yet: nothing to print again (it simply waits for the printer).
+    $a->postJson('/staf/printer/cetak-lagi', ['ids' => [$kitchen->id]])->assertJson(['made' => 0]);
+    $a->postJson('/staf/printer/tercetak', ['ids' => [$kitchen->id, $bar->id]])->assertJson(['printed' => 2]);
+    KitchenTicket::withoutTenancy()->whereKey($coffee->id)->update(['printed_at' => now(), 'printed_by' => $this->printerB->id]);
+
+    // Only this device's own tickets: another device's station is left alone.
+    $a->postJson('/staf/printer/cetak-lagi', ['ids' => [$kitchen->id, $coffee->id]])->assertJson(['made' => 1]);
+    $again = KitchenTicket::withoutTenancy()->where('payload->again_of', $kitchen->id)->sole();
+    expect($again->station)->toBe('dapur')
+        ->and($again->kind)->toBe('order')
+        ->and($again->printed_at)->toBeNull()
+        ->and($again->payload['lines'])->toBe($kitchen->payload['lines']);
+    $queued = $a->postJson('/staf/printer/antrean', ['connected' => ['dapur']])->json('tickets');
+    expect($queued)->toHaveCount(1)
+        ->and($queued[0])->toMatchArray(['id' => $again->id, 'again_of' => $kitchen->id, 'place' => 'Meja 5']);
+
+    // Once per ticket, and not a copy of a copy.
+    $a->postJson('/staf/printer/cetak-lagi', ['ids' => [$kitchen->id]])->assertJson(['made' => 0]);
+    $a->postJson('/staf/printer/tercetak', ['ids' => [$again->id]]);
+    $a->postJson('/staf/printer/cetak-lagi', ['ids' => [$again->id]])->assertJson(['made' => 0]);
+
+    // Later than AGAIN_MINUTES it takes the manager's PIN (Cetak ulang tiket).
+    $this->travel(KitchenTickets::AGAIN_MINUTES + 1)->minutes();
+    $a->postJson('/staf/printer/cetak-lagi', ['ids' => [$bar->id]])->assertJson(['made' => 0]);
+    expect(KitchenTicket::withoutTenancy()->count())->toBe(4);
+});
+
 it('tells the service station when tickets do not print', function () {
     $this->travelTo(now()->setTimezone('Asia/Jakarta')->setTime(19, 30, 0));
     ticketOrder($this, [['item_id' => $this->sirloin->id, 'qty' => 1, 'option_ids' => [17, 20]], ['item_id' => $this->tea->id, 'qty' => 1]]);

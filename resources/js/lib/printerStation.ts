@@ -22,7 +22,11 @@ export const station = reactive({
     server: 'ok' as 'ok' | 'down' | 'signed-out',
     lastContact: null as number | null,
     printedToday: 0,
+    /** Tickets sent to a printer just before it dropped: they may not have come out. The staff print them again or not. */
+    doubtful: [] as Doubtful[],
 });
+
+export type Doubtful = { id: number; label: string; place: string; time: string; dishes: string; printer: string; at: number };
 
 // Remembered on the device, per station: the paper width and the printer last chosen.
 const PAPER_KEY = 'koki_printer_kertas';
@@ -93,6 +97,7 @@ function watchDrop(printer: BlePrinter) {
         mine.forEach((s) => (s.state = 'off'));
         retry.delete(printer);
         note(`Printer ${mine.map((s) => s.label).join(' dan ')} terputus (${printer.name}). Menyambung lagi…`, true);
+        doubt(printer);
     });
     printer.device.addEventListener('advertisementreceived', () => {
         if (sharing(printer).some((s) => s.state === 'off')) retry.delete(printer);
@@ -233,6 +238,78 @@ export function resume(stations: { key: string; label: string }[]) {
     void restore();
 }
 
+// A ticket goes out over Bluetooth in pieces the printer keeps in its buffer; a printer that drops a few seconds later
+// (switched off, out of reach, flat battery) may never print it, while the page already counted it printed. Those
+// tickets are kept here until the staff say whether they came out; "Cetak lagi" asks the server for a copy
+// (KitchenTickets::again, within AGAIN_MINUTES), which prints once the printer is back.
+const LOST_MS = 20000;
+const DOUBT_KEY = 'koki_printer_ragu';
+const DOUBT_MS = 14 * 60000;
+const sent: { printer: BlePrinter; at: number; ticket: KitchenTicket }[] = [];
+
+function keepDoubts() {
+    localStorage.setItem(DOUBT_KEY, JSON.stringify(station.doubtful));
+}
+try {
+    const kept = JSON.parse(localStorage.getItem(DOUBT_KEY) ?? '[]') as Doubtful[];
+    station.doubtful = kept.filter((d) => Date.now() - d.at < DOUBT_MS);
+} catch {
+    /* nothing kept */
+}
+
+function doubt(printer: BlePrinter) {
+    const now = Date.now();
+    for (let i = sent.length - 1; i >= 0; i--) {
+        const s = sent[i];
+        if (now - s.at > LOST_MS) sent.splice(i, 1);
+        else if (s.printer === printer) {
+            sent.splice(i, 1);
+            if (s.ticket.id && !station.doubtful.some((d) => d.id === s.ticket.id)) {
+                station.doubtful.push({
+                    id: s.ticket.id,
+                    label: s.ticket.label,
+                    place: s.ticket.place,
+                    time: s.ticket.time,
+                    dishes: s.ticket.lines.map((l) => `${l.qty}x ${l.name}`).join(', '),
+                    printer: printer.name,
+                    at: now,
+                });
+            }
+        }
+    }
+    keepDoubts();
+}
+
+/** The staff say these tickets came out after all (no id: all of them). */
+export function dismissDoubt(ids?: number[]) {
+    station.doubtful = ids ? station.doubtful.filter((d) => !ids.includes(d.id)) : [];
+    keepDoubts();
+}
+
+/** These tickets are printed once more, marked "CETAK LAGI", as soon as their printer is connected. */
+export async function printAgain(ids: number[]): Promise<boolean> {
+    try {
+        const res = await send(route('staf.printer.again'), { ids });
+        if (!res.ok) throw new Error(String(res.status));
+        const { made } = (await res.json()) as { made: number };
+        const gone = station.doubtful.filter((d) => ids.includes(d.id));
+        dismissDoubt(ids);
+        note(
+            made
+                ? `Cetak lagi: ${gone.map((d) => `${d.label} ${d.place}`).join(', ')}.`
+                : 'Tiket itu sudah pernah dicetak lagi atau sudah lebih dari 15 menit; pakai Cetak ulang tiket dengan PIN manager.',
+            !made,
+        );
+        void poll();
+
+        return true;
+    } catch {
+        note('Cetak lagi gagal terkirim ke server. Coba lagi.', true);
+
+        return false;
+    }
+}
+
 // A dropped printer is connected again without a tap: first after a few seconds, then less often, never giving up.
 // One printer at a time, between tickets.
 const RETRY_SECONDS = [2, 4, 8, 15, 30];
@@ -280,7 +357,10 @@ async function keepAlive() {
         try {
             await printer.ping();
         } catch {
-            if (!printer.connected) sharing(printer).forEach((s) => (s.state = 'off'));
+            if (!printer.connected) {
+                sharing(printer).forEach((s) => (s.state = 'off'));
+                doubt(printer);
+            }
         }
     }
 }
@@ -352,11 +432,12 @@ export async function poll() {
             if (!slot || !printer) continue;
             try {
                 await printer.print(ticketBytes(t, slot.paper));
+                sent.push({ printer, at: Date.now(), ticket: t });
                 printedHere.add(t.id);
                 unreported.push(t.id);
                 station.printedToday++;
                 note(
-                    `${t.kind === 'cancel' ? 'BATAL ' : t.kind === 'reprint' ? 'Cetak ulang ' : ''}${t.label}: ${t.place} (${t.lines.length} menu).`,
+                    `${t.again_of ? 'Cetak lagi ' : t.kind === 'cancel' ? 'BATAL ' : t.kind === 'reprint' ? 'Cetak ulang ' : ''}${t.label}: ${t.place} (${t.lines.length} menu).`,
                 );
             } catch (e) {
                 slot.state = printer.connected ? 'on' : 'off';

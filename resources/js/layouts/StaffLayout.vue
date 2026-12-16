@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DoubtfulTickets from '@/components/staf/DoubtfulTickets.vue';
 import { useOutbox } from '@/composables/useOutbox';
 import { resume, station } from '@/lib/printerStation';
 import { offlineLock } from '@/lib/staffLock';
@@ -96,6 +97,7 @@ async function unlock() {
         <Link v-if="printers" :href="route('staf.printer.index')" class="queue-band" :class="{ bad: printers.bad, ok: !printers.bad }" role="status">
             {{ printers.text }}
         </Link>
+        <DoubtfulTickets />
 
         <main class="body" :class="{ wide: props.wide }">
             <slot />
