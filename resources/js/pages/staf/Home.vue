@@ -2,8 +2,9 @@
 import { useOutbox } from '@/composables/useOutbox';
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { type OutboxItem } from '@/lib/outbox';
+import { type ShiftStatus } from '@/types/shift';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { watch } from 'vue';
+import { ref, watch } from 'vue';
 
 const STATION_ICONS: Record<string, string> = { dapur: 'DP', bar: 'BR', barista: 'KP', pastry: 'PS' };
 const STATION_HINTS: Record<string, string> = {
@@ -27,6 +28,7 @@ defineProps<{
     stations: { key: string; label: string }[];
     printer: boolean;
     canManage: boolean;
+    shift: ShiftStatus;
     recent: { id: string; title: string; who: string | null; at: string; status: { key: string; label: string } }[];
 }>();
 
@@ -39,6 +41,13 @@ watch(
         if (now < before) router.reload({ only: ['recent'] });
     },
 );
+// The outlet's manager opens the shift from here; closing goes through the shift page (what is still open first).
+const opening = ref(false);
+const openShift = () => {
+    opening.value = true;
+    router.post(route('staf.shift.open'), {}, { preserveScroll: true, onFinish: () => (opening.value = false) });
+};
+
 const time = (ms: number) => new Date(ms).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace(':', '.');
 
 function drop(item: OutboxItem) {
@@ -51,6 +60,19 @@ function drop(item: OutboxItem) {
 <template>
     <StaffLayout :outlet="device.outlet" :staff-name="staff.name">
         <Head title="Beranda" />
+
+        <section class="card shift" :class="{ closed: !shift }">
+            <div>
+                <b>{{ shift ? `Shift dibuka ${shift.since}` : 'Shift belum dibuka' }}</b>
+                <span>{{
+                    shift ? `oleh ${shift.by ?? 'kepala outlet'}` : canManage ? 'Buka saat outlet mulai buka' : 'Kepala outlet membuka shift'
+                }}</span>
+            </div>
+            <template v-if="canManage">
+                <button v-if="!shift" type="button" class="shift-btn" :disabled="opening" @click="openShift">Buka shift</button>
+                <Link v-else :href="route('staf.shift.index')" class="shift-btn">Tutup shift</Link>
+            </template>
+        </section>
 
         <div class="actions">
             <Link v-if="guestOrders.open" :href="route('staf.orders.index')" class="bigbtn" :class="{ primary: guestOrders.waiting }">
@@ -157,6 +179,41 @@ function drop(item: OutboxItem) {
 </template>
 
 <style scoped>
+.shift {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+.shift b {
+    display: block;
+    font-size: 16px;
+}
+.shift span {
+    font-size: 13px;
+    color: var(--muted);
+}
+.shift.closed {
+    border-color: var(--wait);
+    background: var(--wait-soft);
+}
+.shift-btn {
+    border: 0;
+    border-radius: 12px;
+    padding: 11px 16px;
+    font-weight: 800;
+    background: var(--arang);
+    color: var(--arang-fg);
+    white-space: nowrap;
+}
+.shift.closed .shift-btn {
+    background: var(--api);
+    color: #fff;
+}
+.shift-btn:disabled {
+    opacity: 0.4;
+}
 .actions {
     display: grid;
     gap: 10px;

@@ -7,6 +7,7 @@ import { useAlertSound } from '@/composables/useAlertSound';
 import { useLiveScreen } from '@/composables/useLiveScreen';
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { MAX_QTY, missingChoices, unitPrice, type MenuDish } from '@/lib/guestCart';
+import { type ShiftStatus } from '@/types/shift';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 
@@ -57,6 +58,7 @@ const props = defineProps<{
     freeTables: { id: number; label: string }[];
     readyCount: number;
     printerProblems: string[];
+    shift: ShiftStatus;
     dishes: MenuDish[];
     menu: { id: number; name: string; items: { id: number; name: string; sold_out: boolean; unavailable: boolean }[] }[];
 }>();
@@ -86,7 +88,9 @@ const enableSound = async () => {
 
 // New orders arrive without a reload; a loud sound, a buzz and the tab title tell staff across the counter. A screen
 // that stopped refreshing says so with a red banner and, once sound is on, an alarm every half minute.
-const { stale, since } = useLiveScreen(4000, ['waiting', 'recent', 'occupied', 'freeTables', 'readyCount', 'printerProblems'], { onStale: alarm });
+const { stale, since } = useLiveScreen(4000, ['waiting', 'recent', 'occupied', 'freeTables', 'readyCount', 'printerProblems', 'shift'], {
+    onStale: alarm,
+});
 
 let known = new Set(props.waiting.map((o) => o.id));
 watch(
@@ -381,6 +385,12 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                 {{ vibrateOn ? 'Getar nyala' : 'Getar mati' }}
             </button>
         </div>
+
+        <p class="shift-line" :class="{ closed: !shift }">
+            {{
+                shift ? `Shift dibuka ${shift.since} oleh ${shift.by ?? 'kepala outlet'}` : 'Shift belum dibuka. Kepala outlet membukanya di Beranda.'
+            }}
+        </p>
 
         <div v-if="printerProblems.length" class="note-fail printer-problems" role="alert">
             <b>Tiket dapur/bar bermasalah</b>
@@ -714,6 +724,15 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
 </template>
 
 <style scoped>
+.shift-line {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    margin: 8px 2px 0;
+}
+.shift-line.closed {
+    color: var(--wait);
+}
 .bar {
     display: flex;
     flex-wrap: wrap;

@@ -10,6 +10,7 @@ use App\Models\MenuItem;
 use App\Models\Submission;
 use App\Ordering\CashierRecap;
 use App\Ordering\ServeDishes;
+use App\Shifts\OutletShifts;
 use App\Staff\SubmissionSummary;
 use App\Submissions\SubmissionType;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ use Inertia\Response;
 
 class HomeController extends Controller
 {
-    public function __invoke(Request $request, CashierRecap $recap): Response
+    public function __invoke(Request $request, CashierRecap $recap, OutletShifts $shifts): Response
     {
         $device = $request->attributes->get('device');
         $staff = $request->attributes->get('staff');
@@ -30,6 +31,8 @@ class HomeController extends Controller
             'staff' => ['name' => $staff->name, 'role' => $staff->role],
             // The outlet's manager keeps the tables (and the menu) from here.
             'canManage' => $staff->isManager(),
+            // The outlet's shift: open since when and by whom (null: not open); its manager opens and closes it.
+            'shift' => $shifts->status($device->outlet),
             'receipts' => ['open' => (clone $open)->count(), 'next' => $open->value('supplier')],
             'guestOrders' => [
                 'open' => (bool) $device->outlet->qr_ordering,
