@@ -7,6 +7,7 @@ use App\Http\Controllers\CustomerMenuController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DiningTableController;
+use App\Http\Controllers\FinanceReportController;
 use App\Http\Controllers\GuestOrderController;
 use App\Http\Controllers\MenuController;
 use App\Http\Controllers\MenuOptionController;
@@ -154,6 +155,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('shift/unduh', [ShiftReportController::class, 'download'])->name('shifts.download');
     Route::get('pelanggan', [CustomerController::class, 'index'])->name('customers.index');
     Route::get('pelanggan/unduh', [CustomerController::class, 'download'])->name('customers.download');
+    Route::get('keuangan', [FinanceReportController::class, 'index'])->name('finance.index');
+    Route::get('keuangan/unduh', [FinanceReportController::class, 'download'])->name('finance.download');
 });
 
 // Restaurant POS: menu and tables copied from each outlet's Odoo restaurant cashier, and the QR stickers.

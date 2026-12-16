@@ -30,6 +30,12 @@ function makeTenant(string $name = 'Tenant'): array
     return compact('tenant', 'outlet', 'user');
 }
 
+/** Another outlet of the tenant made by makeTenant(). */
+function makeOutlet(array $t, array $attrs = []): Outlet
+{
+    return app(CurrentTenant::class)->run($t['tenant']->id, fn () => Outlet::factory()->create(['tenant_id' => $t['tenant']->id, ...$attrs]));
+}
+
 function makeSubmission(array $t, array $overrides = []): Submission
 {
     return app(CurrentTenant::class)->run($t['tenant']->id, fn () => Submission::create([

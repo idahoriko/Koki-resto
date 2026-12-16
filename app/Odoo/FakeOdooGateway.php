@@ -56,10 +56,50 @@ class FakeOdooGateway implements OdooGateway
     {
         $this->calls[] = "search_read {$model}";
         $this->contexts[] = $context;
-        if (in_array($model, $this->denied, true)) {
-            throw new OdooException("Odoo 403 on {$model}.search_read: You are not allowed to access this model.");
+        $rows = $this->matching($model, 'search_read', $domain, $context);
+
+        $company = $context['allowed_company_ids'][0] ?? null;
+        $rows = array_map(fn ($row) => array_map(
+            fn ($v) => is_array($v) && array_key_exists('__per_company__', $v) ? ($v['__per_company__'][$company] ?? 0) : $v,
+            array_intersect_key($row, array_flip([...$fields, 'id'])),
+        ), $rows);
+
+        return $limit ? array_slice($rows, 0, $limit) : $rows;
+    }
+
+    /**
+     * Odoo 19+ formatted_read_group: one row per distinct value of the groupby fields (many2one as Odoo returns it,
+     * [id, name] or false), with "field:sum" and "__count" aggregates. No date granularity.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function formattedReadGroup(string $model, array $params): array
+    {
+        $groupby = $params['groupby'] ?? [];
+        $groups = [];
+        foreach ($this->matching($model, 'formatted_read_group', $params['domain'] ?? [], $params['context'] ?? []) as $row) {
+            $key = json_encode(array_map(fn ($f) => is_array($row[$f] ?? null) ? $row[$f][0] : ($row[$f] ?? false), $groupby));
+            $groups[$key] ??= array_combine($groupby, array_map(fn ($f) => $row[$f] ?? false, $groupby)) ?: [];
+            foreach ($params['aggregates'] ?? [] as $aggregate) {
+                $groups[$key][$aggregate] = ($groups[$key][$aggregate] ?? 0) + match (true) {
+                    $aggregate === '__count' => 1,
+                    str_ends_with($aggregate, ':sum') => (float) ($row[substr($aggregate, 0, -4)] ?? 0),
+                    default => throw new OdooException("FakeOdooGateway does not support the aggregate {$aggregate}"),
+                };
+            }
         }
-        $rows = array_values(array_filter($this->records[$model] ?? [], function ($row) use ($model, $domain, $context) {
+
+        return array_values($groups);
+    }
+
+    /** @return list<array<string, mixed>> the records of $model that match $domain, as stored */
+    private function matching(string $model, string $method, array $domain, array $context): array
+    {
+        if (in_array($model, $this->denied, true)) {
+            throw new OdooException("Odoo 403 on {$model}.{$method}: You are not allowed to access this model.");
+        }
+
+        return array_values(array_filter($this->records[$model] ?? [], function ($row) use ($model, $domain, $context) {
             if (in_array($model, self::COMPANY_RULE_MODELS, true) && isset($context['allowed_company_ids']) && is_array($row['company_id'] ?? null)
                 && ! in_array($row['company_id'][0], $context['allowed_company_ids'], true)) {
                 return false;
@@ -86,14 +126,6 @@ class FakeOdooGateway implements OdooGateway
 
             return true;
         }));
-
-        $company = $context['allowed_company_ids'][0] ?? null;
-        $rows = array_map(fn ($row) => array_map(
-            fn ($v) => is_array($v) && array_key_exists('__per_company__', $v) ? ($v['__per_company__'][$company] ?? 0) : $v,
-            array_intersect_key($row, array_flip([...$fields, 'id'])),
-        ), $rows);
-
-        return $limit ? array_slice($rows, 0, $limit) : $rows;
     }
 
     public function create(string $model, array $values, array $context = []): int
@@ -338,6 +370,10 @@ class FakeOdooGateway implements OdooGateway
 
         if ($method === 'create') {
             return array_map(fn ($vals) => $this->createRecord($model, $vals, $params['context'] ?? []), $params['vals_list']);
+        }
+
+        if ($method === 'formatted_read_group') {
+            return $this->formattedReadGroup($model, $params);
         }
 
         if ($method === 'load') {

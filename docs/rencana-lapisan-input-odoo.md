@@ -428,10 +428,21 @@ Susunan laba rugi restoran (penjualan per kanal → HPP, waste, selisih stok →
 | Tahap | Kapan | Isi | Selesai bila |
 |---|---|---|---|
 | **L0** Buku siap | Sebelum 1 Jan (Solo) | Hutang PB1 dan perpetual Solo (sudah), user finance di Odoo, metode bayar lengkap, saldo awal, hitung stok awal. Daftar di `deploy/produksi/README.md` | `cek-kesiapan.py` tanpa BELUM untuk PT Koki dan OBONK SOLO |
-| **L1** Neraca saldo dan PB1 | Januari | Halaman back office "Keuangan": neraca saldo per cabang per bulan dan PB1 terutang per outlet, dibaca dari jurnal Odoo yang sudah diposting (reader baru, hanya baca), unduh CSV. Daftar periksa tutup bulan | Angka sama dengan Journal Items Odoo; PB1 Januari Solo dilaporkan dari sini |
+| **L1** Neraca saldo dan PB1 | Januari | Halaman back office "Keuangan": neraca saldo per cabang per bulan dan PB1 terutang per outlet, dibaca dari jurnal Odoo yang sudah diposting (reader baru, hanya baca), unduh CSV. Daftar periksa tutup bulan. **Dibangun 17 Des 2026** (lihat di bawah tabel) | Angka sama dengan Journal Items Odoo; PB1 Januari Solo dilaporkan dari sini |
 | **L2** Laba rugi manajemen | Februari | Pemetaan akun ke baris laporan restoran (diatur back office), laba rugi per outlet per bulan dengan % penjualan dan pembanding bulan lalu, ditambah waste, selisih stok, dan pembatalan dari aplikasi | Finance memakainya untuk tutup buku Januari |
 | **L3** Food cost | Setelah resep (F3) | HPP dari resep saat tutup kasir; food cost teoretis vs aktual per outlet; HPP per menu | Selisih teoretis–aktual terbaca per minggu |
 | **L4** Laporan resmi di Odoo | Setelah OCA 20.0 dirilis (atau Enterprise) | Neraca, Laba Rugi, dan buku besar di Odoo; tutup tahun 2027 | Akuntan menerima laporan dari Odoo |
+
+**L1 yang sudah dibangun (17 Des 2026):** `/keuangan` di back office (gate `decide-submissions`, sama dengan laporan lain).
+- Pilih bulan dan cabang: semua cabang, satu outlet, atau kantor pusat (perusahaan induk outlet, mis. PT Koki). Perusahaan yang dibaca hanya perusahaan outlet tenant beserta induknya.
+- Neraca saldo per akun: saldo awal, debit, kredit, saldo akhir bulan, dikelompokkan Aset, Kewajiban, Ekuitas, Pendapatan, HPP, Beban. Pendapatan dan beban mulai nol di awal tahun buku; laba rugi tahun sebelumnya tampil sebagai satu baris Ekuitas sampai finance menutup tahun di Odoo. Tanda "Seimbang" bila debit = kredit dan saldo akhir berjumlah nol.
+- PB1 per outlet: terutang awal bulan, penjualan kena PB1 (DPP), PB1 dipungut, disetor atau koreksi (jurnal lain di akun Hutang PB1), terutang akhir bulan. Pajak PB1 = pajak penjualan bernama "PB1 …" dengan tarif di atas 0; akun terutang dibaca dari pajak itu.
+- Peringatan "belum final": bulan berjalan, jurnal draft di bulan itu, sesi kasir yang belum ditutup (penjualannya belum dijurnal), pajak PB1 tanpa akun hutang, dan outlet yang belum terhubung ke Odoo.
+- Unduh CSV neraca saldo (satu neraca saldo per cabang, kredit bertanda minus) dan PB1.
+- Odoo dibaca sekali per 5 menit per bulan; "Baca ulang dari Odoo" membaca lagi. Aplikasi tidak menyimpan salinan buku.
+- User integrasi yang sudah ada cukup untuk membacanya (dicek di staging dan produksi 17 Des); tidak perlu grup akuntansi tambahan.
+- Diuji terhadap staging: neraca saldo Desember OBONK SOLO seimbang, dan sesi kasir POS OBONK SOLO/00009 yang masih terbuka muncul sebagai peringatan. Pajak PB1 staging belum punya akun hutang (`akuntansi.py` baru dipasang di produksi), jadi halaman staging memperingatkannya.
+- Yang belum: membandingkan angka Januari Solo dengan Journal Items Odoo produksi bersama finance (syarat selesai L1).
 
 **Tutup bulan (finance), mulai Januari 2027:**
 1. Semua sesi kasir ditutup. Setoran kas dicatat sebagai kas keluar saat tutup sesi, supaya pembukaan sesi berikutnya tidak mencatat selisih kas.
