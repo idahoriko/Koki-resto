@@ -5,8 +5,8 @@ pembayaran, pajak, dan jurnal tidak diubah.
 
 ## Tampilan kasir Obonk
 
-Berlaku hanya di kasir perusahaan **POS OBONK ...** (kelas `koki-obonk` di `<body>`, dipasang `obonk_theme.js` setelah
-data kasir dimuat). Kasir Bebek H. Slamet tetap tampilan bawaan Odoo.
+Berlaku hanya di kasir Obonk: perusahaan **OBONK ...** (kasir Solo sejak 9 Des 2026, dan outlet Obonk di produksi)
+atau **POS OBONK ...** (pola Odoo 12). Kelas `koki-obonk` di `<body>` dipasang `obonk_theme.js` setelah data kasir dimuat. Kasir Bebek H. Slamet tetap tampilan bawaan Odoo.
 
 - Header merah Obonk `#B83230` dengan garis emas `#E4B77B` dan logo Obonk putih; latar krem `#F5F1EA`.
 - Tombol utama (Payment, Validate) merah; tab aktif di header emas.

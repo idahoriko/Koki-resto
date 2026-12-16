@@ -65,6 +65,7 @@ Laptop BO ──────┘    + antrean job      └─> penyimpanan foto
 | **F2** Opname + minta barang + persetujuan | Hitung buta, antrean persetujuan BO | Satu siklus opname mingguan selesai lewat aplikasi |
 | **F3** Back office: tagihan, resep & HPP, harga | Pencocokan 3 arah, editor BoM, tabel harga | Finance memakai aplikasi untuk satu bulan tagihan |
 | **F4** Tujuh outlet | Roll out, pelatihan, monitoring | Semua outlet aktif; Odoo hanya dibuka back office untuk laporan |
+| **F5** Laporan keuangan | Odoo satu-satunya buku besar; neraca saldo dan PB1 per outlet, laba rugi manajemen per outlet di aplikasi (baca-saja dari jurnal Odoo), food cost, laporan resmi di Odoo. Rincian L0–L4: "Laporan keuangan dan tahapan sesudah 1 Januari" | Finance menutup buku bulanan dari Odoo dan aplikasi tanpa buku kedua |
 
 Setelah F4, lanjut ke QR order + KDS di atas fondasi yang sama. **Diubah 30 Nov 2026:** QR order + KDS dimajukan dan dibangun paralel dengan pilot inventaris (lihat "POS restoran dan QR order").
 
@@ -341,7 +342,7 @@ Prinsip tetap: aplikasi tidak membuat pembukuan sendiri. Setiap input menjadi do
 | Biaya | Gratis, pasang di addons server Odoo | Lisensi per pengguna per bulan | Waktu pengembangan |
 | Kelemahan | Menunggu rilis, atau memasang kode PR yang belum direview | Biaya; banyak fitur yang tidak dipakai | Kebenaran susunan laporan (pemetaan akun, laba ditahan, tutup tahun) jadi tanggung jawab kode aplikasi; auditor tetap meminta buku besar dari Odoo |
 
-Usulan: laporan manajemen baca-saja di aplikasi untuk Januari (Laba Rugi per outlet per bulan, digabung dengan waste, pembatalan, dan nanti food cost), dengan pivot Journal Items Odoo (hak "Show Full Accounting Features"; dikelompokkan per akun dan cabang, bisa diunduh Excel) sebagai neraca saldo resmi untuk finance. Modul OCA dipasang setelah dirilis untuk Odoo 20, untuk Neraca dan buku besar.
+Usulan (diperinci 17 Des 2026 di "Laporan keuangan dan tahapan sesudah 1 Januari"): laporan manajemen baca-saja di aplikasi untuk Januari (Laba Rugi per outlet per bulan, digabung dengan waste, pembatalan, dan nanti food cost), dengan pivot Journal Items Odoo (hak "Show Full Accounting Features"; dikelompokkan per akun dan cabang, bisa diunduh Excel) sebagai neraca saldo resmi untuk finance. Modul OCA dipasang setelah dirilis untuk Odoo 20, untuk Neraca dan buku besar.
 
 **Masa transisi Desember 2026 (Obonk Solo):**
 - Odoo 20 produksi disiapkan (server, cadangan harian). Data induk diimpor ulang dengan keputusan final back office, menu Solo final, 45 meja.
@@ -385,6 +386,76 @@ Mulai 1 Januari sakelar dinyalakan di produksi, dan tagihan otomatis masuk ke ka
 - **Temuan dari uji PB1** (transaksi tanpa posisi fiskal yang lalu dibatalkan): pajak "PB1 10%" di staging belum punya akun, sehingga PB1 Rp5.100 tercatat ke **Sales**, bukan ke hutang pajak. Bagan akun juga belum punya akun hutang PB1: yang ada hanya hutang PPh (21210010–21210060) dan VAT Sales 21221010, sedangkan PB1 pajak daerah, bukan PPN. Sebelum 1 Januari, tim keuangan membuat akun kewajiban "Hutang PB1" dan memasangnya di baris pajak PB1 (faktur dan refund), supaya PB1 bulanan per outlet terbaca dari buku.
 - **Temuan kas:** sesi kasir dibuka dengan kas awal dari tutup sesi sebelumnya. Uang yang disetor harus dicatat sebagai kas keluar saat tutup sesi; kalau tidak, pembukaan berikutnya mencatat selisih kas. Di staging, sesi 00009 sengaja dibuka dengan 0 setelah uji, sehingga ada koreksi kas Rp50.000 ke akun selisih kas (TUNAI/2026/00002). Data uji ini bukan untuk produksi.
 - Temuan: tagihan tetap di perusahaan tempat ia dibuat. Setelah kasir pindah, `odoo:cek-tagihan` tidak lagi melihat 10 baris tagihan uji 8 Desember lewat perusahaan outlet dan akan mencatatnya "dihapus di kasir tanpa persetujuan". Diperbaiki: baris dibaca dengan semua perusahaan user integrasi. Perbaikan ini harus terpasang di aplikasi staging sebelum kasir dipindah.
+
+## Laporan keuangan dan tahapan sesudah 1 Januari (17 Des 2026)
+
+Pertanyaan pemilik: apakah Odoo hanya mencatat jurnal, lalu laporan keuangan dibuat di aplikasi keuangan tersendiri?
+
+**Usulan: Odoo menjadi satu-satunya buku besar. Laporan dibaca dari jurnal Odoo, tidak dibukukan ulang di aplikasi akuntansi lain** (Accurate, Jurnal, Zahir, dan sejenisnya). Alasannya:
+
+- **Sebagian sudah begitu di Odoo 12.** Kasir POS OBONK BALI (dibaca 17 Des) membuat jurnal Kas, QRIS, EDC, dan ojol sendiri, dan rekening tabungan (aset, pajak, sewa, THR) tercatat sebagai jurnal bank. Tetapi sepanjang 2026 perusahaan itu hanya berisi jurnal kasir, tanpa tagihan supplier atau jurnal umum, dan kode akun kas/e-wallet bergaya 1-11101. Bila finance sekarang membukukan sisanya di aplikasi lain atau Excel, usulan ini berarti berhenti melakukannya untuk outlet yang sudah pindah ke Odoo 20. Ini perlu dikonfirmasi ke finance.
+- **Jurnal sudah dibuat Odoo dari dokumennya:** tutup kasir (penjualan, PB1, Tunai, QRIS), tagihan supplier, waste, hitung stok, serta kas dan bank. Menyalinnya ke aplikasi lain berarti dua buku yang harus dicocokkan setiap bulan. Selisih yang muncul tidak menjelaskan asalnya.
+- **Jejak sampai ke bukti hilang di aplikasi lain.** Di Odoo, angka laporan bisa ditelusuri ke struk kasir, PO, atau foto waste. Aplikasi lain hanya menerima angka ringkas.
+- **Persediaan dan HPP hanya ada di Odoo:** persediaan perpetual dan HPP dari resep. Aplikasi lain menerima angka jadi tanpa bisa memeriksanya.
+- **Bila akuntan atau konsultan pajak memakai alatnya sendiri,** berikan neraca saldo bulanan per cabang dari Odoo (satu jurnal ringkas per bulan per cabang), bukan sinkron transaksi.
+
+**Dua lapis laporan, satu sumber angka:**
+
+| | Laporan akuntansi (resmi) | Laporan manajemen |
+|---|---|---|
+| Pembaca | Finance, akuntan, konsultan pajak, bank | Pemilik, manajer area, kepala outlet |
+| Isi | Neraca, Laba Rugi, Buku Besar, Neraca Saldo, umur hutang, PB1 per outlet | Laba rugi per outlet per bulan dalam bentuk restoran, food cost %, waste, selisih stok, pembatalan, penjualan per kanal (meja, take away, ojol) |
+| Tempat | Odoo | Aplikasi KOKI, baca-saja dari jurnal Odoo yang sudah diposting, digabung dengan data operasional aplikasi |
+| Jurnal | Dibuat Odoo | Tidak ada; aplikasi tidak membukukan apa pun |
+
+Susunan laba rugi restoran (penjualan per kanal → HPP, waste, selisih stok → laba kotor → tenaga kerja → biaya operasional outlet → laba outlet sebelum biaya kantor pusat) tidak ada di Odoo Community maupun Enterprise tanpa kustomisasi. Datanya (waste, pembatalan, kanal, nanti food cost per resep) sudah ada di aplikasi. Angka laporan manajemen harus sama dengan neraca saldo Odoo per cabang; ini dicek setiap tutup bulan.
+
+**Layar laporan akuntansi di Odoo Community, status 17 Des 2026:**
+
+- `mis_builder` (Laba Rugi dan Neraca dari template) dan `account_financial_report` (neraca saldo, buku besar, umur hutang) untuk 20.0 masih berupa PR migrasi terbuka: OCA/mis-builder#842 sejak 30 Sep dan OCA/account-financial-reporting#1584 sejak 5 Okt.
+- `account_tax_balance` (saldo pajak per periode, berguna untuk PB1) sudah dirilis untuk 20.0 pada 17 Nov. Modul ini butuh `date_range` dari OCA/server-ux.
+- Sementara ini neraca saldo dan buku besar diambil dari Journal Items Odoo: dikelompokkan per akun dan cabang, difilter tanggal, lalu diunduh ke Excel. Butuh hak "Show Full Accounting Features".
+- Odoo Enterprise tetap pilihan bila nanti ingin semua layar siap pakai: laporan, rekonsiliasi bank otomatis, dan konsolidasi. Enterprise dipasang di database yang sama tanpa migrasi data, dan berbayar per pengguna. Tidak dibutuhkan untuk Januari.
+
+**Diterapkan di produksi (17 Des 2026),** dengan `deploy/produksi/odoo/cek-kesiapan.py` (hanya baca) untuk memeriksa kesiapan per outlet:
+- Akun 21230010 Hutang PB1 (kewajiban lancar) terpasang di pajak "PB1 10%", untuk faktur dan refund (`deploy/produksi/odoo/akuntansi.py`). Grup pajak "PB1" membuat struk menulis "PB1". Satu akun untuk semua cabang: baris jurnal kasir membawa cabangnya, jadi PB1 per outlet (= per pemda tempat setor) dibaca per cabang.
+- OBONK SOLO memakai persediaan perpetual AVCO. Akun 51000020 Beban Waste Bahan terpasang di lokasi Scrap, dan 51000030 Selisih Hitung Stok di Inventory adjustment.
+- Modul tampilan kasir `resto_bridge` dan logo Obonk di empat perusahaan Obonk. Aturan tema diperbaiki: tema berlaku untuk perusahaan "OBONK ..." juga, tidak hanya "POS OBONK ...".
+- Odoo produksi belum punya satu pun jurnal atau bahan distok.
+
+**Tahapan F5 Laporan keuangan:**
+
+| Tahap | Kapan | Isi | Selesai bila |
+|---|---|---|---|
+| **L0** Buku siap | Sebelum 1 Jan (Solo) | Hutang PB1 dan perpetual Solo (sudah), user finance di Odoo, metode bayar lengkap, saldo awal, hitung stok awal. Daftar di `deploy/produksi/README.md` | `cek-kesiapan.py` tanpa BELUM untuk PT Koki dan OBONK SOLO |
+| **L1** Neraca saldo dan PB1 | Januari | Halaman back office "Keuangan": neraca saldo per cabang per bulan dan PB1 terutang per outlet, dibaca dari jurnal Odoo yang sudah diposting (reader baru, hanya baca), unduh CSV. Daftar periksa tutup bulan | Angka sama dengan Journal Items Odoo; PB1 Januari Solo dilaporkan dari sini |
+| **L2** Laba rugi manajemen | Februari | Pemetaan akun ke baris laporan restoran (diatur back office), laba rugi per outlet per bulan dengan % penjualan dan pembanding bulan lalu, ditambah waste, selisih stok, dan pembatalan dari aplikasi | Finance memakainya untuk tutup buku Januari |
+| **L3** Food cost | Setelah resep (F3) | HPP dari resep saat tutup kasir; food cost teoretis vs aktual per outlet; HPP per menu | Selisih teoretis–aktual terbaca per minggu |
+| **L4** Laporan resmi di Odoo | Setelah OCA 20.0 dirilis (atau Enterprise) | Neraca, Laba Rugi, dan buku besar di Odoo; tutup tahun 2027 | Akuntan menerima laporan dari Odoo |
+
+**Tutup bulan (finance), mulai Januari 2027:**
+1. Semua sesi kasir ditutup. Setoran kas dicatat sebagai kas keluar saat tutup sesi, supaya pembukaan sesi berikutnya tidak mencatat selisih kas.
+2. QRIS dan transfer dicocokkan dengan mutasi rekening.
+3. Tagihan supplier bulan itu diposting. Barang yang sudah diterima tapi tagihannya belum diposting belum masuk persediaan di buku.
+4. Hitung stok akhir bulan disetujui di aplikasi.
+5. Biaya di luar Odoo (gaji, sewa, listrik) dijurnal per cabang. Biaya kantor pusat dicatat di PT Koki.
+6. Pencairan ojol dicocokkan dengan piutang per platform, dan komisinya dibebankan.
+7. PB1 per outlet dilaporkan dan disetor ke pemda masing-masing.
+8. Tanggal kunci buku diisi di Odoo.
+
+**Keputusan finance** (sebelum 1 Januari, kecuali disebut lain):
+1. **Akun Hutang PB1.** Sudah dipasang 21230010 "Hutang PB1"; kode dan namanya boleh diganti di Odoo.
+2. **Metode bayar kasir Solo** selain Tunai, QRIS, dan Akun Saldo. Odoo 12 memakai satu jurnal per alat bayar, masing-masing dengan akunnya sendiri. Contoh POS OBONK BALI (dibaca 17 Des): Kas, QRIS BCA, QRIS BSI, EDC BCA, EDC BSI, GOJEK, GRAB, Shopeefood, Transfer Pusat, dan Akun Saldo. Usulan: kasir Odoo 20 meniru daftar Odoo 12 outlet itu, dengan akun penampung per alat bayar yang dicocokkan saat dana masuk rekening; potongan MDR dan komisi ojol dibebankan saat itu. Tagihan dari QR ojol aplikasi bisa langsung membawa platformnya. Daftar Solo dibaca dari Odoo 12 setelah perusahaan aktif user baca-saja diganti ke POS OBONK SOLO.
+3. **Penjualan makanan dan minuman dipisah atau tidak** (akun pendapatan per kategori produk). Usulan: dipisah, supaya food cost dan beverage cost terbaca sendiri. Bisa ditambah kapan saja, tetapi paling rapi mulai 1 Januari.
+4. **Gaji dan biaya lain di luar Odoo:** siapa yang menjurnal, dan per cabang.
+5. **Biaya kantor pusat** dialokasikan ke outlet di laporan manajemen, atau ditampilkan terpisah. Usulan: terpisah, dengan laba outlet sebelum biaya pusat.
+6. **Format yang diminta akuntan atau konsultan pajak** (Februari).
+7. **Kode akun kas dan bank.** Odoo 12 memakai kode sendiri (mis. 1-11101 Kas Kecil, 1-11104 E-Wallet - Gojek, 1-11210 BCA - Tabungan Pajak), sedangkan Odoo 20 memakai bagan akun Indonesia 8 digit (11110002 Tunai, 11120005 QRIS). Pilihannya: kode Odoo 20 apa adanya, atau kode akun kas dan bank diganti mengikuti Odoo 12 supaya finance tidak belajar ulang.
+
+**Urutan sesudah 1 Januari (usulan):**
+1. **Januari:** Obonk Solo berjalan di Odoo 20, lalu L1.
+2. **Februari:** tutup buku Januari dengan L1 dan Journal Items, lalu L2. Resep (F3) untuk menu terlaris Solo dulu.
+3. **Mulai Maret:** outlet lain pindah kasir ke Odoo 20 satu per satu, setelah Solo stabil sebulan. Setiap outlet mengulang L0 untuk cabangnya. Outlet yang harganya sudah termasuk PB1 butuh pajak PB1 "termasuk harga" lebih dulu.
 
 ## Keputusan struktur perusahaan Odoo 20 (14 Nov 2026)
 

@@ -127,19 +127,37 @@ Belum ada untuk tanggal-tanggal ini: menu dan daftar harga keenam outlet di Odoo
 
 ## Sebelum 1 Januari 2027 (kasir Solo pindah ke Odoo 20)
 
-Tidak dibutuhkan untuk uji coba pesan QR Desember, tetapi wajib sebelum Odoo 20 menjadi buku resmi Obonk Solo (lihat "Alur keuangan dan peralihan Obonk Solo" di `docs/rencana-lapisan-input-odoo.md`):
+Tidak dibutuhkan untuk uji coba pesan QR Desember, tetapi wajib sebelum Odoo 20 menjadi buku resmi Obonk Solo (lihat "Alur keuangan dan peralihan Obonk Solo" dan "Laporan keuangan dan tahapan sesudah 1 Januari" di `docs/rencana-lapisan-input-odoo.md`).
 
-- Impor data induk dengan keputusan final back office: `php artisan odoo:impor-data-induk`.
-- `deploy/odoo-staging/penilaian-perpetual.py` untuk OBONK SOLO, **sebelum** hitung stok awal; hitung awal 31 Desember dengan `SALDO_AWAL=1`.
-- Akun hutang PB1 di pajak "PB1 10%" (finance). Posisi fiskal "Tanpa PB1" hanya untuk staging.
-- Modul tampilan kasir: `ssh root@<ip> 'docker exec koki-odoo odoo -d koki -i resto_bridge --workers=0 --no-http --stop-after-init && docker restart koki-odoo'`, lalu `deploy/odoo-staging/logo-obonk.py`.
-- Nyalakan lagi "Kirim tagihan ke kasir Odoo" untuk Obonk Solo pada 1 Januari; kasir membuka sesi di Odoo 20.
+Cek keadaan kapan saja, hanya baca (`BELUM` = harus beres sebelum kasir outlet itu dipakai, `catatan` = periksa):
+
+```bash
+O "-e PERUSAHAAN='OBONK SOLO'" deploy/produksi/odoo/cek-kesiapan.py
+```
+
+| # | Langkah | Oleh | Status |
+|---|---|---|---|
+| 1 | `deploy/produksi/odoo/akuntansi.py`: akun 21230010 Hutang PB1 di pajak "PB1 10%" dan grup pajak "PB1" di struk. Kode dan nama boleh diganti finance di Odoo | dev | Sudah, 17 Des |
+| 2 | `deploy/odoo-staging/penilaian-perpetual.py` untuk OBONK SOLO (perpetual AVCO, akun 51000020 di lokasi Scrap, 51000030 di Inventory adjustment). Jalankan lagi setelah impor bahan: kategori yang punya pengaturan sendiri dilaporkan | dev | Sudah, 17 Des |
+| 3 | Modul tampilan kasir `resto_bridge` dan `logo-obonk.py` (logo di empat perusahaan Obonk) | dev | Sudah, 17 Des |
+| 4 | User Odoo lewat undangan: finance (Accounting: Accountant/Administrator, "Show Full Accounting Features") dan kasir Solo (Point of Sale: User, perusahaan OBONK SOLO saja). Verifikasi dua langkah untuk admin dan finance | back office | Belum |
+| 5 | Metode bayar Solo selain Tunai, QRIS, dan Akun Saldo: EDC kartu, transfer, ojol (lihat keputusan finance di dokumen rencana) | finance, lalu dev | Belum diputuskan |
+| 6 | Impor data induk dengan keputusan final back office: `php artisan odoo:impor-data-induk` | back office, lalu dev | Menunggu Excel keputusan |
+| 7 | PO untuk kiriman mulai 1 Januari dibuat di Odoo 20 (kiriman sampai 31 Desember tetap Odoo 12) | purchasing | Belum (butuh 6) |
+| 8 | 31 Desember setelah tutup: `penilaian-perpetual.py` dengan `SALDO_AWAL=1`, hitung stok awal di aplikasi, disetujui, lalu `penilaian-perpetual.py` lagi tanpa `SALDO_AWAL` | outlet, back office, dev | 31 Des |
+| 9 | Saldo awal 1 Januari (jurnal MISC per cabang): modal kas kasir, saldo bank/QRIS, hutang supplier terbuka di Odoo 12, saldo Akun Saldo pelanggan | finance | 1 Jan |
+| 10 | Nyalakan "Kirim tagihan ke kasir Odoo" Obonk Solo di Meja & QR; kasir membuka sesi Odoo 20; kasir Odoo 12 Solo berhenti dipakai | back office, kasir | 1 Jan |
+| 11 | Tutup sesi kasir pertama: finance memeriksa jurnalnya (penjualan, Hutang PB1, Tunai, QRIS) | finance | 1–2 Jan |
+
+Posisi fiskal "Tanpa PB1" hanya untuk staging; `cek-kesiapan.py` menandainya bila terpasang di kasir produksi.
+
+Outlet lain mengikuti urutan yang sama saat kasirnya pindah ke Odoo 20 (langkah 2 dengan `PERUSAHAAN`, 4–11). Outlet yang harganya sudah termasuk PB1 (Obonk Buaran, Obonk Jatiwaringin, Bebek Jatiwaringin, Bebek Kartini) butuh pajak PB1 "termasuk harga" lebih dulu, supaya harga tidak menjadi x.000,01; `akuntansi.py` memasang Hutang PB1 di setiap pajak "PB1 ..." bertarif > 0.
 
 ## Deploy berikutnya
 
 `deploy/produksi/deploy.sh root@<ip>`, setelah commit yang sama berjalan baik di staging, dan di luar jam ramai: layar outlet dan HP tamu kehilangan server sekitar satu menit (layar menampilkan "Tidak tersambung" lalu pulih sendiri). Kembali ke commit lama: `deploy/produksi/deploy.sh root@<ip> <commit>` (migrasi tidak dibatalkan otomatis).
 
-Perubahan compose proxy/Odoo atau modul `resto_bridge`: `deploy/produksi/pasang-server.sh root@<ip>` (tanpa `APP_HOST`/`ODOO_HOST`). Bila konfigurasi Odoo berubah, Odoo dimulai ulang; lakukan di luar jam kasir.
+Perubahan compose proxy/Odoo atau modul `resto_bridge`: `deploy/produksi/pasang-server.sh root@<ip>` (tanpa `APP_HOST`/`ODOO_HOST`). `pasang-server.sh` hanya menyalin modul; memperbarui modul yang sudah terpasang: `ssh root@<ip> 'docker exec koki-odoo odoo -d koki -u resto_bridge --workers=0 --no-http --stop-after-init && docker restart koki-odoo'`. Bila konfigurasi Odoo berubah, Odoo dimulai ulang; lakukan di luar jam kasir.
 
 ## Cadangan dan pemulihan
 
@@ -173,6 +191,8 @@ Memulihkan Odoo: hentikan `koki-odoo`, `pg_restore --clean --if-exists -U odoo -
 - Input yang gagal terkirim ke Odoo tampil di beranda back office ("Perlu perhatian") dengan Kirim ulang.
 
 ## Status verifikasi (14 Des 2026)
+
+Diperbarui 17 Des 2026: server produksi terpasang 15 Des dan dipakai uji coba pesan QR. Di Odoo produksi sudah dijalankan `akuntansi.py`, `penilaian-perpetual.py` (OBONK SOLO), `resto_bridge`, dan `logo-obonk.py`; sisanya lihat "Sebelum 1 Januari 2027". Catatan di bawah ini keadaan sebelum server dipasang.
 
 - `perusahaan.py`, `user-integrasi.py` (termasuk pembuatan API key), dan `kasir-outlet.py` (kasir baru untuk OBONK BALI dan BEBEK H.SLAMET BUARAN, kasir yang sudah ada untuk OBONK SOLO) diuji kering di Odoo 20 staging: berjalan, lalu dibatalkan.
 - Ketiga berkas compose diuraikan dengan `docker compose config` (isi `odoo.conf` dan Caddyfile terisi benar).
