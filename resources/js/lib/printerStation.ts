@@ -1,5 +1,6 @@
 import { BlePrinter, bluetooth } from '@/lib/blePrinter';
 import { ticketBytes, type KitchenTicket, type Paper } from '@/lib/kitchenTicket';
+import { queueAnswer } from '@/lib/serverAnswer';
 import { markRaw, reactive, toRaw } from 'vue';
 
 // The printing of a printer device (staf/Printer.vue), kept outside the page: the staff can open another staff page
@@ -314,12 +315,13 @@ export async function poll() {
         if (unreported.length) await report();
         const connected = station.slots.filter((s) => s.state === 'on' && raw(s)?.connected).map((s) => s.key);
         const res = await send(route('staf.printer.queue'), { connected });
-        if (res.redirected || res.status === 401 || res.status === 403 || !res.headers.get('content-type')?.includes('json')) {
+        const answer = queueAnswer({ redirected: res.redirected, status: res.status, contentType: res.headers.get('content-type') });
+        if (answer === 'signed-out') {
             station.server = 'signed-out';
 
             return;
         }
-        if (!res.ok) throw new Error(String(res.status));
+        if (answer === 'down') throw new Error(String(res.status));
         station.server = 'ok';
         station.lastContact = Date.now();
         const data = (await res.json()) as { on: boolean; tickets: KitchenTicket[] };
