@@ -20,6 +20,7 @@ use App\Http\Controllers\Staff\KitchenDisplayController;
 use App\Http\Controllers\Staff\MenuManageController;
 use App\Http\Controllers\Staff\OccupiedTableController;
 use App\Http\Controllers\Staff\PairingController;
+use App\Http\Controllers\Staff\PrinterController;
 use App\Http\Controllers\Staff\PrinterTestController;
 use App\Http\Controllers\Staff\PurchaseRequestController;
 use App\Http\Controllers\Staff\ReadyToServeController;
@@ -91,6 +92,7 @@ Route::prefix('staf')->name('staf.')->group(function () {
             Route::post('pesanan/{order}/konfirmasi', [StaffGuestOrderController::class, 'confirm'])->whereNumber('order')->name('orders.confirm');
             Route::post('pesanan/{order}/pelanggan', [StaffGuestOrderController::class, 'customerProfile'])->whereNumber('order')->name('orders.customer');
             Route::post('pesanan/{order}/tolak', [StaffGuestOrderController::class, 'reject'])->whereNumber('order')->name('orders.reject');
+            Route::post('pesanan/{order}/cetak-ulang', [StaffGuestOrderController::class, 'reprint'])->whereNumber('order')->name('orders.reprint');
             Route::post('pesanan/baris/{line}/batal-kasir', [StaffGuestOrderController::class, 'voidLine'])->whereNumber('line')->name('orders.void');
             Route::post('meja-terisi/tagihan/{bill}/lunas', [OccupiedTableController::class, 'pay'])->whereNumber('bill')->name('occupied.pay');
             Route::post('meja-terisi/{session}/pindah', [OccupiedTableController::class, 'move'])->whereNumber('session')->name('occupied.move');
@@ -110,6 +112,11 @@ Route::prefix('staf')->name('staf.')->group(function () {
             Route::post('kasir/catat', [CashierRecapController::class, 'record'])->name('cashier.record');
             // A trial of the outlet's Bluetooth receipt printers (no data stored).
             Route::get('uji-printer', PrinterTestController::class)->name('printer.test');
+            // Kitchen and bar tickets on Bluetooth receipt printers, for outlets that print instead of the screens.
+            Route::get('printer', [PrinterController::class, 'index'])->name('printer.index');
+            Route::post('printer/stasiun', [PrinterController::class, 'stations'])->name('printer.stations');
+            Route::post('printer/antrean', [PrinterController::class, 'queue'])->name('printer.queue');
+            Route::post('printer/tercetak', [PrinterController::class, 'printed'])->name('printer.printed');
             // The outlet's manager (staff role lead): tables and seats on the Odoo cashier's floor plan.
             Route::get('kelola/meja', [TableManageController::class, 'index'])->name('tables.index');
             Route::get('kelola/meja/cetak', [TableManageController::class, 'print'])->name('tables.print');
@@ -166,6 +173,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('meja/{outlet}/take-away', [DiningTableController::class, 'takeaway'])->whereNumber('outlet')->name('tables.takeaway');
     Route::patch('meja/pesan-qr/{outlet}', [DiningTableController::class, 'ordering'])->name('tables.ordering');
     Route::patch('meja/tagihan/{outlet}', [DiningTableController::class, 'billing'])->name('tables.billing');
+    Route::patch('meja/tiket/{outlet}', [DiningTableController::class, 'tickets'])->name('tables.tickets');
     Route::patch('meja/lokasi/{outlet}', [DiningTableController::class, 'location'])->name('tables.location');
 });
 

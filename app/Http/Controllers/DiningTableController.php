@@ -28,14 +28,14 @@ class DiningTableController extends Controller
 
     public function index(Request $request, CurrentTenant $tenant): Response
     {
-        $outlets = Outlet::orderBy('name')->get(['id', 'name', 'odoo_pos_config_id', 'qr_ordering', 'bills_to_odoo', 'latitude', 'longitude', 'order_radius_m']);
+        $outlets = Outlet::orderBy('name')->get(['id', 'name', 'odoo_pos_config_id', 'qr_ordering', 'bills_to_odoo', 'kitchen_tickets', 'latitude', 'longitude', 'order_radius_m']);
         $outlet = MenuController::pick($outlets, $request);
         $inUse = $outlet ? $this->editor->tables($outlet) : collect();
 
         return Inertia::render('meja/Index', [
             'outlets' => $outlets->map->only('id', 'name')->values(),
             'outlet' => $outlet ? [
-                ...$outlet->only('id', 'name', 'qr_ordering', 'bills_to_odoo', 'order_radius_m'),
+                ...$outlet->only('id', 'name', 'qr_ordering', 'bills_to_odoo', 'kitchen_tickets', 'order_radius_m'),
                 'has_cashier' => (bool) $outlet->odoo_pos_config_id,
                 'coordinates' => $outlet->checksOrderLocation() ? self::coordinates($outlet->latitude, $outlet->longitude) : null,
             ] : null,
@@ -153,6 +153,22 @@ class DiningTableController extends Controller
         return back()->with('notice', $on
             ? "Menu yang diantar ke meja di {$outlet->name} sekarang masuk tagihan kasir Odoo."
             : "Tagihan meja {$outlet->name} tidak dikirim ke kasir Odoo. Kasir menyalin pesanan dari Rekap kasir.");
+    }
+
+    /**
+     * Whether the kitchen and bar get printed tickets (Bluetooth receipt printers, page Printer dapur/bar) instead of
+     * the kitchen and bar screens. Orders confirmed from now on print; earlier ones stay on the screens.
+     */
+    public function tickets(Request $request, Outlet $outlet): RedirectResponse
+    {
+        Gate::authorize('manage-menu');
+        $on = $request->validate(['on' => ['required', 'boolean']])['on'];
+
+        $outlet->forceFill(['kitchen_tickets' => (bool) $on])->save();
+
+        return back()->with('notice', $on
+            ? "Dapur dan bar {$outlet->name} memakai printer: pesanan yang dikonfirmasi setelah ini dicetak sebagai tiket."
+            : "Dapur dan bar {$outlet->name} kembali memakai layar.");
     }
 
     /**

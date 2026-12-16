@@ -37,7 +37,9 @@ class ReadyToServeController extends Controller
                 // One card per table; each take away order is its own.
                 ->groupBy(fn (GuestOrderLine $l) => $l->order->table->takeaway ? "o{$l->guest_order_id}" : "t{$l->order->dining_table_id}")
                 ->map(function ($group, $key) use ($tz) {
-                    $group = $group->sortBy(fn (GuestOrderLine $l) => [$l->prepared_at->timestamp, $l->id])->values();
+                    // Out of the kitchen, or (printed tickets) confirmed and still being made.
+                    $since = fn (GuestOrderLine $l) => $l->prepared_at ?? $l->order->decided_at;
+                    $group = $group->sortBy(fn (GuestOrderLine $l) => [$since($l)->timestamp, $l->id])->values();
                     $first = $group->first();
 
                     return [
@@ -45,8 +47,10 @@ class ReadyToServeController extends Controller
                         'table' => $first->order->place(),
                         'guest' => $first->order->table->takeaway ? null
                             : ($group->pluck('order.customer_name')->filter()->unique()->implode(', ') ?: null),
-                        'out_at' => $first->prepared_at->toIso8601String(),
-                        'time' => $first->prepared_at->timezone($tz)->format('H.i'),
+                        'out_at' => $since($first)->toIso8601String(),
+                        'time' => $since($first)->timezone($tz)->format('H.i'),
+                        // Every dish still being made (printed tickets): the timer counts like the kitchen's.
+                        'making' => $group->every(fn (GuestOrderLine $l) => ServeDishes::making($l)),
                         'lines' => $group->map(fn (GuestOrderLine $l) => [
                             'id' => $l->id,
                             'name' => $l->name,
@@ -54,7 +58,8 @@ class ReadyToServeController extends Controller
                             'options' => array_map(fn ($opt) => $opt['value'], $l->options ?? []),
                             'note' => $l->note,
                             'station' => MenuCategory::STATION_LABELS[$l->station] ?? null,
-                            'out_at' => $l->prepared_at->toIso8601String(),
+                            'out_at' => $since($l)->toIso8601String(),
+                            'making' => ServeDishes::making($l),
                         ])->all(),
                     ];
                 })

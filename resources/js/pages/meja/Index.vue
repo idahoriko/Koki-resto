@@ -29,6 +29,7 @@ const props = defineProps<{
         name: string;
         qr_ordering: boolean;
         bills_to_odoo: boolean;
+        kitchen_tickets: boolean;
         has_cashier: boolean;
         coordinates: string | null;
         order_radius_m: number | null;
@@ -64,6 +65,14 @@ const toggleBilling = () => {
         ? `Kirim tagihan meja ${props.outlet.name} ke kasir Odoo? Pesanan yang dikonfirmasi setelah ini masuk tagihan kasir Odoo, bukan Rekap kasir.`
         : `Berhenti mengirim tagihan meja ${props.outlet.name} ke kasir Odoo? Kasir menyalin pesanan dari Rekap kasir.`;
     if (confirm(ask)) router.patch(route('tables.billing', props.outlet.id), { on }, { preserveScroll: true });
+};
+const toggleTickets = () => {
+    if (!props.outlet) return;
+    const on = !props.outlet.kitchen_tickets;
+    const ask = on
+        ? `Pakai printer tiket untuk dapur dan bar ${props.outlet.name}? Pesanan yang dikonfirmasi setelah ini dicetak di printer, tidak tampil di layar dapur/bar, dan langsung masuk Siap saji sebagai "Sedang dibuat". Pastikan halaman Printer dapur/bar sudah terbuka dengan printer tersambung.`
+        : `Kembali memakai layar dapur dan bar di ${props.outlet.name}? Pesanan yang dikonfirmasi setelah ini tampil di layar dapur/bar dan tidak dicetak.`;
+    if (confirm(ask)) router.patch(route('tables.tickets', props.outlet.id), { on }, { preserveScroll: true });
 };
 const toggleOrdering = () => {
     if (props.outlet) router.patch(route('tables.ordering', props.outlet.id), { on: !props.outlet.qr_ordering }, { preserveScroll: true });
@@ -212,6 +221,25 @@ const regenerate = (t: Table) => {
                 </div>
                 <Button v-if="canManage" variant="outline" @click="toggleBilling">
                     {{ outlet.bills_to_odoo ? 'Kasir menyalin pesanan' : 'Kirim ke kasir Odoo' }}
+                </Button>
+            </div>
+
+            <div v-if="outlet" class="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4">
+                <div class="min-w-0 flex-1">
+                    <p class="font-medium">Dapur dan bar: {{ outlet.kitchen_tickets ? 'printer tiket' : 'layar' }}</p>
+                    <p class="text-sm text-muted-foreground">
+                        <template v-if="outlet.kitchen_tickets">
+                            Pesanan yang dikonfirmasi dicetak di printer Bluetooth per stasiun (dapur, bar, barista, pastry) lewat halaman "Printer
+                            dapur/bar" di HP/tablet dekat dapur. Menu langsung tampil di Siap saji sebagai "Sedang dibuat"; pelayan menekan Diantar
+                            setelah mengantar. Service station memberi tanda merah bila printer terputus atau tiket belum tercetak.
+                        </template>
+                        <template v-else
+                            >Pesanan yang dikonfirmasi tampil di layar dapur dan bar; dapur menekan Keluar lalu menu masuk Siap saji.</template
+                        >
+                    </p>
+                </div>
+                <Button v-if="canManage" variant="outline" @click="toggleTickets">
+                    {{ outlet.kitchen_tickets ? 'Pakai layar' : 'Pakai printer tiket' }}
                 </Button>
             </div>
 

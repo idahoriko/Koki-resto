@@ -25,6 +25,7 @@ class Outlet extends Model
             'pos_tax_included' => 'boolean',
             'qr_ordering' => 'boolean',
             'bills_to_odoo' => 'boolean',
+            'kitchen_tickets' => 'boolean',
             'latitude' => 'float',
             'longitude' => 'float',
             'order_radius_m' => 'integer',

@@ -214,8 +214,8 @@ it('cancels a dish on the copied bill with the manager\'s PIN, without sending a
     [, $station] = makeDevice($this->t, 'station');
     $this->withCookie(config('staff.device_cookie'), $station)->post('/staf/masuk', ['staff_member_id' => $this->waiter->id, 'pin' => '1357']);
     $this->withCookie(config('staff.device_cookie'), $station)->get('/staf/pesanan')
-        ->assertInertia(fn ($page) => $page->where('recent.0.billed', [['id' => recapLine('Sirloin Wagyu')->id, 'name' => 'Sirloin Wagyu', 'qty' => 2],
-            ['id' => recapLine('French Fries')->id, 'name' => 'French Fries', 'qty' => 1]]));
+        ->assertInertia(fn ($page) => $page->where('recent.0.billed', [['id' => recapLine('Sirloin Wagyu')->id, 'name' => 'Sirloin Wagyu', 'qty' => 2, 'kitchen' => false],
+            ['id' => recapLine('French Fries')->id, 'name' => 'French Fries', 'qty' => 1, 'kitchen' => false]]));
 
     $this->withCookie(config('staff.device_cookie'), $station)->post('/staf/pesanan/baris/'.recapLine('Sirloin Wagyu')->id.'/batal-kasir', [
         'qty' => 1, 'reason' => 'Komplain rasa', 'manager_id' => $this->manager->id, 'pin' => '9090',

@@ -36,7 +36,8 @@ type Recent = {
     served: number;
     dishes: number;
     kitchen_cancelled: string[];
-    billed: { id: number; name: string; qty: number }[];
+    billed: { id: number; name: string; qty: number; kitchen: boolean }[];
+    tickets: boolean | null;
     customer: Guest | null;
 };
 
@@ -47,12 +48,14 @@ const props = defineProps<{
     reasons: string[];
     profileChoices: { age_groups: Choice[]; genders: Choice[]; types: Choice[] };
     voidReasons: string[];
+    kitchenReasons: string[];
     managers: { id: number; name: string }[];
     waiting: Waiting[];
     recent: Recent[];
     occupied: Occupied[];
     freeTables: { id: number; label: string }[];
     readyCount: number;
+    printerProblems: string[];
     dishes: MenuDish[];
     menu: { id: number; name: string; items: { id: number; name: string; sold_out: boolean; unavailable: boolean }[] }[];
 }>();
@@ -82,7 +85,7 @@ const enableSound = async () => {
 
 // New orders arrive without a reload; a loud sound, a buzz and the tab title tell staff across the counter. A screen
 // that stopped refreshing says so with a red banner and, once sound is on, an alarm every half minute.
-const { stale, since } = useLiveScreen(4000, ['waiting', 'recent', 'occupied', 'freeTables', 'readyCount'], { onStale: alarm });
+const { stale, since } = useLiveScreen(4000, ['waiting', 'recent', 'occupied', 'freeTables', 'readyCount', 'printerProblems'], { onStale: alarm });
 
 let known = new Set(props.waiting.map((o) => o.id));
 watch(
@@ -321,6 +324,13 @@ const sendVoid = () => {
     );
 };
 
+// Printed tickets: the order again on the stations' printers, for dishes not served yet.
+const reprint = (o: Recent) => {
+    if (confirm(`Cetak ulang tiket ${o.table} untuk menu yang belum diantar?`)) {
+        router.post(route('staf.orders.reprint', o.id), {}, { preserveScroll: true });
+    }
+};
+
 const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
     router.post(route('staf.menu.soldout', item.id), { sold_out: !item.sold_out }, { preserveScroll: true });
 </script>
@@ -351,6 +361,11 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
             <button v-if="canVibrate" type="button" class="sound" :class="{ on: vibrateOn }" @click="toggleVibrate">
                 {{ vibrateOn ? 'Getar nyala' : 'Getar mati' }}
             </button>
+        </div>
+
+        <div v-if="printerProblems.length" class="note-fail printer-problems" role="alert">
+            <b>Tiket dapur/bar bermasalah</b>
+            <span v-for="(p, i) in printerProblems" :key="i">{{ p }}</span>
         </div>
 
         <p v-if="!ordering" class="note-fail">Pesan dari QR sedang ditutup di back office (Meja & QR). Pesanan baru tidak masuk ke layar ini.</p>
@@ -559,9 +574,12 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                         </template>
                         <span v-if="o.billed.length" class="billed">
                             <button v-for="b in o.billed" :key="b.id" type="button" class="void-link" @click="startVoid(o.table, b)">
-                                Batalkan {{ b.name }} di tagihan
+                                {{ b.kitchen ? `Batalkan ${b.name}` : `Batalkan ${b.name} di tagihan` }}
                             </button>
                         </span>
+                        <button v-if="o.tickets !== null && o.served < o.dishes" type="button" class="void-link" @click="reprint(o)">
+                            Cetak ulang tiket
+                        </button>
                     </div>
                     <div class="recent-side">
                         <span class="pill" :class="o.status === 'confirmed' ? 'ok' : 'bad'">{{ STATUS[o.status] }}</span>
@@ -569,10 +587,13 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                         <small v-if="o.status === 'confirmed'">{{
                             o.served === o.dishes
                                 ? 'semua diantar'
-                                : o.out === o.dishes
-                                  ? `semua keluar · ${o.served} diantar`
-                                  : `${o.out}/${o.dishes} keluar`
+                                : o.tickets !== null
+                                  ? `${o.served}/${o.dishes} diantar`
+                                  : o.out === o.dishes
+                                    ? `semua keluar · ${o.served} diantar`
+                                    : `${o.out}/${o.dishes} keluar`
                         }}</small>
+                        <small v-if="o.tickets === false" class="ticket-wait">tiket belum tercetak</small>
                     </div>
                 </li>
             </ul>
@@ -599,7 +620,11 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
         <div v-if="voiding" class="sheet-back" @click.self="voiding = null">
             <div class="card sheet" role="dialog" aria-modal="true" :aria-label="`Batalkan ${voiding.line.name} di tagihan`">
                 <p class="sheet-title">Batalkan {{ voiding.line.name }}</p>
-                <p class="hint">{{ voiding.table }} · sudah masuk tagihan kasir. Perlu persetujuan manager; tercatat di laporan pembatalan.</p>
+                <p class="hint">
+                    {{ voiding.table }} ·
+                    {{ voiding.line.kitchen ? 'sedang dibuat; tiket BATAL dicetak ke dapur/bar.' : 'sudah masuk tagihan kasir.' }}
+                    Perlu persetujuan manager; tercatat di laporan pembatalan.
+                </p>
                 <div class="row">
                     <span class="flabel">Porsi dibatalkan</span>
                     <div class="stepper" role="group" aria-label="Porsi dibatalkan">
@@ -611,7 +636,7 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
                 <p class="flabel">Alasan</p>
                 <div class="chips">
                     <button
-                        v-for="r in [...voidReasons, 'Lainnya']"
+                        v-for="r in [...(voiding.line.kitchen ? kitchenReasons : voidReasons), 'Lainnya']"
                         :key="r"
                         type="button"
                         class="chip"
@@ -888,6 +913,14 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
 }
 .recent li:first-child {
     border-top: 0;
+}
+.printer-problems {
+    display: grid;
+    gap: 4px;
+}
+.ticket-wait {
+    color: var(--bad);
+    font-weight: 700;
 }
 .billed {
     display: flex;

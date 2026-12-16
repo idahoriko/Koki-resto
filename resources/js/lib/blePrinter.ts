@@ -128,6 +128,13 @@ export class Ticket {
         return this.text(s + '\n');
     }
 
+    /** Double height only: still 32 characters a line, easy to read from a step away. */
+    tall(on: boolean): this {
+        this.out.push(0x1b, 0x21, on ? 0x10 : 0x00);
+
+        return this;
+    }
+
     big(on: boolean): this {
         this.out.push(0x1b, 0x21, on ? 0x30 : 0x00);
 

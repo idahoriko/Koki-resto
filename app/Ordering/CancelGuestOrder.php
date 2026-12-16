@@ -91,6 +91,7 @@ class CancelGuestOrder
             }
 
             $this->record($line, 'dapur', $qty, $reason, $staff);
+            app(KitchenTickets::class)->cancelled($line->setRelation('order', $order), $qty, $reason);
             $line->qty -= $qty;
             if ($line->qty === 0) {
                 $line->cancelled_at = now();
@@ -100,6 +101,39 @@ class CancelGuestOrder
 
             return null;
         });
+    }
+
+    /**
+     * Portions of a printed ticket's dish not served yet (GuestOrder::kitchen_tickets), cancelled at the service station
+     * with the PIN of the outlet's manager, the caller checked: there is no kitchen screen to cancel from. The station
+     * gets a cancel ticket; nothing of it reaches the bill.
+     *
+     * @return string|null why not, or null when cancelled
+     */
+    public function beforeServed(GuestOrderLine $line, StaffMember $staff, StaffMember $manager, int $qty, string $reason): ?string
+    {
+        return DB::transaction(function () use ($line, $staff, $manager, $qty, $reason) {
+            $line = GuestOrderLine::with('order.table')->whereKey($line->id)->lockForUpdate()->firstOrFail();
+            if (! self::ticketUnserved($line)) {
+                return 'Menu itu sudah diantar, sudah dibatalkan, atau bukan pesanan bertiket.';
+            }
+            if ($qty > $line->qty) {
+                return "Paling banyak {$line->qty} porsi {$line->name} yang bisa dibatalkan.";
+            }
+
+            $this->record($line, 'dapur', $qty, $reason, $staff, $manager);
+            app(KitchenTickets::class)->cancelled($line, $qty, $reason);
+            $this->lower($line, $qty);
+
+            return null;
+        });
+    }
+
+    /** A dish of a printed ticket still being made: confirmed, not out, not served, not cancelled. */
+    public static function ticketUnserved(GuestOrderLine $line): bool
+    {
+        return $line->order->kitchen_tickets && $line->order->status === GuestOrder::CONFIRMED
+            && $line->qty > 0 && $line->cancelled_at === null && $line->served_at === null && $line->prepared_at === null;
     }
 
     /**

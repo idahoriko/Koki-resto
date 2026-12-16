@@ -28,11 +28,21 @@ class ServeDishes
     /** How long a dish marked served can still be put back on the screen. */
     public const UNDO_MINUTES = 30;
 
-    /** Dishes of the outlet's confirmed orders that are out of the kitchen or bar and not served yet. */
+    /**
+     * Dishes of the outlet's confirmed orders that are out of the kitchen or bar and not served yet. With printed
+     * kitchen tickets (GuestOrder::kitchen_tickets) nobody marks a dish out: it waits here from confirmation.
+     */
     public static function waiting(Outlet $outlet): Builder
     {
-        return GuestOrderLine::query()->whereNotNull('prepared_at')->whereNull('served_at')->whereNull('cancelled_at')->where('qty', '>', 0)
-            ->whereHas('order', fn ($q) => $q->where('outlet_id', $outlet->id)->where('status', GuestOrder::CONFIRMED));
+        return GuestOrderLine::query()->whereNull('served_at')->whereNull('cancelled_at')->where('qty', '>', 0)
+            ->whereHas('order', fn ($q) => $q->where('outlet_id', $outlet->id)->where('status', GuestOrder::CONFIRMED))
+            ->where(fn ($q) => $q->whereNotNull('prepared_at')->orWhereHas('order', fn ($o) => $o->where('kitchen_tickets', true)));
+    }
+
+    /** "Sedang dibuat": a dish of a printed ticket the kitchen or bar is still making, as far as the app knows. */
+    public static function making(GuestOrderLine $line): bool
+    {
+        return $line->prepared_at === null;
     }
 
     /**
@@ -46,6 +56,8 @@ class ServeDishes
             if ($lines->isEmpty()) {
                 return $lines;
             }
+            // A dish of a printed ticket counts as out of the kitchen when it is served.
+            GuestOrderLine::whereIn('id', $lines->modelKeys())->whereNull('prepared_at')->update(['prepared_at' => now()]);
             GuestOrderLine::whereIn('id', $lines->modelKeys())->whereNull('served_at')
                 ->update(['served_at' => now(), 'served_by' => $staff->id]);
 

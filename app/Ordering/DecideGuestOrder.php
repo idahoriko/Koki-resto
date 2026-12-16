@@ -74,6 +74,8 @@ class DecideGuestOrder
                 'status' => GuestOrder::CONFIRMED,
                 // Fixed now: an order confirmed while the cashier copies orders by hand stays with the cashier.
                 'manual_bill' => ! $order->outlet->billsToOdoo(),
+                // Fixed now too: the kitchen and bar get printed tickets instead of the screens.
+                'kitchen_tickets' => (bool) $order->outlet->kitchen_tickets,
                 // The table is taken from now until its bills are paid; this order joins one of them.
                 'table_bill_id' => app(TableOccupancy::class)->assign($order, $bill)->id,
                 'decided_by' => $staff->id,
@@ -81,6 +83,9 @@ class DecideGuestOrder
                 'item_count' => $kept->sum('qty'),
                 'total' => Money::clean($kept->sum(fn (GuestOrderLine $l) => $l->display_price * $l->qty)),
             ])->save();
+            if ($order->kitchen_tickets) {
+                app(KitchenTickets::class)->confirmed($order);
+            }
 
             return null;
         });

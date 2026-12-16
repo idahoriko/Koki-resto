@@ -72,7 +72,7 @@ function pushVoid(): Submission
 it('offers the dishes on the bill and the outlet\'s managers', function () {
     $this->withCookie(config('staff.device_cookie'), $this->token)->get('/staf/pesanan')
         ->assertInertia(fn ($page) => $page->where('managers', [['id' => $this->manager->id, 'name' => 'Budi']])
-            ->where('recent.0.billed.0', ['id' => voidLine('Sirloin Wagyu')->id, 'name' => 'Sirloin Wagyu', 'qty' => 2]));
+            ->where('recent.0.billed.0', ['id' => voidLine('Sirloin Wagyu')->id, 'name' => 'Sirloin Wagyu', 'qty' => 2, 'kitchen' => false]));
 });
 
 it('cancels portions on the bill with the manager\'s PIN and records who asked and who approved', function () {

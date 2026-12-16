@@ -1,0 +1,212 @@
+<?php
+
+use App\Models\Device;
+use App\Models\GuestOrderCancellation;
+use App\Models\GuestOrderLine;
+use App\Models\KitchenTicket;
+use App\Models\Submission;
+use App\Ordering\DecideGuestOrder;
+use App\Ordering\KitchenTickets;
+use App\Submissions\SubmissionType;
+use App\Tenancy\CurrentTenant;
+use Illuminate\Support\Facades\Queue;
+
+// Kitchen and bar tickets on Bluetooth receipt printers instead of the screens. A confirmed order prints one ticket
+// per station on the printer device that took the station; its dishes wait on Siap saji as "Sedang dibuat" until a
+// waiter serves them. Cancelled portions print a cancel ticket; the service station reprints and sees printer trouble.
+
+beforeEach(function () {
+    Queue::fake();
+    $this->t = makeTenant();
+    $this->t['outlet']->update(['name' => 'Obonk Solo']);
+    $this->t['outlet']->forceFill(['pos_tax_included' => true, 'qr_ordering' => true, 'odoo_pos_config_id' => 1, 'bills_to_odoo' => false, 'kitchen_tickets' => true])->save();
+    $this->waiter = makeStaff($this->t, '1357', ['name' => 'Rina', 'role' => 'service']);
+    $this->manager = makeStaff($this->t, '9090', ['name' => 'Budi', 'role' => 'lead']);
+    $steaks = makeMenuCategory($this->t, ['name' => 'Steak', 'station' => 'dapur']);
+    $drinks = makeMenuCategory($this->t, ['name' => 'Minuman', 'station' => 'bar', 'sequence' => 3]);
+    $coffee = makeMenuCategory($this->t, ['name' => 'Espresso Base', 'station' => 'barista', 'sequence' => 4]);
+    $this->sirloin = makeMenuItem($this->t, ['menu_category_id' => $steaks->id]);
+    $this->tea = makeMenuItem($this->t, ['menu_category_id' => $drinks->id, 'odoo_product_id' => 106, 'name' => 'Teh Manis Es',
+        'price' => 10000, 'display_price' => 11000, 'options' => []]);
+    $this->latte = makeMenuItem($this->t, ['menu_category_id' => $coffee->id, 'odoo_product_id' => 107, 'name' => 'Cafe Latte',
+        'price' => 25000, 'display_price' => 27500, 'options' => []]);
+    $this->table = makeDiningTable($this->t, ['number' => 5]);
+
+    [$this->printerA, $this->printerTokenA] = makeDevice($this->t, 'printer');
+    [$this->printerB, $this->printerTokenB] = makeDevice($this->t, 'printer');
+    [, $this->station] = makeDevice($this->t, 'station');
+});
+
+function ticketOrder($test, array $lines)
+{
+    $order = makeGuestOrder($test->t, $test->table, $lines);
+    app(CurrentTenant::class)->run($test->t['tenant']->id, fn () => app(DecideGuestOrder::class)->confirm($order, $test->waiter, []));
+
+    return $order->fresh();
+}
+
+/** A printer device, signed in, that prints the given stations. */
+function printerFor($test, string $token, array $stations)
+{
+    $test->withCookie(config('staff.device_cookie'), $token)->post('/staf/masuk', ['staff_member_id' => $test->waiter->id, 'pin' => '1357'])
+        ->assertRedirect('/staf/printer');
+    $test->withCookie(config('staff.device_cookie'), $token)->post('/staf/printer/stasiun', ['stations' => $stations])->assertRedirect();
+
+    // JSON requests carry cookies only with credentials, as the page's fetch does (same-origin).
+    return $test->withCredentials()->withCookie(config('staff.device_cookie'), $token);
+}
+
+function atStation($test)
+{
+    $test->withCookie(config('staff.device_cookie'), $test->station)->post('/staf/masuk', ['staff_member_id' => $test->waiter->id, 'pin' => '1357']);
+
+    return $test->withCookie(config('staff.device_cookie'), $test->station);
+}
+
+it('makes one ticket per station when the order is confirmed, and its dishes wait on Siap saji as being made', function () {
+    $order = ticketOrder($this, [
+        ['item_id' => $this->sirloin->id, 'qty' => 2, 'option_ids' => [17, 20], 'note' => 'saus dipisah'],
+        ['item_id' => $this->tea->id, 'qty' => 3],
+        ['item_id' => $this->latte->id, 'qty' => 1],
+    ]);
+
+    expect($order->kitchen_tickets)->toBeTrue();
+    $tickets = KitchenTicket::withoutTenancy()->where('guest_order_id', $order->id)->orderBy('station')->get();
+    expect($tickets->pluck('station')->all())->toBe(['bar', 'barista', 'dapur'])
+        ->and($tickets->pluck('kind')->unique()->all())->toBe(['order']);
+    $kitchen = $tickets->firstWhere('station', 'dapur')->payload;
+    expect($kitchen['place'])->toBe('Meja 5')
+        ->and($kitchen['waiter'])->toBe('Rina')
+        ->and($kitchen['lines'])->toHaveCount(1)
+        ->and($kitchen['lines'][0])->toMatchArray(['name' => 'Sirloin Wagyu', 'qty' => 2, 'note' => 'saus dipisah']);
+
+    atStation($this)->get('/staf/siap-saji')->assertInertia(fn ($page) => $page
+        ->has('tickets', 1)
+        ->where('tickets.0.table', 'Meja 5')
+        ->where('tickets.0.making', true)
+        ->has('tickets.0.lines', 3)
+        ->where('tickets.0.lines.0.making', true));
+});
+
+it('prints nothing for an outlet on the kitchen screens', function () {
+    $this->t['outlet']->forceFill(['kitchen_tickets' => false])->save();
+    $order = ticketOrder($this, [['item_id' => $this->sirloin->id, 'qty' => 1, 'option_ids' => [17, 20]]]);
+
+    expect($order->kitchen_tickets)->toBeFalse()
+        ->and(KitchenTicket::withoutTenancy()->count())->toBe(0);
+    atStation($this)->get('/staf/siap-saji')->assertInertia(fn ($page) => $page->has('tickets', 0));
+});
+
+it('gives each printer device the tickets of its stations with a connected printer, once', function () {
+    $a = printerFor($this, $this->printerTokenA, ['dapur', 'bar']);
+    $order = ticketOrder($this, [
+        ['item_id' => $this->sirloin->id, 'qty' => 1, 'option_ids' => [17, 20]],
+        ['item_id' => $this->tea->id, 'qty' => 2],
+        ['item_id' => $this->latte->id, 'qty' => 1],
+    ]);
+
+    // The bar printer is off: only the kitchen ticket comes.
+    $first = $a->postJson('/staf/printer/antrean', ['connected' => ['dapur']])->assertOk()->json('tickets');
+    expect($first)->toHaveCount(1)
+        ->and($first[0])->toMatchArray(['station' => 'dapur', 'label' => 'Dapur', 'kind' => 'order', 'place' => 'Meja 5', 'number' => $order->id]);
+
+    $both = $a->postJson('/staf/printer/antrean', ['connected' => ['dapur', 'bar', 'barista']])->json('tickets');
+    expect(collect($both)->pluck('station')->all())->toBe(['dapur', 'bar']);
+
+    $a->postJson('/staf/printer/tercetak', ['ids' => collect($both)->pluck('id')->all()])->assertOk()->assertJson(['printed' => 2]);
+    expect($a->postJson('/staf/printer/antrean', ['connected' => ['dapur', 'bar']])->json('tickets'))->toBe([]);
+
+    // The second tablet takes barista (Senyawa) and prints its ticket.
+    $b = printerFor($this, $this->printerTokenB, ['barista']);
+    $barista = $b->postJson('/staf/printer/antrean', ['connected' => ['barista']])->json('tickets');
+    expect($barista)->toHaveCount(1)->and($barista[0]['lines'][0]['name'])->toBe('Cafe Latte');
+    // A device cannot mark another device's station printed (signed in again: tests share one session).
+    $a = printerFor($this, $this->printerTokenA, ['dapur', 'bar']);
+    $a->postJson('/staf/printer/tercetak', ['ids' => [$barista[0]['id']]])->assertJson(['printed' => 0]);
+});
+
+it('moves a station to the device that takes it', function () {
+    printerFor($this, $this->printerTokenA, ['dapur', 'bar']);
+    printerFor($this, $this->printerTokenB, ['bar', 'pastry']);
+
+    expect(Device::withoutTenancy()->find($this->printerA->id)->print_stations)->toBe(['dapur'])
+        ->and(Device::withoutTenancy()->find($this->printerB->id)->print_stations)->toBe(['bar', 'pastry']);
+});
+
+it('counts a dish of a ticket out when the waiter serves it, and sends it to the cashier', function () {
+    $order = ticketOrder($this, [['item_id' => $this->tea->id, 'qty' => 2]]);
+    $line = GuestOrderLine::withoutTenancy()->where('guest_order_id', $order->id)->sole();
+
+    atStation($this)->post('/staf/siap-saji/antar', ['line_ids' => [$line->id]])->assertRedirect();
+
+    $line->refresh();
+    expect($line->served_at)->not->toBeNull()->and($line->prepared_at)->not->toBeNull();
+    atStation($this)->get('/staf/kasir')->assertInertia(fn ($page) => $page->has('tables', 1));
+});
+
+it('cancels a dish being made with the manager\'s PIN and prints a cancel ticket', function () {
+    $order = ticketOrder($this, [['item_id' => $this->sirloin->id, 'qty' => 2, 'option_ids' => [17, 20]]]);
+    $line = GuestOrderLine::withoutTenancy()->where('guest_order_id', $order->id)->sole();
+
+    atStation($this)->get('/staf/pesanan')->assertInertia(fn ($page) => $page
+        ->where('recent.0.billed.0.kitchen', true)
+        ->where('recent.0.tickets', false));
+
+    atStation($this)->post("/staf/pesanan/baris/{$line->id}/batal-kasir", ['qty' => 1, 'reason' => 'Bahan habis', 'manager_id' => $this->manager->id, 'pin' => '0000'])
+        ->assertSessionHasErrors('pin');
+    expect($line->fresh()->qty)->toBe(2);
+
+    atStation($this)->post("/staf/pesanan/baris/{$line->id}/batal-kasir", ['qty' => 1, 'reason' => 'Bahan habis', 'manager_id' => $this->manager->id, 'pin' => '9090'])
+        ->assertSessionHas('notice', fn ($n) => str_contains($n, 'Tiket BATAL dicetak ke Dapur'));
+
+    expect($line->fresh()->qty)->toBe(1);
+    $cancel = GuestOrderCancellation::withoutTenancy()->sole();
+    expect($cancel->stage)->toBe('dapur')->and($cancel->approved_by)->toBe($this->manager->id);
+    $ticket = KitchenTicket::withoutTenancy()->where('kind', 'cancel')->sole();
+    expect($ticket->station)->toBe('dapur')
+        ->and($ticket->payload['reason'])->toBe('Bahan habis')
+        ->and($ticket->payload['lines'][0])->toMatchArray(['name' => 'Sirloin Wagyu', 'qty' => 1]);
+});
+
+it('reprints the dishes not served yet', function () {
+    $order = ticketOrder($this, [['item_id' => $this->sirloin->id, 'qty' => 1, 'option_ids' => [17, 20]], ['item_id' => $this->tea->id, 'qty' => 1]]);
+    $tea = GuestOrderLine::withoutTenancy()->where('guest_order_id', $order->id)->where('station', 'bar')->sole();
+    atStation($this)->post('/staf/siap-saji/antar', ['line_ids' => [$tea->id]]);
+
+    atStation($this)->post("/staf/pesanan/{$order->id}/cetak-ulang")->assertSessionHas('notice', fn ($n) => str_contains($n, 'dicetak ulang'));
+
+    $reprint = KitchenTicket::withoutTenancy()->where('kind', 'reprint')->get();
+    expect($reprint)->toHaveCount(1)->and($reprint[0]->station)->toBe('dapur');
+});
+
+it('tells the service station when tickets do not print', function () {
+    ticketOrder($this, [['item_id' => $this->sirloin->id, 'qty' => 1, 'option_ids' => [17, 20]], ['item_id' => $this->tea->id, 'qty' => 1]]);
+    $problems = fn () => app(CurrentTenant::class)->run($this->t['tenant']->id, fn () => app(KitchenTickets::class)->problems($this->t['outlet']->fresh()));
+
+    expect($problems())->toContain('Belum ada perangkat yang mencetak tiket Dapur. Buka halaman Printer dapur/bar dan pilih printernya.');
+
+    $a = printerFor($this, $this->printerTokenA, ['dapur', 'bar', 'barista']);
+    $a->postJson('/staf/printer/antrean', ['connected' => ['dapur']]);
+    $p = $problems();
+    expect($p)->toContain('Printer Bar terputus dari HP gudang. Nyalakan printer lalu tekan Sambung lagi.')
+        ->and(collect($p)->filter(fn ($x) => str_contains($x, 'Dapur')))->toBeEmpty();
+
+    $this->travel(2)->minutes();
+    expect($problems())->toContain('Halaman printer di HP gudang tidak terbuka atau tanpa sinyal, jadi tiket Dapur tidak tercetak.')
+        ->toContain('1 tiket Bar belum tercetak.');
+
+    atStation($this)->get('/staf/pesanan')->assertInertia(fn ($page) => $page->has('printerProblems'));
+});
+
+it('lets the back office switch an outlet to printed tickets', function () {
+    $this->actingAs($this->t['user'])->patch("/meja/tiket/{$this->t['outlet']->id}", ['on' => false])->assertRedirect();
+    expect($this->t['outlet']->fresh()->kitchen_tickets)->toBeFalse();
+});
+
+it('keeps the printer endpoints for signed-in staff on a paired device', function () {
+    // The page reads 401 as "signed out": sign in again, then connect the printers.
+    $this->postJson('/staf/printer/antrean', ['connected' => []])->assertUnauthorized();
+    $this->withCredentials()->withCookie(config('staff.device_cookie'), $this->printerTokenA)
+        ->postJson('/staf/printer/antrean', ['connected' => []])->assertUnauthorized()->assertJson(['message' => 'Sesi staf habis. Masuk lagi dengan PIN.']);
+    expect(Submission::withoutTenancy()->where('type', SubmissionType::TableBill)->count())->toBe(0);
+});

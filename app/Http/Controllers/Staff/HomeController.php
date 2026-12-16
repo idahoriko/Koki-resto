@@ -46,6 +46,8 @@ class HomeController extends Controller
 
                 return ['open' => ($device->outlet->qr_ordering && ! $device->outlet->billsToOdoo()) || $tables > 0, 'tables' => $tables];
             })(),
+            // Kitchen and bar tickets: the page that prints them, from any staff device near the kitchen.
+            'printer' => (bool) $device->outlet->kitchen_tickets,
             // Screens of the stations the outlet's menu uses (kitchen and bar always).
             'stations' => collect(MenuCategory::STATIONS)
                 ->filter(fn ($s) => in_array($s, ['dapur', 'bar'], true) || MenuItem::where('outlet_id', $device->outlet_id)->where('active', true)

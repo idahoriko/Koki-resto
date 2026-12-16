@@ -13,6 +13,7 @@ use App\Models\MenuItem;
 use App\Models\StaffMember;
 use App\Ordering\CancelGuestOrder;
 use App\Ordering\DecideGuestOrder;
+use App\Ordering\KitchenTickets;
 use App\Ordering\ServeDishes;
 use App\Ordering\TableOccupancy;
 use App\Support\Money;
@@ -59,11 +60,14 @@ class GuestOrderController extends Controller
                 'types' => self::choices(Customer::TYPES),
             ],
             'voidReasons' => CancelGuestOrder::CASHIER_REASONS,
+            'kitchenReasons' => CancelGuestOrder::KITCHEN_REASONS,
             // Whose PIN approves cancelling a dish already on the bill.
             'managers' => StaffMember::where('outlet_id', $device->outlet_id)->where('role', CancelGuestOrder::MANAGER_ROLE)
                 ->where('active', true)->orderBy('name')->get(['id', 'name']),
             // Portions out of the kitchen and bar not served yet, for the link to Siap saji.
             'readyCount' => fn () => (int) ServeDishes::waiting($device->outlet)->sum('qty'),
+            // Kitchen and bar tickets not printing (printer off, page closed, tickets waiting).
+            'printerProblems' => fn () => app(KitchenTickets::class)->problems($device->outlet),
             // Tables in use: their bills, which the waiter can move, and the cashier marks paid.
             'occupied' => fn () => $occupied(),
             'freeTables' => fn () => $occupancy->freeTables($device->outlet)->map(fn ($t) => ['id' => $t->id, 'label' => $t->label()])->values(),
@@ -107,9 +111,13 @@ class GuestOrderController extends Controller
                     'summary' => $o->lines->filter(fn (GuestOrderLine $l) => $l->qty > 0 || $o->status !== GuestOrder::CONFIRMED)
                         ->map(fn (GuestOrderLine $l) => ($o->status === GuestOrder::CONFIRMED ? $l->qty : $l->ordered_qty ?? $l->qty)."× {$l->name}")->implode(', '),
                     // Dishes the kitchen or bar cancelled, for the waiter to tell the guest.
-                    // Dishes on the table's bill, which a manager's PIN can cancel.
-                    'billed' => $o->status === GuestOrder::CONFIRMED ? $o->lines->each->setRelation('order', $o)->filter(fn (GuestOrderLine $l) => $l->onBill())
-                        ->map(fn (GuestOrderLine $l) => ['id' => $l->id, 'name' => $l->name, 'qty' => $l->qty])->values() : [],
+                    // Dishes on the table's bill, which a manager's PIN can cancel; with printed tickets also dishes
+                    // still being made (kitchen: true), since there is no kitchen screen to cancel them from.
+                    'billed' => $o->status === GuestOrder::CONFIRMED ? $o->lines->each->setRelation('order', $o)
+                        ->filter(fn (GuestOrderLine $l) => $l->onBill() || CancelGuestOrder::ticketUnserved($l))
+                        ->map(fn (GuestOrderLine $l) => ['id' => $l->id, 'name' => $l->name, 'qty' => $l->qty, 'kitchen' => CancelGuestOrder::ticketUnserved($l)])->values() : [],
+                    // Printed tickets: whether they all came out of the printers (null: no tickets).
+                    'tickets' => $o->status === GuestOrder::CONFIRMED ? KitchenTickets::printedAll($o) : null,
                     'kitchen_cancelled' => $o->cancellations->where('stage', 'dapur')->map(fn ($c) => "{$c->qty}× {$c->name}: {$c->reason}")->values(),
                     // How many dishes the kitchen and bar marked out, and waiters took to the table.
                     'out' => $o->lines->whereNotNull('prepared_at')->count(),
@@ -256,10 +264,32 @@ class GuestOrderController extends Controller
 
         $manager = $this->managerByPin($device, (int) $data['manager_id'], $data['pin']);
 
+        // A dish of a printed ticket still being made: cancelled before it reaches the table, with a cancel ticket.
+        if (CancelGuestOrder::ticketUnserved($guestLine)) {
+            $why = $cancel->beforeServed($guestLine, $request->attributes->get('staff'), $manager, (int) $data['qty'], $data['reason']);
+
+            return back()->with('notice', $why
+                ?? "{$guestLine->order->place()}: {$data['qty']}× {$guestLine->name} dibatalkan, disetujui {$manager->name}. Tiket BATAL dicetak ke ".(MenuCategory::STATION_LABELS[$guestLine->station] ?? 'dapur').'.');
+        }
+
         $why = $cancel->atCashier($guestLine, $request->attributes->get('staff'), $manager, (int) $data['qty'], $data['reason']);
 
         return back()->with('notice', $why
             ?? "{$guestLine->order->place()}: {$data['qty']}× {$guestLine->name} dibatalkan dari tagihan, disetujui {$manager->name}.");
+    }
+
+    /** The order's tickets again, for dishes not served yet (a ticket lost, a printer jammed). */
+    public function reprint(Request $request, int $order, KitchenTickets $tickets): RedirectResponse
+    {
+        $guestOrder = $this->find($request, $order);
+        if ($guestOrder->status !== GuestOrder::CONFIRMED || ! $guestOrder->kitchen_tickets) {
+            return back()->with('notice', "Pesanan {$guestOrder->place()} tidak memakai tiket printer.");
+        }
+        $made = $tickets->reprint($guestOrder);
+
+        return back()->with('notice', $made
+            ? "Tiket {$guestOrder->place()} dicetak ulang untuk menu yang belum diantar."
+            : "Semua menu {$guestOrder->place()} sudah diantar atau dibatalkan, tidak ada yang dicetak ulang.");
     }
 
     /** Sold out until the outlet closes today (local time); the next day the dish is back by itself. */

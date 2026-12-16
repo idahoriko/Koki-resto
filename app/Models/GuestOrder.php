@@ -19,6 +19,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * manual_bill: confirmed while the outlet did not send bills to Odoo (Outlet::billsToOdoo), so the cashier copies it
  * from the cashier's recap by hand; it stays that way when the outlet switches, so nothing is billed twice.
+ *
+ * kitchen_tickets: confirmed while the outlet printed kitchen and bar tickets (KitchenTickets) instead of the screens:
+ * its dishes wait on the Siap saji screen from confirmation, as "Sedang dibuat", until served.
  */
 class GuestOrder extends Model
 {
@@ -34,7 +37,7 @@ class GuestOrder extends Model
     public const CANCELLED = 'cancelled';
 
     protected $fillable = [
-        'tenant_id', 'outlet_id', 'dining_table_id', 'channel', 'table_bill_id', 'ordered_table_id', 'customer_id', 'customer_name', 'customer_phone', 'client_ref', 'status', 'revision', 'revised_at', 'manual_bill', 'item_count', 'total', 'distance_m', 'location_accuracy_m',
+        'tenant_id', 'outlet_id', 'dining_table_id', 'channel', 'table_bill_id', 'ordered_table_id', 'customer_id', 'customer_name', 'customer_phone', 'client_ref', 'status', 'revision', 'revised_at', 'manual_bill', 'kitchen_tickets', 'item_count', 'total', 'distance_m', 'location_accuracy_m',
         'decided_by', 'decided_at', 'decision_note',
     ];
 
@@ -42,6 +45,7 @@ class GuestOrder extends Model
     {
         return [
             'manual_bill' => 'boolean',
+            'kitchen_tickets' => 'boolean',
             'revision' => 'integer',
             'revised_at' => 'datetime',
             'item_count' => 'integer',

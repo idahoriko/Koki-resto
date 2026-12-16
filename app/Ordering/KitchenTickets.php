@@ -1,0 +1,212 @@
+<?php
+
+namespace App\Ordering;
+
+use App\Models\Device;
+use App\Models\GuestOrder;
+use App\Models\GuestOrderLine;
+use App\Models\KitchenTicket;
+use App\Models\MenuCategory;
+use App\Models\MenuItem;
+use App\Models\Outlet;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Kitchen and bar tickets on Bluetooth receipt printers, for outlets that print instead of using the kitchen and bar
+ * screens (Outlet::kitchen_tickets). A confirmed order makes one ticket per station; a printer device
+ * (Device::print_stations, page /staf/printer) fetches the tickets of its stations, prints them in the browser and
+ * says so. Nothing is lost while a printer is off: the ticket waits here, and the service station sees it waiting.
+ *
+ * Portions cancelled before they are served print a cancel ticket; the service station can reprint an order.
+ */
+class KitchenTickets
+{
+    /** A ticket waiting longer than this, or a printer page silent longer than this, shows on the service station. */
+    public const LATE_SECONDS = 45;
+
+    /** Older tickets are not printed any more (a device off all day does not print yesterday's orders). */
+    public const KEEP_HOURS = 6;
+
+    /** The order was just confirmed (in DecideGuestOrder's transaction): one ticket per station. */
+    public function confirmed(GuestOrder $order): void
+    {
+        $this->make($order, 'order', $order->lines()->where('qty', '>', 0)->whereNull('cancelled_at')->get());
+    }
+
+    /** Portions cancelled before the dish reached the table: the station stops making them. */
+    public function cancelled(GuestOrderLine $line, int $qty, string $reason): void
+    {
+        $order = $line->order;
+        if (! $order->kitchen_tickets || $line->served_at !== null) {
+            return;
+        }
+        $copy = (clone $line)->forceFill(['qty' => $qty]);
+        $this->make($order, 'cancel', collect([$copy]), $reason);
+    }
+
+    /**
+     * The dishes of the order not served yet, again (a ticket lost, a printer jammed).
+     *
+     * @return int tickets made (0: everything is served or cancelled)
+     */
+    public function reprint(GuestOrder $order): int
+    {
+        $lines = $order->lines()->where('qty', '>', 0)->whereNull('cancelled_at')->whereNull('served_at')->get();
+
+        return $this->make($order, 'reprint', $lines);
+    }
+
+    /** @param  Collection<int, GuestOrderLine>  $lines */
+    private function make(GuestOrder $order, string $kind, Collection $lines, ?string $reason = null): int
+    {
+        $order->loadMissing('table', 'decidedBy');
+        $tz = config('app.display_timezone');
+        $made = 0;
+        foreach ($lines->groupBy(fn (GuestOrderLine $l) => $l->station ?: 'dapur') as $station => $group) {
+            KitchenTicket::create([
+                'outlet_id' => $order->outlet_id,
+                'guest_order_id' => $order->id,
+                'station' => $station,
+                'kind' => $kind,
+                'payload' => [
+                    'place' => $order->place(),
+                    'channel' => $order->channel,
+                    'guest' => $order->table->takeaway ? null : $order->customer_name,
+                    'number' => $order->id,
+                    'time' => now()->timezone($tz)->format('H.i'),
+                    'waiter' => $order->decidedBy?->name,
+                    'reason' => $reason,
+                    'lines' => $group->map(fn (GuestOrderLine $l) => [
+                        'name' => $l->name,
+                        'qty' => $l->qty,
+                        'options' => array_values(array_map(fn ($o) => $o['value'], $l->options ?? [])),
+                        'note' => $l->note,
+                    ])->values()->all(),
+                ],
+            ]);
+            $made++;
+        }
+
+        return $made;
+    }
+
+    /**
+     * Tickets the device prints now: its stations whose printer its page reported connected, oldest first.
+     *
+     * @param  array<int, string>  $connected
+     * @return Collection<int, KitchenTicket>
+     */
+    public function pending(Device $device, array $connected): Collection
+    {
+        $stations = array_values(array_intersect($device->print_stations ?? [], $connected));
+        if (! $stations) {
+            return collect();
+        }
+
+        return KitchenTicket::where('outlet_id', $device->outlet_id)->whereIn('station', $stations)->whereNull('printed_at')
+            ->where('created_at', '>=', now()->subHours(self::KEEP_HOURS))
+            ->orderBy('id')->limit(10)->get();
+    }
+
+    /**
+     * @param  array<int, int>  $ids
+     * @return int tickets marked printed
+     */
+    public function printed(Device $device, array $ids): int
+    {
+        return KitchenTicket::where('outlet_id', $device->outlet_id)->whereIn('station', $device->print_stations ?? [])
+            ->whereIn('id', $ids)->whereNull('printed_at')
+            ->update(['printed_at' => now(), 'printed_by' => $device->id]);
+    }
+
+    /**
+     * This device prints these stations from now on; another device of the outlet that printed one of them stops.
+     *
+     * @param  array<int, string>  $stations
+     */
+    public function assign(Device $device, array $stations): void
+    {
+        $stations = array_values(array_intersect(MenuCategory::STATIONS, $stations));
+        DB::transaction(function () use ($device, $stations) {
+            Device::where('outlet_id', $device->outlet_id)->whereKeyNot($device->id)->whereNotNull('print_stations')->lockForUpdate()->get()
+                ->each(function (Device $other) use ($stations) {
+                    $kept = array_values(array_diff($other->print_stations ?? [], $stations));
+                    if ($kept !== $other->print_stations) {
+                        $other->forceFill(['print_stations' => $kept ?: null])->save();
+                    }
+                });
+            $device->forceFill(['print_stations' => $stations ?: null])->save();
+        });
+    }
+
+    /** What the printer page reports on each poll: which of its stations have a connected printer. */
+    public function seen(Device $device, array $connected): void
+    {
+        $device->forceFill([
+            'printer_status' => array_values(array_intersect($device->print_stations ?? [], $connected)),
+            'printer_seen_at' => now(),
+        ])->save();
+    }
+
+    /**
+     * Problems with the outlet's tickets, for the service station: a station nobody prints, a printer page closed or a
+     * printer disconnected, tickets waiting too long.
+     *
+     * @return array<int, string>
+     */
+    public function problems(Outlet $outlet): array
+    {
+        if (! $outlet->kitchen_tickets) {
+            return [];
+        }
+        $label = fn (string $s) => MenuCategory::STATION_LABELS[$s] ?? $s;
+        $devices = Device::where('outlet_id', $outlet->id)->whereNull('revoked_at')->whereNotNull('print_stations')->get();
+        $late = now()->subSeconds(self::LATE_SECONDS);
+        $waiting = KitchenTicket::where('outlet_id', $outlet->id)->whereNull('printed_at')
+            ->where('created_at', '>=', now()->subHours(self::KEEP_HOURS))
+            ->selectRaw('station, count(*) as n, min(created_at) as oldest')->groupBy('station')->get()->keyBy('station');
+
+        $problems = [];
+        foreach ($this->stations($outlet) as $station) {
+            $device = $devices->first(fn (Device $d) => in_array($station, $d->print_stations, true));
+            if (! $device) {
+                $problems[] = "Belum ada perangkat yang mencetak tiket {$label($station)}. Buka halaman Printer dapur/bar dan pilih printernya.";
+            } elseif (! $device->printer_seen_at || $device->printer_seen_at->lt($late)) {
+                $problems[] = "Halaman printer di {$device->name} tidak terbuka atau tanpa sinyal, jadi tiket {$label($station)} tidak tercetak.";
+            } elseif (! in_array($station, $device->printer_status ?? [], true)) {
+                $problems[] = "Printer {$label($station)} terputus dari {$device->name}. Nyalakan printer lalu tekan Sambung lagi.";
+            }
+            $w = $waiting[$station] ?? null;
+            if ($w && Carbon::parse($w->oldest)->lt($late)) {
+                $problems[] = "{$w->n} tiket {$label($station)} belum tercetak.";
+            }
+        }
+
+        return array_values(array_unique($problems));
+    }
+
+    /**
+     * Stations the outlet's menu uses, kitchen first.
+     *
+     * @return array<int, string>
+     */
+    public function stations(Outlet $outlet): array
+    {
+        return collect(MenuCategory::STATIONS)
+            ->filter(fn ($s) => MenuItem::where('outlet_id', $outlet->id)->where('active', true)
+                ->whereHas('category', fn ($q) => $q->where('station', $s))->exists())
+            ->values()->all();
+    }
+
+    /** Whether every ticket of the order is printed (null: the order has no tickets). */
+    public static function printedAll(GuestOrder $order): ?bool
+    {
+        if (! $order->kitchen_tickets) {
+            return null;
+        }
+
+        return ! KitchenTicket::where('guest_order_id', $order->id)->whereNull('printed_at')->exists();
+    }
+}

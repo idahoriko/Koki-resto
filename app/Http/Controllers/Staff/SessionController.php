@@ -70,6 +70,7 @@ class SessionController extends Controller
             $device->isStation() => route('staf.orders.index'),
             $device->isCashier() => route('staf.cashier.index'),
             $device->isPass() => route('staf.ready.index'),
+            $device->isPrinter() => route('staf.printer.index'),
             $device->displayStation() !== null => route('staf.display.index', $device->displayStation()),
             default => route('staf.home'),
         };

@@ -14,9 +14,10 @@ class Device extends Model
     /**
      * phone: one staff member; tablet: shared, locked after each input; station: the service station screen;
      * kitchen / bar: the kitchen or bar screen of confirmed guest orders; cashier: the cashier's recap of orders to copy
-     * into a cashier not on Odoo 20 yet; pass: the Siap saji screen of dishes out of the kitchen, for waiters to serve.
+     * into a cashier not on Odoo 20 yet; pass: the Siap saji screen of dishes out of the kitchen, for waiters to serve;
+     * printer: prints kitchen and bar tickets on Bluetooth receipt printers (print_stations: which stations).
      */
-    public const KINDS = ['phone', 'tablet', 'station', 'kitchen', 'bar', 'barista', 'pastry', 'cashier', 'pass'];
+    public const KINDS = ['phone', 'tablet', 'station', 'kitchen', 'bar', 'barista', 'pastry', 'cashier', 'pass', 'printer'];
 
     /** The kitchen screen station each display kind opens on (MenuCategory::STATIONS). */
     public const DISPLAY_STATIONS = ['kitchen' => 'dapur', 'bar' => 'bar', 'barista' => 'barista', 'pastry' => 'pastry'];
@@ -35,6 +36,9 @@ class Device extends Model
             'paired_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'revoked_at' => 'datetime',
+            'print_stations' => 'array',
+            'printer_status' => 'array',
+            'printer_seen_at' => 'datetime',
         ];
     }
 
@@ -64,6 +68,12 @@ class Device extends Model
     public function isPass(): bool
     {
         return $this->kind === 'pass';
+    }
+
+    /** Prints the outlet's kitchen and bar tickets (KitchenTickets), signed in once per shift. */
+    public function isPrinter(): bool
+    {
+        return $this->kind === 'printer';
     }
 
     /** dapur or bar for a kitchen or bar screen, null for other devices. */

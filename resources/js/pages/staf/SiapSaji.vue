@@ -6,8 +6,17 @@ import StaffLayout from '@/layouts/StaffLayout.vue';
 import { Head, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-type Line = { id: number; name: string; qty: number; options: string[]; note: string | null; station: string | null; out_at: string };
-type Ticket = { key: string; table: string; guest: string | null; out_at: string; time: string; lines: Line[] };
+type Line = {
+    id: number;
+    name: string;
+    qty: number;
+    options: string[];
+    note: string | null;
+    station: string | null;
+    out_at: string;
+    making: boolean;
+};
+type Ticket = { key: string; table: string; guest: string | null; out_at: string; time: string; making: boolean; lines: Line[] };
 type Done = { id: number; table: string; time: string; locked: string | null; lines: { id: number; name: string; qty: number }[] };
 
 const props = defineProps<{
@@ -63,6 +72,13 @@ onBeforeUnmount(() => {
     wakeLock?.release().catch(() => {});
 });
 const minutes = (iso: string) => Math.max(0, Math.floor((now.value - new Date(iso).getTime()) / 60000));
+// Out of the kitchen: yellow after 3 minutes, red after 6. Still being made (printed tickets): like the kitchen, 10 and 20.
+const late = (t: Ticket) => {
+    const m = minutes(t.out_at);
+    const [slow, bad] = t.making ? [10, 20] : [3, 6];
+
+    return { slow: m >= slow && m < bad, late: m >= bad };
+};
 
 // A tapped dish leaves the screen at once; the list then follows the server.
 const leaving = ref(new Set<number>());
@@ -95,21 +111,17 @@ const shown = (t: Ticket) => t.lines.filter((l) => !leaving.value.has(l.id));
         </div>
 
         <template v-if="tab === 'antar'">
-            <p v-if="!tickets.length" class="card hint">Belum ada menu yang perlu diantar. Menu muncul di sini setelah keluar dari dapur atau bar.</p>
+            <p v-if="!tickets.length" class="card hint">
+                Belum ada menu yang perlu diantar. Menu muncul di sini setelah keluar dari dapur atau bar, atau setelah tiketnya dicetak.
+            </p>
             <div class="grid">
-                <article
-                    v-for="t in tickets"
-                    v-show="shown(t).length"
-                    :key="t.key"
-                    class="card ticket"
-                    :class="{ slow: minutes(t.out_at) >= 3 && minutes(t.out_at) < 6, late: minutes(t.out_at) >= 6 }"
-                >
+                <article v-for="t in tickets" v-show="shown(t).length" :key="t.key" class="card ticket" :class="late(t)">
                     <header class="ticket-head">
                         <strong class="table">{{ t.table }}</strong>
                         <span class="timer">{{ minutes(t.out_at) }}′</span>
                     </header>
                     <p class="meta">
-                        keluar {{ t.time }}<template v-if="t.guest"> · {{ t.guest }}</template>
+                        {{ t.making ? 'dipesan' : 'keluar' }} {{ t.time }}<template v-if="t.guest"> · {{ t.guest }}</template>
                     </p>
                     <ul class="dishes">
                         <li v-for="l in shown(t)" :key="l.id">
@@ -119,7 +131,8 @@ const shown = (t: Ticket) => t.lines.filter((l) => !leaving.value.has(l.id));
                                     <b>{{ l.name }}</b>
                                     <small v-if="l.options.length">{{ l.options.join(' · ') }}</small>
                                     <em v-if="l.note" class="note">{{ l.note }}</em>
-                                    <small v-if="l.station" class="from">dari {{ l.station.toLowerCase() }}</small>
+                                    <small v-if="l.making" class="from making">sedang dibuat di {{ (l.station ?? 'dapur').toLowerCase() }}</small>
+                                    <small v-else-if="l.station" class="from">dari {{ l.station.toLowerCase() }}</small>
                                 </span>
                                 <span class="tick" aria-hidden="true">✓</span>
                             </button>
@@ -220,6 +233,10 @@ const shown = (t: Ticket) => t.lines.filter((l) => !leaving.value.has(l.id));
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     color: var(--ok);
+}
+.from.making {
+    color: var(--wait);
+    font-weight: 700;
 }
 .slow .timer {
     color: var(--wait);

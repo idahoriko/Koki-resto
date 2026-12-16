@@ -14,13 +14,18 @@ const STATION_HINTS: Record<string, string> = {
 };
 
 defineProps<{
-    device: { name: string; kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar' | 'barista' | 'pastry' | 'cashier' | 'pass'; outlet: string };
+    device: {
+        name: string;
+        kind: 'phone' | 'tablet' | 'station' | 'kitchen' | 'bar' | 'barista' | 'pastry' | 'cashier' | 'pass' | 'printer';
+        outlet: string;
+    };
     staff: { name: string; role: string | null };
     receipts: { open: number; next: string | null };
     guestOrders: { open: boolean; waiting: number };
     ready: { open: boolean; dishes: number };
     cashier: { open: boolean; tables: number };
     stations: { key: string; label: string }[];
+    printer: boolean;
     canManage: boolean;
     recent: { id: string; title: string; who: string | null; at: string; status: { key: string; label: string } }[];
 }>();
@@ -64,7 +69,11 @@ function drop(item: OutboxItem) {
                 </div>
                 <em v-if="ready.dishes" class="cnt">{{ ready.dishes }}</em>
             </Link>
-            <Link v-for="st in guestOrders.open ? stations : []" :key="st.key" :href="route('staf.display.index', st.key)" class="bigbtn">
+            <Link v-if="printer" :href="route('staf.printer.index')" class="bigbtn">
+                <i class="ic">P</i>
+                <div><b>Printer dapur/bar</b><span>Cetak tiket pesanan ke printer Bluetooth</span></div>
+            </Link>
+            <Link v-for="st in guestOrders.open && !printer ? stations : []" :key="st.key" :href="route('staf.display.index', st.key)" class="bigbtn">
                 <i class="ic">{{ STATION_ICONS[st.key] ?? st.label.slice(0, 2).toUpperCase() }}</i>
                 <div>
                     <b>Layar {{ st.label.toLowerCase() }}</b
