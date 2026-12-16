@@ -258,6 +258,11 @@ async function unlock() {
     width: 100%;
     font-size: 16px;
 }
+.staff-app input::placeholder,
+.staff-app textarea::placeholder {
+    color: var(--muted);
+    opacity: 1;
+}
 .staff-app .err {
     color: var(--bad);
     font-size: 13px;

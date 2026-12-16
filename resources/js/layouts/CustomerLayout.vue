@@ -66,6 +66,25 @@ withDefaults(defineProps<{ title?: string; subtitle?: string; theme?: string }>(
     font-size: 15px;
     line-height: 1.5;
 }
+/*
+ * Text fields keep the page's ink on the paper, whatever the phone's dark mode or browser does to form fields,
+ * and hints are a readable grey rather than the browser's faint default.
+ */
+.guest-app {
+    color-scheme: light;
+}
+.guest-app input:not([type='checkbox']):not([type='radio']),
+.guest-app textarea {
+    background-color: var(--surface);
+    color: var(--page-fg);
+    -webkit-text-fill-color: var(--page-fg);
+}
+.guest-app input::placeholder,
+.guest-app textarea::placeholder {
+    color: var(--page-muted);
+    -webkit-text-fill-color: var(--page-muted);
+    opacity: 1;
+}
 .guest-app.theme-obonk {
     --page-bg: #f5f1ea;
     --page-fg: #2b1d1a;

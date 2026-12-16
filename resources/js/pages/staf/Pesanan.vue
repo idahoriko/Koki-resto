@@ -809,6 +809,8 @@ const toggleSoldOut = (item: { id: number; sold_out: boolean }) =>
     padding: 6px 8px;
     border: 1px dashed var(--line);
     border-radius: 8px;
+    background: var(--surface);
+    color: var(--fg);
     font-size: 13px;
     width: 100%;
 }
