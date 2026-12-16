@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Prepares the production server: the HTTPS proxy (project "koki-proxy"), Odoo 20 (project "koki-odoo"), the app's
-# .env, and the daily backup. Safe to run again: it updates the compose files and the resto_bridge module, never
-# overwrites an existing .env, and never touches a database that is already set up.
+# Prepares the production server: SSH with keys only (ssh-hanya-kunci.sh), the HTTPS proxy (project "koki-proxy"),
+# Odoo 20 (project "koki-odoo"), the app's .env, and the daily backup. Safe to run again: it updates the compose
+# files and the resto_bridge module, never overwrites an existing .env, and never touches a database that is already
+# set up.
 #
 #   APP_HOST=resto.contoh.id ODOO_HOST=odoo.contoh.id deploy/produksi/pasang-server.sh root@<ip-server>   # first time
 #   deploy/produksi/pasang-server.sh root@<ip-server>                                                     # later
 #
-# Before the first run: Ubuntu with Docker on the server, this laptop's SSH key installed, and both host names
+# Before the first run: Ubuntu with Docker on the server, this laptop's SSH key installed (password login is turned
+# off on the first run; the browser terminal in hPanel stays as the way back in), and both host names
 # pointing to the server's IP (the proxy asks Let's Encrypt for certificates as soon as it starts).
 # Passwords are made on the server and stay there (/opt/koki-odoo/.env, /opt/koki-resto/.env, both readable by root
 # only). Only committed files are sent (git archive), as with deploy.sh.
@@ -18,7 +20,7 @@ APP_HOST="${APP_HOST:-}"
 ODOO_HOST="${ODOO_HOST:-}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PATHS=(deploy/produksi/proxy deploy/produksi/odoo deploy/produksi/app/.env.example deploy/produksi/cadangan.sh
-       deploy/odoo-staging/addons)
+       deploy/produksi/ssh-hanya-kunci.sh deploy/odoo-staging/addons)
 
 if [ -z "$TARGET" ]; then
     echo "Pakai: [APP_HOST=... ODOO_HOST=...] $0 user@host" >&2
@@ -54,6 +56,8 @@ if ! docker compose version >/dev/null 2>&1; then
     echo "Docker dengan plugin compose belum terpasang di server ini (pilih template Ubuntu + Docker, atau pasang Docker Engine)." >&2
     exit 1
 fi
+
+bash "$SRC/produksi/ssh-hanya-kunci.sh"
 
 need_hosts() {
     if [ -z "$APP_HOST" ] || [ -z "$ODOO_HOST" ]; then

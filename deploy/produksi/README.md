@@ -39,7 +39,7 @@ Urutannya penting. Perintah dijalankan dari laptop, di folder project, dengan se
 ### 1. Server dan DNS
 
 1. VPS Ubuntu 24.04 dengan Docker. 16 GB RAM disarankan; di bawah 12 GB Odoo otomatis memakai profil kecil (2 worker).
-2. Pasang kunci SSH laptop di hPanel, lalu cek: `ssh root@<ip> docker compose version`.
+2. Pasang kunci SSH laptop di hPanel, lalu cek: `ssh root@<ip> docker compose version`. `pasang-server.sh` mematikan login SSH dengan password (`ssh-hanya-kunci.sh`): bot mencobanya terus-menerus (±870 kali sehari di server ini). Setelah itu hanya kunci yang bisa masuk; kunci hilang = masuk lewat terminal browser di hPanel.
 3. Dua record DNS `A` ke IP server: satu untuk aplikasi, satu untuk Odoo. Tunggu sampai `dig +short <nama>` membalas IP itu: proxy langsung meminta sertifikat saat mulai, dan Let's Encrypt membatasi percobaan gagal.
 4. Di firewall hPanel buka hanya port 22, 80, dan 443. PostgreSQL dan Odoo tidak membuka port ke luar.
 5. Nyalakan cadangan server dari penyedia (snapshot/backup mingguan atau harian).
@@ -50,7 +50,7 @@ Urutannya penting. Perintah dijalankan dari laptop, di folder project, dengan se
 APP_HOST=<host aplikasi> ODOO_HOST=<host odoo> deploy/produksi/pasang-server.sh root@<ip>
 ```
 
-Beberapa menit: database `koki` dibuat, modul dipasang (`stock`, `purchase`, `mrp`, `account`, `l10n_id`, `point_of_sale`, `pos_restaurant`), PT Koki dengan bagan akun Indonesia. Selesai bila `koki-odoo-siapkan` dan `koki-odoo-modul` berstatus `Exited (0)` dan `koki-odoo` `Up`. Bila gagal: `ssh root@<ip> 'cd /opt/koki-odoo && docker compose logs koki-odoo-modul | tail -50'`.
+Beberapa menit: database `koki` dibuat, modul dipasang (`stock`, `purchase`, `mrp`, `account`, `l10n_id`, `point_of_sale`, `pos_restaurant`), PT Koki dengan bagan akun Indonesia, dan akun Odoo hanya lewat undangan (halaman daftar `/web/signup` tertutup). Selesai bila `koki-odoo-siapkan` dan `koki-odoo-modul` berstatus `Exited (0)` dan `koki-odoo` `Up`. Bila gagal: `ssh root@<ip> 'cd /opt/koki-odoo && docker compose logs koki-odoo-modul | tail -50'`.
 
 Cek: `https://<host odoo>` menampilkan halaman masuk. User `admin`, password = `ODOO_ADMIN_PASSWORD` di `/opt/koki-odoo/.env` (baca di server; jangan disalin ke chat atau git). Setelah masuk, ganti password admin dan aktifkan verifikasi dua langkah.
 

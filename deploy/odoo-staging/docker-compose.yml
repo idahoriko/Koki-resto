@@ -55,7 +55,8 @@ services:
         env.cr.commit()
         PY
 
-  # PT Koki (ID, IDR), modul F0, bahasa Indonesia, bagan akun id. Dilewati bila koki.modul = TANDA.
+  # PT Koki (ID, IDR), modul F0, bahasa Indonesia, bagan akun id, akun Odoo hanya lewat undangan. Dilewati bila
+  # koki.modul = TANDA.
   koki-odoo-modul:
     <<: *odoo-job
     container_name: koki-odoo-modul
@@ -78,6 +79,9 @@ services:
         company = env.ref('base.main_company')
         if not company.chart_template:
             env['account.chart.template'].try_loading('id', company)
+        # auth_signup (installed with account) lets anyone make an account ("b2c"); here accounts come by invitation
+        # only. Its default is written at install only, so a later module update keeps this.
+        env['ir.config_parameter'].sudo().set_str('auth_signup.invitation_scope', 'b2b')
         env['ir.config_parameter'].sudo().set_str('koki.modul', '$$TANDA')
         env.cr.commit()
         PY

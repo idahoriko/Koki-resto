@@ -73,8 +73,9 @@ services:
         env.cr.commit()
         PY
 
-  # Once: PT Koki (Indonesia, IDR), the modules, Indonesian, and the Indonesian chart of accounts. Skipped when
-  # koki.modul equals TANDA. Companies, cashiers and the integration user come from the scripts in this folder.
+  # Once: PT Koki (Indonesia, IDR), the modules, Indonesian, the Indonesian chart of accounts, and Odoo accounts by
+  # invitation only. Skipped when koki.modul equals TANDA. Companies, cashiers and the integration user come from
+  # the scripts in this folder.
   koki-odoo-modul:
     <<: *odoo-job
     container_name: koki-odoo-modul
@@ -97,6 +98,9 @@ services:
         company = env.ref('base.main_company')
         if not company.chart_template:
             env['account.chart.template'].try_loading('id', company)
+        # auth_signup (installed with account) lets anyone make an account ("b2c"); here accounts come by invitation
+        # only. Its default is written at install only, so a later module update keeps this.
+        env['ir.config_parameter'].sudo().set_str('auth_signup.invitation_scope', 'b2b')
         env['ir.config_parameter'].sudo().set_str('koki.modul', '$$TANDA')
         env.cr.commit()
         PY
