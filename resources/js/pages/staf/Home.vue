@@ -107,6 +107,10 @@ function drop(item: OutboxItem) {
                 <i class="ic">MJ</i>
                 <div><b>Kelola meja</b><span>Tambah meja, ubah kursi, kartu QR</span></div>
             </Link>
+            <Link v-if="canManage" :href="route('staf.printer.test')" class="bigbtn">
+                <i class="ic">P</i>
+                <div><b>Uji printer</b><span>Coba printer struk Bluetooth dapur dan bar</span></div>
+            </Link>
         </div>
 
         <section v-if="outbox.items.value.length" class="card">

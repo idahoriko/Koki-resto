@@ -20,6 +20,7 @@ use App\Http\Controllers\Staff\KitchenDisplayController;
 use App\Http\Controllers\Staff\MenuManageController;
 use App\Http\Controllers\Staff\OccupiedTableController;
 use App\Http\Controllers\Staff\PairingController;
+use App\Http\Controllers\Staff\PrinterTestController;
 use App\Http\Controllers\Staff\PurchaseRequestController;
 use App\Http\Controllers\Staff\ReadyToServeController;
 use App\Http\Controllers\Staff\ReceiptController;
@@ -107,6 +108,8 @@ Route::prefix('staf')->name('staf.')->group(function () {
             // The cashier's recap: QR orders the cashier copies by hand while their cashier is not on Odoo 20.
             Route::get('kasir', [CashierRecapController::class, 'index'])->name('cashier.index');
             Route::post('kasir/catat', [CashierRecapController::class, 'record'])->name('cashier.record');
+            // A trial of the outlet's Bluetooth receipt printers (no data stored).
+            Route::get('uji-printer', PrinterTestController::class)->name('printer.test');
             // The outlet's manager (staff role lead): tables and seats on the Odoo cashier's floor plan.
             Route::get('kelola/meja', [TableManageController::class, 'index'])->name('tables.index');
             Route::get('kelola/meja/cetak', [TableManageController::class, 'print'])->name('tables.print');
