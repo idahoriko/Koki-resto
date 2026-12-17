@@ -27,7 +27,9 @@ class RecipeController extends Controller
     {
         Gate::authorize('decide-submissions');
         $outlets = Outlet::orderBy('name')->get(['id', 'name', 'odoo_company_id']);
-        $counts = Recipe::selectRaw('outlet_id, count(*) as n')->groupBy('outlet_id')->pluck('n', 'outlet_id');
+        // Keyed by outlet id, '' for the central kitchen (a null key is deprecated in PHP 8.5).
+        $counts = Recipe::selectRaw('outlet_id, count(*) as n')->groupBy('outlet_id')->get()
+            ->mapWithKeys(fn ($r) => [(string) ($r->outlet_id ?? '') => (int) $r->n]);
         $scope = (string) $request->query('outlet', '');
         if ($scope === '') {
             $first = $outlets->first(fn (Outlet $o) => ($counts[$o->id] ?? 0) > 0);
