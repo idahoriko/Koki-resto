@@ -180,6 +180,32 @@ class KitchenTickets
     }
 
     /**
+     * Tickets of the device's stations whose printer is not connected: they wait, and the printer page sounds for them
+     * (once per ticket, and an alarm while they wait).
+     *
+     * @param  array<int, string>  $connected
+     * @return Collection<int, array{station: string, label: string, ids: array<int, int>, seconds: int}>
+     */
+    public function waiting(Device $device, array $connected): Collection
+    {
+        $stations = array_values(array_diff($device->print_stations ?? [], $connected));
+        if (! $stations) {
+            return collect();
+        }
+
+        return KitchenTicket::where('outlet_id', $device->outlet_id)->whereIn('station', $stations)->whereNull('printed_at')
+            ->where('created_at', '>=', now()->subHours(self::KEEP_HOURS))
+            ->orderBy('id')->get(['id', 'station', 'created_at'])
+            ->groupBy('station')
+            ->map(fn (Collection $tickets, string $station) => [
+                'station' => $station,
+                'label' => MenuCategory::STATION_LABELS[$station] ?? $station,
+                'ids' => $tickets->take(-10)->pluck('id')->values()->all(),
+                'seconds' => (int) $tickets->first()->created_at->diffInSeconds(now(), true),
+            ])->values();
+    }
+
+    /**
      * @param  array<int, int>  $ids
      * @return int tickets marked printed
      */

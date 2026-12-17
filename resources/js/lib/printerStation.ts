@@ -1,6 +1,8 @@
+import { AlertSound } from '@/lib/alertSound';
 import { BlePrinter, bluetooth } from '@/lib/blePrinter';
-import { ticketBytes, type KitchenTicket, type Paper } from '@/lib/kitchenTicket';
+import { BUZZERS, buzzerTest, ticketBytes, type Buzzer, type KitchenTicket, type Paper } from '@/lib/kitchenTicket';
 import { queueAnswer } from '@/lib/serverAnswer';
+import { STATION_PITCH, TicketAlerts, type WaitingTickets } from '@/lib/ticketAlert';
 import { markRaw, reactive, toRaw } from 'vue';
 
 // The printing of a printer device (staf/Printer.vue), kept outside the page: the staff can open another staff page
@@ -14,6 +16,8 @@ export type Slot = {
     state: 'none' | 'busy' | 'on' | 'off';
     error: string | null;
     paper: Paper;
+    /** The printer's own buzzer or a bell on its drawer port, after every ticket. */
+    buzzer: Buzzer;
 };
 
 export const station = reactive({
@@ -24,12 +28,17 @@ export const station = reactive({
     printedToday: 0,
     /** Tickets sent to a printer just before it dropped: they may not have come out. The staff print them again or not. */
     doubtful: [] as Doubtful[],
+    /** Tickets waiting for a printer of this device that is not connected. */
+    waiting: [] as WaitingTickets[],
+    /** The tablet's sound for new tickets: playing, waiting for a tap (a browser rule), or turned off on this device. */
+    sound: 'locked' as 'on' | 'locked' | 'off',
 });
 
 export type Doubtful = { id: number; label: string; place: string; time: string; dishes: string; printer: string; at: number };
 
-// Remembered on the device, per station: the paper width and the printer last chosen.
+// Remembered on the device, per station: the paper width, the printer's buzzer and the printer last chosen.
 const PAPER_KEY = 'koki_printer_kertas';
+const BUZZER_KEY = 'koki_printer_bunyi';
 const DEVICE_KEY = 'koki_printer_perangkat';
 const stored = <T>(key: string): Record<string, T> => {
     try {
@@ -43,6 +52,11 @@ const store = (key: string, station: string, value: unknown) => localStorage.set
 export function setPaper(slot: Slot, paper: Paper) {
     slot.paper = paper;
     store(PAPER_KEY, slot.key, paper);
+}
+
+export function setBuzzer(slot: Slot, buzzer: Buzzer) {
+    slot.buzzer = buzzer;
+    store(BUZZER_KEY, slot.key, buzzer);
 }
 
 export const clock = () => new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -74,6 +88,7 @@ export function syncSlots(mine: string[], labels: { key: string; label: string }
                 state: 'none',
                 error: null,
                 paper: stored<Paper>(PAPER_KEY)[key] === 80 ? 80 : 58,
+                buzzer: BUZZERS.find((b) => b === stored<Buzzer>(BUZZER_KEY)[key]) ?? 'off',
             });
         }
     }
@@ -184,12 +199,88 @@ export async function testPrint(slot: Slot, who: { outlet: string; device: strin
             reason: null,
             lines: [{ name: 'Contoh menu', qty: 2, options: [`Kertas ${slot.paper} mm`], note: 'contoh catatan tamu' }],
         };
-        await printer.print(ticketBytes(sample, slot.paper));
+        await printer.print(ticketBytes(sample, slot.paper, slot.buzzer));
         note(`Printer ${slot.label}: tes tercetak (${slot.paper} mm).`);
     } catch (e) {
         slot.error = message(e);
         note(`Printer ${slot.label}: tes gagal. ${slot.error}`, true);
     }
+}
+
+/** Only the printer's buzzer, to hear whether this printer has one: nothing is printed. */
+export async function testBuzzer(slot: Slot) {
+    const printer = raw(slot);
+    if (!printer || slot.buzzer === 'off') return;
+    try {
+        await printer.print(buzzerTest(slot.buzzer));
+        note(`Printer ${slot.label}: perintah bunyi terkirim. Tidak terdengar? Printer ini tanpa buzzer; pilih Mati.`);
+    } catch (e) {
+        slot.error = message(e);
+        note(`Printer ${slot.label}: coba bunyi gagal. ${slot.error}`, true);
+    }
+}
+
+// The tablet's sound: a ring for every new ticket (also one that waits for its printer), and an alarm every half
+// minute while tickets wait for a printer that is not connected. Chrome plays sound only once the page was tapped
+// since it was opened; any tap on any staff page turns it on, and every staff page shows a band until then. It plays
+// while the screen is on and Chrome shows a staff page: a screen turned off or Chrome in the background is silent.
+const SOUND_KEY = 'koki_printer_suara';
+const sound = new AlertSound();
+const alerts = new TicketAlerts();
+const wanted = () => station.sound !== 'off';
+const tappedBefore = () => (navigator as unknown as { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive ?? true;
+try {
+    if (localStorage.getItem(SOUND_KEY) === '0') station.sound = 'off';
+} catch {
+    /* on by default */
+}
+sound.onChange = (running) => {
+    if (wanted()) station.sound = running ? 'on' : 'locked';
+};
+
+/** The sound again where Chrome allows it without a tap (the page was tapped before): after a hidden tab, a call. */
+function wakeSound() {
+    if (!wanted()) return;
+    if (tappedBefore()) sound.wake();
+    station.sound = sound.running ? 'on' : 'locked';
+}
+
+/** From a tap: the tablet's sound on, with a ring to hear it. */
+export async function soundOn(): Promise<boolean> {
+    localStorage.setItem(SOUND_KEY, '1');
+    station.sound = 'locked';
+    const ok = await sound.unlock();
+    if (!wanted()) return false;
+    station.sound = ok ? 'on' : 'locked';
+    if (ok) sound.ring(STATION_PITCH[station.slots[0]?.key] ?? 880);
+
+    return ok;
+}
+
+export function soundOff() {
+    localStorage.setItem(SOUND_KEY, '0');
+    station.sound = 'off';
+}
+
+/** A sound the browser stopped since (another app took the speaker) is started again first, where Chrome allows it. */
+async function chime(kind: 'ring' | 'alarm', pitch = 880) {
+    if (!wanted()) return;
+    if (!sound.running && tappedBefore()) await sound.unlock();
+    if (!wanted()) return;
+    station.sound = sound.running ? 'on' : 'locked';
+    if (kind === 'ring') sound.ring(pitch);
+    else sound.alarm();
+}
+
+// Chrome allows sound from a tap (a touch ends with pointerup): the first tap on any staff page turns it on.
+if (typeof document !== 'undefined') {
+    const tapped = () => {
+        if (!station.slots.length || station.sound !== 'locked') return;
+        void sound.unlock().then((ok) => {
+            if (wanted()) station.sound = ok ? 'on' : 'locked';
+        });
+    };
+    for (const type of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(type, tapped, { capture: true, passive: true });
 }
 
 /**
@@ -366,10 +457,12 @@ async function keepAlive() {
 }
 
 // The screen stays on while this device prints.
-let wakeLock: { release: () => Promise<void> } | null = null;
+type Lock = { released?: boolean; release: () => Promise<void> };
+let wakeLock: Lock | null = null;
 export async function keepAwake() {
+    if (wakeLock && !wakeLock.released) return;
     try {
-        const nav = navigator as unknown as { wakeLock?: { request: (t: string) => Promise<{ release: () => Promise<void> }> } };
+        const nav = navigator as unknown as { wakeLock?: { request: (t: string) => Promise<Lock> } };
         wakeLock = (await nav.wakeLock?.request('screen')) ?? null;
     } catch {
         /* the screen may dim; Bluetooth keeps working while the page is open */
@@ -406,6 +499,8 @@ export async function poll() {
     if (busy) return;
     busy = true;
     try {
+        // The screen lock again where Android let go of it (battery saver, a call).
+        if (document.visibilityState === 'visible') void keepAwake();
         await heal();
         await keepAlive();
         if (station.server === 'signed-out') return;
@@ -421,7 +516,17 @@ export async function poll() {
         if (answer === 'down') throw new Error(String(res.status));
         station.server = 'ok';
         station.lastContact = Date.now();
-        const data = (await res.json()) as { on: boolean; tickets: KitchenTicket[] };
+        const data = (await res.json()) as { on: boolean; tickets: KitchenTicket[]; waiting?: WaitingTickets[] };
+        const waiting = (data.waiting ?? []).filter((w) => w.ids.length);
+        const alert = alerts.check(data.tickets, waiting, Date.now());
+        if (alert.ring) void chime('ring', alert.ring);
+        else if (alert.alarm) void chime('alarm');
+        for (const w of waiting) {
+            if (!station.waiting.some((x) => x.station === w.station)) {
+                note(`Tiket ${w.label} masuk, tapi printer ${w.label} belum tersambung. Tiket menunggu dan tercetak setelah tersambung.`, true);
+            }
+        }
+        station.waiting = waiting;
         for (const t of data.tickets) {
             if (printedHere.has(t.id)) {
                 unreported.push(t.id);
@@ -431,7 +536,7 @@ export async function poll() {
             const printer = slot ? raw(slot) : null;
             if (!slot || !printer) continue;
             try {
-                await printer.print(ticketBytes(t, slot.paper));
+                await printer.print(ticketBytes(t, slot.paper, slot.buzzer));
                 sent.push({ printer, at: Date.now(), ticket: t });
                 printedHere.add(t.id);
                 unreported.push(t.id);
@@ -468,11 +573,14 @@ export function start() {
         timer = setInterval(poll, POLL_MS);
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
-                if (wakeLock) void keepAwake();
+                // Chrome lets go of the screen lock when the page is hidden; it is asked for again.
+                void keepAwake();
+                wakeSound();
                 void poll();
             }
         });
     }
     void keepAwake();
+    wakeSound();
     void poll();
 }

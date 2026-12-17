@@ -27,6 +27,31 @@ export const PAPERS: Paper[] = [58, 80];
 /** Characters a line in the normal font. */
 export const columns = (paper: Paper) => (paper === 80 ? 48 : 32);
 
+/**
+ * How the printer calls the staff when a ticket comes out, chosen per printer on the device: not at all (most small
+ * 58 mm printers have no buzzer), its own buzzer, or a bell plugged into its cash-drawer port.
+ */
+export type Buzzer = 'off' | 'beep' | 'drawer';
+export const BUZZERS: Buzzer[] = ['off', 'beep', 'drawer'];
+
+/**
+ * The buzzer command, sent after the ticket.
+ * - beep: ESC B n t, the buzzer of Xprinter-type printers and the many brands built on them: n beeps, t their length
+ *   (1-9; the unit differs by maker). Epson printers use another command. Both values are control bytes that print
+ *   nothing, and no line feed follows: a printer that does not know ESC B keeps at most the letter in its line
+ *   buffer, which the next ticket's ESC @ clears unprinted.
+ * - drawer: ESC p 0 t1 t2, the cash-drawer pulse every ESC/POS printer knows (200 ms on), for a bell on the RJ11 port.
+ */
+export function buzzerBytes(buzzer: Buzzer): number[] {
+    if (buzzer === 'beep') return [0x1b, 0x42, 3, 3];
+    if (buzzer === 'drawer') return [0x1b, 0x70, 0, 100, 250];
+
+    return [];
+}
+
+/** Only the buzzer, to try it: printers clear what they keep at the next ESC @, so nothing is printed. */
+export const buzzerTest = (buzzer: Buzzer): Uint8Array => new Uint8Array([0x1b, 0x40, ...buzzerBytes(buzzer)]);
+
 /** Words onto lines of at most `width` characters; the lines after the first start with `indent`. */
 export function wrap(text: string, width: number, indent = ''): string[] {
     const out: string[] = [];
@@ -53,9 +78,9 @@ export function wrap(text: string, width: number, indent = ''): string[] {
 /**
  * ESC/POS bytes of a ticket. Station and table are printed large. On 58 mm paper the dishes are tall and bold
  * (32 a line). On 80 mm paper the dishes are large (24 a line), with the options, notes and order line tall
- * (48 a line), and the paper is cut where the printer has a cutter.
+ * (48 a line), and the paper is cut where the printer has a cutter. The buzzer, when chosen, sounds after the ticket.
  */
-export function ticketBytes(t: KitchenTicket, paper: Paper = 58): Uint8Array {
+export function ticketBytes(t: KitchenTicket, paper: Paper = 58, buzzer: Buzzer = 'off'): Uint8Array {
     const W = columns(paper);
     const wide = paper === 80;
     const p = new Ticket(W).center(true);
@@ -92,6 +117,7 @@ export function ticketBytes(t: KitchenTicket, paper: Paper = 58): Uint8Array {
         size(false, false);
     }
     p.rule().feed(4);
+    if (wide) p.cut();
 
-    return (wide ? p.cut() : p).bytes();
+    return p.raw(buzzerBytes(buzzer)).bytes();
 }

@@ -34,6 +34,8 @@ it('does not list another tenant\'s tickets for reprinting', function () {
 
 it('does not hand out or mark another tenant\'s tickets', function () {
     expect(($this->as)()->postJson('/staf/printer/antrean', ['connected' => ['dapur', 'bar']])->assertOk()->json('tickets'))->toBe([]);
+    // Nor sound for them: another tenant's tickets never wait for this device's printers.
+    expect(($this->as)()->postJson('/staf/printer/antrean', ['connected' => []])->json('waiting'))->toBe([]);
 
     ($this->as)()->postJson('/staf/printer/tercetak', ['ids' => [$this->ticketB->id]])->assertJson(['printed' => 0]);
     expect($this->ticketB->fresh()->printed_at)->toBeNull();

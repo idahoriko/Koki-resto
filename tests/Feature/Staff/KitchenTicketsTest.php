@@ -125,6 +125,29 @@ it('gives each printer device the tickets of its stations with a connected print
     $a->postJson('/staf/printer/tercetak', ['ids' => [$barista[0]['id']]])->assertJson(['printed' => 0]);
 });
 
+it('tells the printer page which tickets wait for a printer that is not connected, so the tablet sounds for them', function () {
+    $this->travelTo(now()->setTimezone('Asia/Jakarta')->setTime(19, 30, 0));
+    $a = printerFor($this, $this->printerTokenA, ['dapur', 'bar']);
+    ticketOrder($this, [['item_id' => $this->sirloin->id, 'qty' => 1, 'option_ids' => [17, 20]], ['item_id' => $this->tea->id, 'qty' => 1]]);
+    $bar = KitchenTicket::withoutTenancy()->where('station', 'bar')->sole();
+
+    // The kitchen printer is connected: its ticket prints; the bar ticket waits, and so does nothing of another device.
+    $this->travel(25)->seconds();
+    $answer = $a->postJson('/staf/printer/antrean', ['connected' => ['dapur']])->assertOk()->json();
+    expect(collect($answer['tickets'])->pluck('station')->all())->toBe(['dapur'])
+        ->and($answer['waiting'])->toBe([['station' => 'bar', 'label' => 'Bar', 'ids' => [$bar->id], 'seconds' => 25]]);
+
+    // Both connected: nothing waits.
+    expect($a->postJson('/staf/printer/antrean', ['connected' => ['dapur', 'bar']])->json('waiting'))->toBe([]);
+
+    // Printed tickets, and tickets older than KEEP_HOURS, do not wait.
+    $bar->forceFill(['printed_at' => now()])->save();
+    expect($a->postJson('/staf/printer/antrean', ['connected' => []])->json('waiting'))->toHaveCount(1)
+        ->and($a->postJson('/staf/printer/antrean', ['connected' => []])->json('waiting.0.station'))->toBe('dapur');
+    $this->travel(KitchenTickets::KEEP_HOURS + 1)->hours();
+    expect($a->postJson('/staf/printer/antrean', ['connected' => []])->json('waiting'))->toBe([]);
+});
+
 it('tells every staff page which stations the device prints, so printing resumes after a page reload', function () {
     printerFor($this, $this->printerTokenA, ['dapur', 'bar']);
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { BlePrinter, bluetooth, Ticket } from '@/lib/blePrinter';
+import { buzzerTest, type Buzzer } from '@/lib/kitchenTicket';
 import { Head } from '@inertiajs/vue3';
 import { markRaw, onBeforeUnmount, reactive, ref, shallowRef, toRaw } from 'vue';
 
@@ -110,6 +111,23 @@ async function printOn(slot: Slot) {
     }
 }
 
+// Does this printer have a buzzer (ESC B), or a bell on its drawer port? Only the command is sent: nothing prints.
+async function tryBuzzer(slot: Slot, buzzer: Buzzer) {
+    if (!slot.printer) return;
+    try {
+        await slot.printer.print(buzzerTest(buzzer));
+        note(
+            buzzer === 'beep'
+                ? `${slot.label}: perintah buzzer terkirim. Tidak berbunyi? Printer ini tanpa buzzer.`
+                : `${slot.label}: denyut colokan laci terkirim. Hanya berbunyi bila ada bel yang dicolok ke lubang laci printer.`,
+        );
+    } catch (e) {
+        slot.state = slot.printer.connected ? 'on' : 'off';
+        slot.error = message(e);
+        note(`${slot.label}: gagal. ${slot.error}`, true);
+    }
+}
+
 async function printBoth() {
     both.value = true;
     note('Mencetak ke kedua printer bersamaan…');
@@ -166,6 +184,12 @@ const statePill = { none: 'wait', busy: 'wait', on: 'ok', off: 'bad' } as const;
                 </button>
                 <button v-if="slot.printer && slot.state === 'off'" type="button" class="chip" @click="reconnect(slot)">Sambung lagi</button>
                 <button v-if="slot.printer" type="button" class="chip" :disabled="slot.state === 'busy'" @click="printOn(slot)">Cetak contoh</button>
+                <button v-if="slot.printer" type="button" class="chip" :disabled="slot.state === 'busy'" @click="tryBuzzer(slot, 'beep')">
+                    Coba buzzer
+                </button>
+                <button v-if="slot.printer" type="button" class="chip" :disabled="slot.state === 'busy'" @click="tryBuzzer(slot, 'drawer')">
+                    Coba bel laci
+                </button>
                 <button v-if="slot.printer" type="button" class="chip" :disabled="slot.state === 'busy'" @click="drop(slot)">Putuskan</button>
             </div>
         </section>

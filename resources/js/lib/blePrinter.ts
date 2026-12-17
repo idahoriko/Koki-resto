@@ -196,6 +196,13 @@ export class Ticket {
         return this;
     }
 
+    /** Commands as they are, e.g. the printer's buzzer (kitchenTicket.buzzerBytes). */
+    raw(bytes: number[]): this {
+        this.out.push(...bytes);
+
+        return this;
+    }
+
     bytes(): Uint8Array {
         return new Uint8Array(this.out);
     }

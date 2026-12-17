@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import DoubtfulTickets from '@/components/staf/DoubtfulTickets.vue';
 import { useOutbox } from '@/composables/useOutbox';
-import { resume, station } from '@/lib/printerStation';
+import { resume, soundOn, station } from '@/lib/printerStation';
 import { offlineLock } from '@/lib/staffLock';
 import { type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
@@ -52,11 +52,18 @@ const printers = computed(() => {
             : null;
     }
     const off = used.filter((s) => s.state !== 'on');
+    const waiting = station.waiting.reduce((n, w) => n + w.ids.length, 0);
 
     return off.length
-        ? { bad: true, text: `Printer ${off.map((s) => s.label).join(', ')} terputus · menyambung lagi` }
+        ? {
+              bad: true,
+              text: `Printer ${off.map((s) => s.label).join(', ')} terputus · ${waiting ? `${waiting} tiket menunggu · ` : ''}menyambung lagi`,
+          }
         : { bad: false, text: `Printer ${used.map((s) => s.label).join(', ')} tersambung · tiket tetap dicetak` };
 });
+// Chrome plays the ticket sound only after a tap since the page was opened (a reload after a deploy, too): any tap
+// turns it on; until then every staff page of a printing device says so.
+const soundLocked = computed(() => station.slots.length > 0 && station.sound === 'locked' && !route().current('staf.printer.index'));
 
 const unlockHint = ref<string | null>(null);
 async function unlock() {
@@ -97,6 +104,9 @@ async function unlock() {
         <Link v-if="printers" :href="route('staf.printer.index')" class="queue-band" :class="{ bad: printers.bad, ok: !printers.bad }" role="status">
             {{ printers.text }}
         </Link>
+        <button v-if="soundLocked" type="button" class="queue-band bad sound-band" @click="soundOn">
+            Bunyi tiket di tablet ini mati · ketuk di sini untuk menyalakan
+        </button>
         <DoubtfulTickets />
 
         <main class="body" :class="{ wide: props.wide }">
@@ -353,6 +363,10 @@ async function unlock() {
 .staff-app .queue-band.bad {
     background: var(--bad-soft);
     color: var(--bad);
+}
+.staff-app .sound-band {
+    width: 100%;
+    border: 0;
 }
 .staff-app .queue-band.ok {
     background: var(--ok-soft);

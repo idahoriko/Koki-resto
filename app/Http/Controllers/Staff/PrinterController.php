@@ -93,7 +93,10 @@ class PrinterController extends Controller
         return back()->with('notice', $labels ? "{$device->name} mencetak tiket {$labels}." : "{$device->name} tidak mencetak tiket lagi.");
     }
 
-    /** The page's poll: which stations have a connected printer; the answer is the tickets to print now. */
+    /**
+     * The page's poll: which stations have a connected printer; the answer is the tickets to print now, and the
+     * tickets that wait for a printer not connected (the page sounds for them).
+     */
     public function queue(Request $request, KitchenTickets $tickets): JsonResponse
     {
         $connected = $this->connected($request);
@@ -110,6 +113,7 @@ class PrinterController extends Controller
                 'kind' => $t->kind,
                 ...$t->payload,
             ])->values(),
+            'waiting' => $tickets->waiting($device, $connected),
         ]);
     }
 

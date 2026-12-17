@@ -2,8 +2,22 @@
 import ManagerPin from '@/components/staf/ManagerPin.vue';
 import StaffLayout from '@/layouts/StaffLayout.vue';
 import { bluetooth } from '@/lib/blePrinter';
-import { PAPERS } from '@/lib/kitchenTicket';
-import { choose, forget, reconnect, restore, setPaper, start, station, syncSlots, testPrint } from '@/lib/printerStation';
+import { BUZZERS, PAPERS } from '@/lib/kitchenTicket';
+import {
+    choose,
+    forget,
+    reconnect,
+    restore,
+    setBuzzer,
+    setPaper,
+    soundOff,
+    soundOn,
+    start,
+    station,
+    syncSlots,
+    testBuzzer,
+    testPrint,
+} from '@/lib/printerStation';
 import { Head, router } from '@inertiajs/vue3';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 
@@ -94,6 +108,8 @@ const sendReprint = () => {
 
 const who = computed(() => ({ outlet: props.outlet, device: props.device, staff: props.staff }));
 const stateLabel = { none: 'Belum dipilih', busy: 'Sebentar…', on: 'Tersambung', off: 'Terputus' } as const;
+const buzzerLabel = { off: 'Mati', beep: 'Buzzer printer', drawer: 'Bel di colokan laci' } as const;
+const waitingCount = computed(() => station.waiting.reduce((n, w) => n + w.ids.length, 0));
 const statePill = { none: 'bad', busy: 'wait', on: 'ok', off: 'bad' } as const;
 const since = computed(() =>
     station.lastContact ? new Date(station.lastContact).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-',
@@ -114,6 +130,28 @@ const since = computed(() =>
         <p v-if="!ticketsOn" class="note-kept">
             Outlet ini masih memakai layar dapur/bar. Tiket baru dicetak setelah back office memilih "Pakai printer tiket" di Meja &amp; QR.
         </p>
+
+        <p v-if="waitingCount" class="note-fail">
+            {{ waitingCount }} tiket {{ station.waiting.map((w) => w.label).join(', ') }} menunggu printer tersambung. Tablet berbunyi tiap setengah
+            menit sampai tiketnya tercetak.
+        </p>
+
+        <section v-if="slots.length" class="card sound">
+            <p class="flabel">Bunyi tablet saat tiket masuk</p>
+            <div class="chips">
+                <button type="button" class="chip" :aria-pressed="station.sound !== 'off'" @click="soundOn">Nyala</button>
+                <button type="button" class="chip" :aria-pressed="station.sound === 'off'" @click="soundOff">Mati</button>
+                <button v-if="station.sound !== 'off'" type="button" class="chip" @click="soundOn">Coba bunyi</button>
+            </div>
+            <p v-if="station.sound === 'locked'" class="note-fail">
+                Bunyi belum menyala. Ketuk Coba bunyi (Chrome baru bersuara setelah layar disentuh).
+            </p>
+            <p v-if="station.sound !== 'off'" class="hint">
+                Berbunyi untuk setiap tiket baru, dan tiap setengah menit selama ada tiket yang menunggu printer terputus. Bunyi memakai volume media:
+                naikkan dengan tombol volume tablet saat halaman ini terbuka. Tablet hanya berbunyi selama layarnya menyala dan Chrome terbuka di
+                halaman staf; layar dijaga tetap menyala, jadi jangan tekan tombol daya.
+            </p>
+        </section>
 
         <section class="card pick">
             <p class="flabel">Tiket yang dicetak {{ device }}</p>
@@ -148,6 +186,13 @@ const since = computed(() =>
                     {{ mm }} mm
                 </button>
             </div>
+            <div class="chips">
+                <span class="hint">Bunyi printer</span>
+                <button v-for="b in BUZZERS" :key="b" type="button" class="chip" :aria-pressed="slot.buzzer === b" @click="setBuzzer(slot, b)">
+                    {{ buzzerLabel[b] }}
+                </button>
+                <button v-if="slot.buzzer !== 'off' && slot.state === 'on'" type="button" class="chip" @click="testBuzzer(slot)">Coba bunyi</button>
+            </div>
             <p v-if="slot.error" class="err">{{ slot.error }}</p>
             <div class="chips">
                 <button type="button" class="chip" :disabled="!supported || slot.state === 'busy'" @click="choose(slot)">
@@ -163,6 +208,11 @@ const since = computed(() =>
             Printer tetap tersambung dan tetap mencetak saat membuka halaman staf lain, selama Chrome tidak ditutup dan halaman tidak dimuat ulang.
             Printer yang terputus disambung lagi sendiri. Setelah dimuat ulang, bila printer tidak tersambung sendiri, pilih lagi. Sudah dicetak di
             perangkat ini: {{ station.printedToday }} tiket.
+        </p>
+        <p v-if="slots.length" class="hint">
+            Bunyi printer: pilih <b>Buzzer printer</b>, lalu <b>Coba bunyi</b>. Banyak printer kecil 58 mm tidak punya buzzer; bila tidak terdengar
+            apa-apa, pilih <b>Mati</b>. <b>Bel di colokan laci</b> hanya untuk bel tambahan yang dicolok ke lubang laci uang (RJ11) di belakang
+            printer. Bila sesudahnya tiket tercetak huruf aneh, pilih Mati.
         </p>
         <div v-if="supported && !remembers" class="note-kept remember">
             <p><b>Agar Chrome mengingat printer</b> (tidak perlu memilih lagi setelah halaman dimuat ulang atau ada pembaruan aplikasi):</p>
@@ -302,7 +352,8 @@ const since = computed(() =>
     color: var(--ok);
 }
 .pick,
-.slot {
+.slot,
+.sound {
     display: grid;
     gap: 10px;
 }
