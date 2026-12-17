@@ -429,7 +429,7 @@ Susunan laba rugi restoran (penjualan per kanal → HPP, waste, selisih stok →
 |---|---|---|---|
 | **L0** Buku siap | Sebelum 1 Jan (Solo) | Hutang PB1 dan perpetual Solo (sudah), user finance di Odoo, metode bayar lengkap, saldo awal, hitung stok awal. Daftar di `deploy/produksi/README.md` | `cek-kesiapan.py` tanpa BELUM untuk PT Koki dan OBONK SOLO |
 | **L1** Neraca saldo dan PB1 | Januari | Halaman back office "Keuangan": neraca saldo per cabang per bulan dan PB1 terutang per outlet, dibaca dari jurnal Odoo yang sudah diposting (reader baru, hanya baca), unduh CSV. Daftar periksa tutup bulan. **Dibangun 17 Des 2026** (lihat di bawah tabel) | Angka sama dengan Journal Items Odoo; PB1 Januari Solo dilaporkan dari sini |
-| **L2** Laba rugi manajemen | Februari | Pemetaan akun ke baris laporan restoran (diatur back office), laba rugi per outlet per bulan dengan % penjualan dan pembanding bulan lalu, ditambah waste, selisih stok, dan pembatalan dari aplikasi | Finance memakainya untuk tutup buku Januari |
+| **L2** Laba rugi manajemen | Februari | Pemetaan akun ke baris laporan restoran (diatur back office), laba rugi per outlet per bulan dengan % penjualan dan pembanding bulan lalu, ditambah waste, selisih stok, dan pembatalan dari aplikasi. **Dibangun 17 Des 2026** (lihat di bawah tabel) | Finance memakainya untuk tutup buku Januari |
 | **L3** Food cost | Setelah resep (F3) | HPP dari resep saat tutup kasir; food cost teoretis vs aktual per outlet; HPP per menu | Selisih teoretis–aktual terbaca per minggu |
 | **L4** Laporan resmi di Odoo | Setelah OCA 20.0 dirilis (atau Enterprise) | Neraca, Laba Rugi, dan buku besar di Odoo; tutup tahun 2027 | Akuntan menerima laporan dari Odoo |
 
@@ -443,6 +443,14 @@ Susunan laba rugi restoran (penjualan per kanal → HPP, waste, selisih stok →
 - User integrasi yang sudah ada cukup untuk membacanya (dicek di staging dan produksi 17 Des); tidak perlu grup akuntansi tambahan.
 - Diuji terhadap staging: neraca saldo Desember OBONK SOLO seimbang, dan sesi kasir POS OBONK SOLO/00009 yang masih terbuka muncul sebagai peringatan. Pajak PB1 staging belum punya akun hutang (`akuntansi.py` baru dipasang di produksi), jadi halaman staging memperingatkannya.
 - Yang belum: membandingkan angka Januari Solo dengan Journal Items Odoo produksi bersama finance (syarat selesai L1).
+
+**L2 yang sudah dibangun (17 Des 2026):** tab "Laba rugi" di `/keuangan` (tab pertama) dan halaman "Pemetaan akun" `/keuangan/akun`.
+- Susunan: penjualan (penjualan, makanan, minuman, diskon dan retur) → HPP (bahan, minuman, waste, selisih hitung stok) → laba kotor → tenaga kerja (gaji/lembur/bonus; BPJS dan tunjangan) → biaya operasional outlet (sewa; listrik, air, gas, telepon; perlengkapan; perbaikan; pemasaran; biaya bank, MDR, dan komisi ojol; selisih kas; lain) → laba operasional → di luar operasional (penyusutan; pajak; lain-lain) → laba bersih.
+- Satu outlet atau kantor pusat: bulan ini di samping bulan lalu, % penjualan, dan perubahannya. Semua cabang: satu kolom per outlet, kantor pusat, dan Jumlah. Kotak ringkas: penjualan bersih, HPP (food cost), tenaga kerja, prime cost (HPP + tenaga kerja), laba operasional.
+- Biaya kantor pusat ditampilkan terpisah (usulan keputusan finance 5): laba operasional outlet = sebelum biaya kantor pusat; kolom Jumlah sudah dikurangi biaya kantor pusat. Alokasi ke outlet belum ada.
+- Pemetaan bawaan mengikuti kode bagan akun Indonesia di Odoo produksi (102 akun pendapatan dan beban, dibaca 17 Des), lalu jenis akunnya. Back office mengganti baris per akun di "Pemetaan akun"; pemetaan hanya di aplikasi dan berlaku untuk semua bulan. Bila finance memisah akun penjualan makanan dan minuman (keputusan 3), akun barunya cukup dipetakan ke "Penjualan makanan"/"Penjualan minuman".
+- "Dicatat di aplikasi bulan ini" per outlet: waste, selisih hitung stok yang disetujui, dan pembatalan, di samping baris waste dan selisih di jurnal Odoo. Odoo hanya menjurnal waste dan selisih untuk outlet perpetual (Solo); outlet lain angkanya hanya di aplikasi.
+- Belum: penjualan per kanal (meja, take away, ojol) dari jurnal kasir, food cost per resep (L3), dan alokasi biaya kantor pusat.
 
 **Tutup bulan (finance), mulai Januari 2027:**
 1. Semua sesi kasir ditutup. Setoran kas dicatat sebagai kas keluar saat tutup sesi, supaya pembukaan sesi berikutnya tidak mencatat selisih kas.

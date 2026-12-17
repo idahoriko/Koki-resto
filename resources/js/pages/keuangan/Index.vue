@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfitAndLoss, { type Pnl } from '@/components/keuangan/ProfitAndLoss.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/vue3';
@@ -14,13 +15,20 @@ const props = defineProps<{
     scopes: { value: string; label: string }[];
     trial: { sections: { key: string; label: string; rows: Row[]; totals: Totals }[]; totals: Totals; balanced: boolean } | null;
     pb1: { taxes: string[]; accounts: string[]; rows: Pb1Row[]; totals: Omit<Pb1Row, 'label'> } | null;
+    pnl: Pnl | null;
     warnings: { key: string; label: string; items: string[] }[];
     period: { from: string; to: string; fiscal_year_start: string; read_at: string } | null;
     error: string | null;
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Keuangan', href: '/keuangan' }];
-const tab = ref<'neraca' | 'pb1'>('neraca');
+type Tab = 'laba-rugi' | 'neraca' | 'pb1';
+const tabs: { key: Tab; label: string; csv: string }[] = [
+    { key: 'laba-rugi', label: 'Laba rugi', csv: 'laba rugi' },
+    { key: 'neraca', label: 'Neraca saldo', csv: 'neraca saldo' },
+    { key: 'pb1', label: 'PB1 per outlet', csv: 'PB1' },
+];
+const tab = ref<Tab>('laba-rugi');
 const query = computed(() => ({ bulan: props.month, ...(props.cabang ? { cabang: props.cabang } : {}) }));
 const reload = (patch: Record<string, string | number | null>) =>
     router.get('/keuangan', { ...query.value, ...patch }, { preserveScroll: true, preserveState: true });
@@ -31,7 +39,7 @@ const readAgain = () =>
         { ...query.value, segar: 1 },
         { preserveScroll: true, preserveState: true, onStart: () => (reading.value = true), onFinish: () => (reading.value = false) },
     );
-const csv = (jenis: 'neraca' | 'pb1') => route('finance.download', { ...query.value, jenis });
+const csv = (jenis: Tab) => route('finance.download', { ...query.value, jenis });
 
 const scopeLabel = computed(() => props.scopes.find((s) => s.value === (props.cabang ?? ''))?.label ?? 'Semua cabang');
 const rp = (n: number) => Math.round(Math.abs(n)).toLocaleString('id-ID');
@@ -65,8 +73,8 @@ const closeSteps = [
                 <div>
                     <h1 class="text-xl font-semibold">Keuangan</h1>
                     <p class="max-w-2xl text-sm text-muted-foreground">
-                        Neraca saldo dan PB1 dari jurnal Odoo yang sudah diposting. Odoo tetap satu-satunya buku: halaman ini hanya membaca, dan
-                        angkanya harus sama dengan Journal Items di Odoo.
+                        Laba rugi per outlet, neraca saldo, dan PB1 dari jurnal Odoo yang sudah diposting. Odoo tetap satu-satunya buku: halaman ini
+                        hanya membaca, dan angkanya harus sama dengan Journal Items di Odoo.
                     </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -101,7 +109,7 @@ const closeSteps = [
                 <p class="mt-1 text-muted-foreground">{{ error }}</p>
             </div>
 
-            <template v-else-if="trial && pb1 && period">
+            <template v-else-if="trial && pb1 && pnl && period">
                 <p class="text-sm text-muted-foreground">
                     {{ scopeLabel }} · {{ date(period.from) }} – {{ date(period.to) }} · dibaca dari Odoo pukul {{ readAt }} WIB
                 </p>
@@ -122,10 +130,7 @@ const closeSteps = [
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="inline-flex rounded-lg border p-1 text-sm" role="tablist">
                         <button
-                            v-for="t in [
-                                { key: 'neraca', label: 'Neraca saldo' },
-                                { key: 'pb1', label: 'PB1 per outlet' },
-                            ] as const"
+                            v-for="t in tabs"
                             :key="t.key"
                             type="button"
                             role="tab"
@@ -138,11 +143,13 @@ const closeSteps = [
                         </button>
                     </div>
                     <a :href="csv(tab)" class="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted">
-                        Unduh CSV {{ tab === 'neraca' ? 'neraca saldo' : 'PB1' }}
+                        Unduh CSV {{ tabs.find((t) => t.key === tab)?.csv }}
                     </a>
                 </div>
 
-                <section v-if="tab === 'neraca'" class="grid gap-3">
+                <ProfitAndLoss v-if="tab === 'laba-rugi'" :pnl="pnl" :scope-label="scopeLabel" />
+
+                <section v-else-if="tab === 'neraca'" class="grid gap-3">
                     <p v-if="!trial.sections.length" class="rounded-xl border p-4 text-sm text-muted-foreground">
                         Belum ada jurnal yang diposting untuk {{ scopeLabel.toLowerCase() }} sampai bulan ini.
                     </p>

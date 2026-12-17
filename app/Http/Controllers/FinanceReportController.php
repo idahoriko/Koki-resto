@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\BackOffice\FinanceReport;
+use App\BackOffice\ProfitAndLoss;
 use App\Models\Outlet;
 use App\Odoo\OdooException;
 use Carbon\CarbonImmutable;
@@ -15,14 +16,15 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Back office "Keuangan" (stage L1 of the financial reports, plan document section "Laporan keuangan"): a month's
- * trial balance per branch and PB1 per outlet, read from posted Odoo journal items (App\BackOffice\FinanceReport).
- * ?bulan=YYYY-MM (this month by default), ?cabang=<outlet id>|pusat (all branches by default), ?segar=1 reads Odoo
- * again. Also as CSV: ?jenis=neraca (one row per branch and account) or pb1.
+ * Back office "Keuangan" (stages L1 and L2 of the financial reports, plan document section "Laporan keuangan"): a
+ * month's management profit and loss (App\BackOffice\ProfitAndLoss), trial balance per branch, and PB1 per outlet,
+ * read from posted Odoo journal items (App\BackOffice\FinanceReport). ?bulan=YYYY-MM (this month by default),
+ * ?cabang=<outlet id>|pusat (all branches by default), ?segar=1 reads Odoo again. Also as CSV: ?jenis=laba-rugi,
+ * neraca (one row per branch and account), or pb1.
  */
 class FinanceReportController extends Controller
 {
-    public function index(Request $request, FinanceReport $report): Response
+    public function index(Request $request, FinanceReport $report, ProfitAndLoss $pnl): Response
     {
         Gate::authorize('decide-submissions');
         [$outlets, $outlet, $headOffice, $month] = $this->filters($request);
@@ -34,12 +36,18 @@ class FinanceReportController extends Controller
             'scopes' => [['value' => '', 'label' => 'Semua cabang']],
             'trial' => null,
             'pb1' => null,
+            'pnl' => null,
             'warnings' => [],
             'period' => null,
             'error' => null,
         ];
         try {
             $data = $report->read($outlets, $month, $request->boolean('segar'));
+            if ($outlet || $headOffice) {
+                // Last month for the comparison, read again with this one.
+                $report->read($outlets, $month->subMonthNoOverflow(), $request->boolean('segar'));
+            }
+            $statement = $pnl->build($outlets, $outlet, $headOffice, $month, $data);
         } catch (OdooException $e) {
             Log::warning('Keuangan: Odoo tidak terbaca', ['error' => $e->getMessage()]);
 
@@ -53,27 +61,36 @@ class FinanceReportController extends Controller
             'scopes' => $report->scopes($data, $outlets),
             'trial' => $report->trialBalance($data, $companies),
             'pb1' => $report->pb1($data, $outlets, $companies),
+            'pnl' => $statement,
             'warnings' => $report->warnings($data, $outlets, $month),
             'period' => ['from' => $data['from'], 'to' => $data['to'], 'fiscal_year_start' => $data['fiscal_year_start'], 'read_at' => $data['read_at']],
         ]);
     }
 
-    public function download(Request $request, FinanceReport $report): StreamedResponse
+    /** ?jenis=neraca (one trial balance per branch), pb1, or laba-rugi (the statement as on the page). */
+    public function download(Request $request, FinanceReport $report, ProfitAndLoss $pnl): StreamedResponse
     {
         Gate::authorize('decide-submissions');
         [$outlets, $outlet, $headOffice, $month] = $this->filters($request);
+        $kind = in_array($request->input('jenis'), ['pb1', 'laba-rugi'], true) ? $request->input('jenis') : 'neraca';
         try {
             $data = $report->read($outlets, $month);
+            $statement = $kind === 'laba-rugi' ? $pnl->build($outlets, $outlet, $headOffice, $month, $data) : null;
         } catch (OdooException $e) {
             abort(503, 'Jurnal Odoo tidak terbaca: '.$e->getMessage());
         }
         $companies = $report->companiesOf($data, $outlet, $headOffice);
-        $pb1 = $request->input('jenis') === 'pb1';
         $money = fn (float $v) => round($v) == $v ? (int) $v : $v;
+        $names = ['neraca' => 'neraca-saldo-', 'pb1' => 'pb1-', 'laba-rugi' => 'laba-rugi-'];
 
-        return response()->streamDownload(function () use ($report, $data, $outlets, $companies, $pb1, $money) {
+        return response()->streamDownload(function () use ($report, $data, $outlets, $companies, $kind, $statement, $money) {
             $out = fopen('php://output', 'w');
-            if ($pb1) {
+            if ($kind === 'laba-rugi') {
+                fputcsv($out, ['Baris', ...collect($statement['columns'])->flatMap(fn ($c) => [$c['label'], '% penjualan'])]);
+                foreach ($statement['rows'] as $r) {
+                    fputcsv($out, [$r['label'], ...collect($r['values'])->flatMap(fn ($v, $i) => [$v, $r['pcts'][$i]])]);
+                }
+            } elseif ($kind === 'pb1') {
                 fputcsv($out, ['Outlet', 'Saldo awal', 'Penjualan kena PB1', 'PB1 dipungut', 'Disetor atau koreksi', 'Saldo akhir']);
                 foreach ($report->pb1($data, $outlets, $companies)['rows'] as $r) {
                     fputcsv($out, [$r['label'], ...array_map($money, [$r['opening'], $r['base'], $r['collected'], $r['paid'], $r['closing']])]);
@@ -91,7 +108,7 @@ class FinanceReportController extends Controller
                 }
             }
             fclose($out);
-        }, ($pb1 ? 'pb1-' : 'neraca-saldo-').$month->format('Y-m').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }, $names[$kind].$month->format('Y-m').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     /** @return array{0: Collection<int, Outlet>, 1: ?Outlet, 2: bool, 3: CarbonImmutable} */

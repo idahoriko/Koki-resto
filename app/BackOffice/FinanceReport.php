@@ -38,13 +38,33 @@ class FinanceReport
     /** The month as read from Odoo for the tenant's outlets; $fresh reads Odoo again. */
     public function read(Collection $outlets, CarbonImmutable $month, bool $fresh = false): array
     {
-        $companies = $outlets->flatMap(fn (Outlet $o) => $this->companiesOfOutlet($o))->unique()->sort()->values()->all();
-        $key = 'keuangan:'.$this->tenant->id().':'.$month->format('Y-m').':'.implode(',', $companies);
+        $companies = $this->outletCompanies($outlets);
+
+        return $this->cached($month->format('Y-m'), $companies, $fresh, fn () => $this->ledger->month($companies, $month));
+    }
+
+    /** @return list<array{id: int, code: string, name: string, type: string, active: bool}> the income and expense accounts */
+    public function accounts(Collection $outlets, bool $fresh = false): array
+    {
+        $companies = $this->outletCompanies($outlets);
+
+        return $this->cached('akun', $companies, $fresh, fn () => $this->ledger->profitAndLossAccounts($companies));
+    }
+
+    /** @return list<int> */
+    private function outletCompanies(Collection $outlets): array
+    {
+        return $outlets->flatMap(fn (Outlet $o) => $this->companiesOfOutlet($o))->unique()->sort()->values()->all();
+    }
+
+    private function cached(string $what, array $companies, bool $fresh, callable $read): array
+    {
+        $key = 'keuangan:'.$this->tenant->id().':'.$what.':'.implode(',', $companies);
         if ($fresh) {
             Cache::forget($key);
         }
 
-        return Cache::remember($key, now()->addMinutes(self::CACHE_MINUTES), fn () => $this->ledger->month($companies, $month));
+        return Cache::remember($key, now()->addMinutes(self::CACHE_MINUTES), $read);
     }
 
     /** @return list<array{value: string, label: string}> the branch choices: all, each outlet, the head office */
@@ -224,7 +244,7 @@ class FinanceReport
     }
 
     /** @return list<int> */
-    private function companiesOfOutlet(Outlet $outlet): array
+    public function companiesOfOutlet(Outlet $outlet): array
     {
         return array_values(array_filter([$outlet->odoo_company_id, $outlet->odoo_pos_company_id]));
     }

@@ -35,20 +35,7 @@ class Ledger
      */
     public function month(array $outletCompanies, CarbonImmutable $month): array
     {
-        $outletCompanies = array_values(array_unique(array_filter(array_map('intval', $outletCompanies))));
-        if (! $outletCompanies) {
-            throw new OdooException('Belum ada outlet yang terhubung ke perusahaan Odoo. Jalankan php artisan odoo:sinkron-outlet.');
-        }
-
-        $fields = ['name', 'parent_id', 'fiscalyear_last_month', 'fiscalyear_last_day'];
-        $branches = $this->odoo->searchRead('res.company', [['id', 'in', $outletCompanies]], $fields);
-        $headIds = array_values(array_diff(array_unique(array_filter(array_map(fn ($c) => $this->id($c['parent_id'] ?? false), $branches))), $outletCompanies));
-        $heads = $headIds ? $this->odoo->searchRead('res.company', [['id', 'in', $headIds]], $fields) : [];
-        $byId = fn (array $a, array $b) => $a['id'] <=> $b['id'];
-        usort($heads, $byId);
-        usort($branches, $byId);
-        // Head office first: Odoo gives account codes in the first allowed company, and branches share its chart.
-        $companies = [...$heads, ...$branches];
+        [$companies, $headIds, $heads, $branches] = $this->companies($outletCompanies);
         $ids = array_map(fn ($c) => (int) $c['id'], $companies);
         $context = ['allowed_company_ids' => $ids];
 
@@ -105,6 +92,51 @@ class Ledger
             'drafts' => $drafts,
             'sessions' => $sessions,
         ];
+    }
+
+    /**
+     * The income and expense accounts the tenant's companies can use, archived ones too (they may carry balances), by
+     * code: for the profit and loss account mapping.
+     *
+     * @param  list<int>  $outletCompanies
+     * @return list<array{id: int, code: string, name: string, type: string, active: bool}>
+     */
+    public function profitAndLossAccounts(array $outletCompanies): array
+    {
+        [$companies] = $this->companies($outletCompanies);
+        $context = ['allowed_company_ids' => array_map(fn ($c) => (int) $c['id'], $companies), 'active_test' => false];
+        $accounts = array_map(fn ($a) => [
+            'id' => (int) $a['id'], 'code' => (string) $a['code'], 'name' => (string) $a['name'], 'type' => (string) $a['account_type'],
+            'active' => (bool) ($a['active'] ?? true),
+        ], $this->odoo->searchRead('account.account', [['account_type', 'in', self::PROFIT_AND_LOSS]], ['code', 'name', 'account_type', 'active'], 0, $context));
+        usort($accounts, fn ($a, $b) => strcmp($a['code'], $b['code']) ?: $a['id'] <=> $b['id']);
+
+        return $accounts;
+    }
+
+    /**
+     * The outlet companies and their parents (the head office), head office first: Odoo gives account codes in the first
+     * allowed company, and branches share its chart.
+     *
+     * @param  list<int>  $outletCompanies
+     * @return array{0: list<array<string, mixed>>, 1: list<int>, 2: list<array<string, mixed>>, 3: list<array<string, mixed>>} all, head ids, heads, branches
+     */
+    private function companies(array $outletCompanies): array
+    {
+        $outletCompanies = array_values(array_unique(array_filter(array_map('intval', $outletCompanies))));
+        if (! $outletCompanies) {
+            throw new OdooException('Belum ada outlet yang terhubung ke perusahaan Odoo. Jalankan php artisan odoo:sinkron-outlet.');
+        }
+
+        $fields = ['name', 'parent_id', 'fiscalyear_last_month', 'fiscalyear_last_day'];
+        $branches = $this->odoo->searchRead('res.company', [['id', 'in', $outletCompanies]], $fields);
+        $headIds = array_values(array_diff(array_unique(array_filter(array_map(fn ($c) => $this->id($c['parent_id'] ?? false), $branches))), $outletCompanies));
+        $heads = $headIds ? $this->odoo->searchRead('res.company', [['id', 'in', $headIds]], $fields) : [];
+        $byId = fn (array $a, array $b) => $a['id'] <=> $b['id'];
+        usort($heads, $byId);
+        usort($branches, $byId);
+
+        return [[...$heads, ...$branches], $headIds, $heads, $branches];
     }
 
     /** The sales taxes named PB1 (the 0% stand-in of staging's "Tanpa PB1" left out), their payable accounts, and the month's PB1 lines. */

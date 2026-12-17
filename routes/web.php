@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountMappingController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\CancellationReportController;
 use App\Http\Controllers\CustomerController;
@@ -157,6 +158,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('pelanggan/unduh', [CustomerController::class, 'download'])->name('customers.download');
     Route::get('keuangan', [FinanceReportController::class, 'index'])->name('finance.index');
     Route::get('keuangan/unduh', [FinanceReportController::class, 'download'])->name('finance.download');
+    Route::get('keuangan/akun', [AccountMappingController::class, 'index'])->name('finance.accounts');
+    Route::post('keuangan/akun', [AccountMappingController::class, 'store'])->name('finance.accounts.store');
 });
 
 // Restaurant POS: menu and tables copied from each outlet's Odoo restaurant cashier, and the QR stickers.

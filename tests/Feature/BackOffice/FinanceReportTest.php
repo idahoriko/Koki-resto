@@ -144,9 +144,10 @@ it('warns when the PB1 tax has no payable account, and still counts what was col
 });
 
 it('reads Odoo once for a few minutes, and again on request', function () {
-    $this->actingAs($this->t['user'])->get('/keuangan?bulan=2026-12')->assertOk();
+    $this->actingAs($this->t['user'])->get("/keuangan?bulan=2026-12&cabang={$this->t['outlet']->id}")->assertOk();
     $calls = count($this->odoo->calls);
     $this->actingAs($this->t['user'])->get("/keuangan?bulan=2026-12&cabang={$this->bali->id}")->assertOk();
+    $this->actingAs($this->t['user'])->get('/keuangan?bulan=2026-12')->assertOk();
     expect(count($this->odoo->calls))->toBe($calls);
 
     ($this->line)(25, 30, '2026-12-14', 0, 1000);
