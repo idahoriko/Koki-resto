@@ -53,4 +53,7 @@ jobs:
         run: npm run build
 
       - name: Tests
-        run: ./vendor/bin/phpunit
+        run: ./vendor/bin/pest
+
+      - name: Front-end Tests
+        run: npm run test:js
