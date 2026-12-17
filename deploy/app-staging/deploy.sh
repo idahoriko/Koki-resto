@@ -47,10 +47,9 @@ git -C "$ROOT" archive --format=tar "$REF" | ssh "$TARGET" "set -e
     mv '$DIR/src.new' '$DIR/src'
     ln -sf '$DIR/.env' '$DIR/src/$STACK/.env'"
 
-ssh "$TARGET" "set -e
-    cd '$DIR/src/$STACK'
-    docker compose build --pull
-    docker compose up -d --remove-orphans
-    docker compose ps"
+# Build and start on the server. mulai-wadah.sh repeats `up` when Docker fails to recreate a container, and fails the
+# deploy unless every container runs and is healthy. It is read whole before it runs (nothing it starts can eat it
+# from stdin), and always from this checkout, so a rollback to an older commit gets it too.
+ssh "$TARGET" "cd '$DIR/src/$STACK' && script=\$(cat) && bash -c \"\$script\" mulai-wadah" < "$ROOT/deploy/app-staging/mulai-wadah.sh"
 
 echo "Selesai: $REV. Log web: ssh $TARGET 'cd $DIR/src/$STACK && docker compose logs -f koki-app'"

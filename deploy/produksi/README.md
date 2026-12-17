@@ -155,7 +155,7 @@ Outlet lain mengikuti urutan yang sama saat kasirnya pindah ke Odoo 20 (langkah 
 
 ## Deploy berikutnya
 
-`deploy/produksi/deploy.sh root@<ip>`, setelah commit yang sama berjalan baik di staging, dan di luar jam ramai: layar outlet dan HP tamu kehilangan server sekitar satu menit (layar menampilkan "Tidak tersambung" lalu pulih sendiri). Kembali ke commit lama: `deploy/produksi/deploy.sh root@<ip> <commit>` (migrasi tidak dibatalkan otomatis).
+`deploy/produksi/deploy.sh root@<ip>`, setelah commit yang sama berjalan baik di staging, dan di luar jam ramai: layar outlet dan HP tamu kehilangan server sekitar satu menit (layar menampilkan "Tidak tersambung" lalu pulih sendiri). Kembali ke commit lama: `deploy/produksi/deploy.sh root@<ip> <commit>` (migrasi tidak dibatalkan otomatis). Deploy baru selesai bila keempat wadah jalan dan sehat (`deploy/app-staging/mulai-wadah.sh` mengulang `docker compose up` dan memulihkan nama wadah `<id>_koki-app`); bila tetap gagal, ia berhenti dengan "GAGAL: …" dan `docker compose ps -a`: jalankan `docker compose up -d` di folder compose server, lalu periksa `docker compose ps`.
 
 Perubahan compose proxy/Odoo atau modul `resto_bridge`: `deploy/produksi/pasang-server.sh root@<ip>` (tanpa `APP_HOST`/`ODOO_HOST`). `pasang-server.sh` hanya menyalin modul; memperbarui modul yang sudah terpasang: `ssh root@<ip> 'docker exec koki-odoo odoo -d koki -u resto_bridge --workers=0 --no-http --stop-after-init && docker restart koki-odoo'`. Bila konfigurasi Odoo berubah, Odoo dimulai ulang; lakukan di luar jam kasir.
 
