@@ -15,6 +15,8 @@ use App\Http\Controllers\MenuOptionController;
 use App\Http\Controllers\MenuPhotoController;
 use App\Http\Controllers\OutletStaffController;
 use App\Http\Controllers\PosTableStatusController;
+use App\Http\Controllers\RecipeController;
+use App\Http\Controllers\RecipeIngredientController;
 use App\Http\Controllers\ShiftReportController;
 use App\Http\Controllers\Staff\CashierRecapController;
 use App\Http\Controllers\Staff\GuestOrderController as StaffGuestOrderController;
@@ -160,6 +162,12 @@ Route::middleware(['auth'])->group(function () {
     Route::get('keuangan/unduh', [FinanceReportController::class, 'download'])->name('finance.download');
     Route::get('keuangan/akun', [AccountMappingController::class, 'index'])->name('finance.accounts');
     Route::post('keuangan/akun', [AccountMappingController::class, 'store'])->name('finance.accounts.store');
+    // Standard recipes and food cost per recipe, outlet, and central kitchen (finance stage L3).
+    Route::get('resep', [RecipeController::class, 'index'])->name('recipes.index');
+    Route::get('resep/bahan', [RecipeIngredientController::class, 'index'])->name('recipes.ingredients');
+    Route::post('resep/bahan', [RecipeIngredientController::class, 'store'])->name('recipes.ingredients.store');
+    Route::get('resep/{recipe}', [RecipeController::class, 'show'])->whereNumber('recipe')->name('recipes.show');
+    Route::post('resep/{recipe}', [RecipeController::class, 'update'])->whereNumber('recipe')->name('recipes.update');
 });
 
 // Restaurant POS: menu and tables copied from each outlet's Odoo restaurant cashier, and the QR stickers.

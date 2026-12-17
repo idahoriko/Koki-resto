@@ -4,7 +4,7 @@ import NavUser from '@/components/NavUser.vue';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/vue3';
-import { Ban, ClipboardCheck, Contact, Inbox, Landmark, LayoutGrid, QrCode, Tablet, Timer, Users, UtensilsCrossed } from 'lucide-vue-next';
+import { Ban, ChefHat, ClipboardCheck, Contact, Inbox, Landmark, LayoutGrid, QrCode, Tablet, Timer, Users, UtensilsCrossed } from 'lucide-vue-next';
 import { computed } from 'vue';
 import AppLogo from './AppLogo.vue';
 
@@ -19,6 +19,7 @@ const mainNavItems = computed<NavItem[]>(() => [
     { title: 'Pembatalan', href: '/pembatalan', icon: Ban },
     { title: 'Pelanggan', href: '/pelanggan', icon: Contact },
     { title: 'Keuangan', href: '/keuangan', icon: Landmark },
+    { title: 'Resep & food cost', href: '/resep', icon: ChefHat },
     { title: 'Menu', href: '/menu', icon: UtensilsCrossed },
     { title: 'Meja & QR', href: '/meja', icon: QrCode },
     { title: 'Perangkat', href: '/perangkat', icon: Tablet },

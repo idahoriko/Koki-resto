@@ -16,6 +16,7 @@ use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Ordering\PlaceGuestOrder;
+use App\Recipes\ImportRecipes;
 use App\Submissions\StockCountDifferences;
 use App\Tenancy\CurrentTenant;
 use Illuminate\Support\Str;
@@ -219,4 +220,23 @@ function makeGuestOrder(array $t, DiningTable $table, array $lines, array $attrs
 
         return $order;
     });
+}
+
+/**
+ * A recipe book as tools/resep/baca_resep.py writes it. Each recipe: [sheet, name, lines, extra]; a line:
+ * [name, qty, unit] (qty null = unreadable).
+ */
+function recipeBook(array $recipes, string $book = 'OBONK SOLO'): array
+{
+    return ['file' => "STANDAR RESEP {$book}.xlsx", 'book' => $book, 'recipes' => array_map(fn ($r) => [
+        'sheet' => $r[0], 'cell' => 'A1', 'name' => $r[1], 'variant' => $r[3]['variant'] ?? null,
+        'yield' => $r[3]['yield'] ?? null, 'note' => $r[3]['note'] ?? null,
+        'lines' => array_map(fn ($l) => ['name' => $l[0], 'qty' => $l[1], 'unit' => $l[2], 'section' => null, 'note' => null], $r[2]),
+    ], $recipes)];
+}
+
+/** Imports a recipe book into an outlet of the tenant, or into its central kitchen (no outlet). */
+function importRecipeBook(array $t, array $book, ?Outlet $outlet = null): array
+{
+    return app(CurrentTenant::class)->run($t['tenant']->id, fn () => app(ImportRecipes::class)->import($book, $outlet));
 }
